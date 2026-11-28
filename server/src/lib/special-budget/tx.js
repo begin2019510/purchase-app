@@ -13,6 +13,7 @@ async function withTransaction(fn) {
   let lastErr = null;
   for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
     const conn = await db.pool.getConnection();
+    let retry = false;
     try {
       await conn.beginTransaction();
       const out = await fn(conn);
@@ -21,12 +22,14 @@ async function withTransaction(fn) {
     } catch (e) {
       lastErr = e;
       try { await conn.rollback(); } catch (rollbackErr) { /* 保留原始错误 */ }
-      if (!(e && RETRYABLE.has(e.code)) || attempt === MAX_TRIES - 1) throw e;
-      // 指数退避 + 抖动，避免重试同时撞车
-      await sleep(20 * Math.pow(2, attempt) + Math.floor(Math.random() * 20));
+      retry = !!(e && RETRYABLE.has(e.code)) && attempt < MAX_TRIES - 1;
+      if (!retry) throw e;
     } finally {
       conn.release();
     }
+    // 连接归还后再退避：连接池很小，不能占着连接睡觉。
+    // 指数退避 + 抖动，避免重试同时撞车。
+    await sleep(20 * Math.pow(2, attempt) + Math.floor(Math.random() * 20));
   }
   throw lastErr;
 }

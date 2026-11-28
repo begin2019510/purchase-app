@@ -35,10 +35,11 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 
 管理端（App「🔍 审计」页顶部）也有一张**试运行监控卡**，数据来自 `GET /api/special-budget/monitor`，仅管理员可见、只读。
 
-## 本地验收（2026-11-28）
+## 本地验收（2026-11-29）
 
-- 后端：`npm run test:special-budget` 12 个套件 **473 项断言全过**（新增 Cloudflare 代理路由测试 `cloudflare-special-budget-proxy.test.js` 和账号/管理员闸门测试 `special-budget-access.test.js`）。
-- 前端：`node scripts/smoke-v325.mjs` 单实例 headless Chromium **53 项通过**（含监控卡 19 项检查、403 降级、管理员入口隐藏、按单退款/多关联单付款、版本 3.2.5）。
+- 后端：`npm run test:special-budget` 12 个套件 **488 项断言全过**（含 Cloudflare 代理路由、账号/管理员闸门、whoami、未绑定付款/退款回归）。
+- 前端：`node scripts/smoke-v325.mjs` 单实例 headless Chromium **59 项通过**（含监控卡 19 项检查、403 降级、管理员入口隐藏、按单退款/多关联单付款、未绑定付款/退款、未配置年份管理员入口、版本 3.2.5）。
+- 说明：`special-budget-writes-api.test.js` 的「2026-11 大额拒绝」改为用 2026-11-21 种子单走 HTTP 审批，避免用例结果随运行日（申请窗口）漂移。
 - 版本：`3.2.5` / `purchase-cache-v196`（index/chat/utils/help/sw 已同步 `www/`）。
 - 预检在隔离测试库 `purchase_app_test` 上验证；未触碰生产库。
 
@@ -53,6 +54,16 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 - **P1 资金控制**：直接付未来年度分期返回 `USE_PREPAY`（走提前还款）；单采购单累计付款不得超过订单总额（`PAY_EXCEEDS_ORDER`）；改期禁止回到已过月份（`PAST_PERIOD`）。
 - **P2 前端/AI 口径**：普通/大额申请窗口拆分（大额增加周六）；退款按采购单分别计算并可退已释放关联的剩余付款；多关联单逐单付款；一般需求「已入账」排除特殊预算单；`schema.sql` 补齐 7 张特殊预算表与 5 个订单列；事务对死锁/锁等待自动重试。
 - 新增错误码：`USE_PREPAY`、`PAY_EXCEEDS_ORDER`、`PAST_PERIOD`、`FORBIDDEN`。
+
+## 第二轮评审修复（2026-11-29，未合并）
+
+- **P1 管理员入口**：新增 `GET /api/special-budget/whoami`，管理员身份不再依赖 `summary`（未配置年份时 `summary` 返回 404，但 whoami 仍返回 `is_admin`）；前端独立请求 whoami，未配置年份的管理员也能看到年度设置并新建配置。whoami 同样校验账号仍存在（401）。
+- **P1 付款/退款死路**：单期金额超过所关联订单剩余额度时，前端改出「不绑定付款」（不写 `orderId`，分期保持未绑定），不再只显示必然失败的绑单按钮；新增 `POST /approvals/:id/refund-unbound` 与 `refundUnbound`，按审批维度对未绑定已付分期退款，存在生效关联时也可操作（原先只能借第一张关联单退款）。
+- **P2 监控 SQL**：`MONITORING.sql` 第 4 项对账改为按分期所属年度 join 事件（pay/refund/release），不再用累计 `refund_amount`/`refunded_at`，跨月/跨年不会把历史退款算到最后一个退款年份。
+- **P3 审计匿名化**：删除用户时，`approval_id IS NULL` 的全局审计事件保留，`actor` 改写为「已删除用户」。
+- **P3 事务连接**：`tx.js` 死锁/锁等待重试时先 `release()` 连接再退避等待，避免占着连接池连接 sleep。
+- **P3 提前还款上限**：`prepaySchedule` 在复制 `order_id` 到已付分期前也执行订单累计上限校验（`PAY_EXCEEDS_ORDER`）。
+- **测试**：新增 whoami/未配置年份、未绑定付款与退款、全局审计匿名等断言；后端 488 项、冒烟 59 项全过。
 
 ## 硬性约束
 

@@ -90,6 +90,11 @@ async function seedApproval(username, amount) {
     const target = await seedApproval(U, 300);
     const kept = await seedApproval(KEEP, 200);
 
+    // 全局审计事件（无 approval_id，如 config_update）：删除用户时必须保留事件、匿名化 actor。
+    await db.exec(
+      `INSERT INTO special_budget_events (approval_id, event_type, amount, actor, at, reason)
+       VALUES (NULL, 'config_update', NULL, ?, '2026-12-01 09:00:00', '全局审计匿名测试')`, [U]);
+
     // 目标用户的采购单/需求/关联（验证按 order_id 的兜底清理）
     const need = await db.exec(
       'INSERT INTO purchase_needs (user_id, name, status, category) VALUES (?,?,?,?)',
@@ -141,6 +146,20 @@ async function seedApproval(username, amount) {
     ok('普通用户 summary.is_admin=false', r.data.is_admin === false, String(r.data.is_admin));
     r = await req('GET', '/api/special-budget/summary?year=2026&month=12', { user: 'sb_ghost_user' });
     ok('不存在账号（旧 JWT 场景）→ 401', r.status === 401, JSON.stringify(r.data));
+
+    // ---- whoami：权限与年度配置解耦（P1-1 回归） ----
+    r = await req('GET', '/api/special-budget/whoami');
+    ok('whoami 普通用户 is_admin=false', r.status === 200 && r.data.ok === true && r.data.is_admin === false,
+      JSON.stringify(r.data));
+    r = await req('GET', '/api/special-budget/whoami', { user: ADMIN });
+    ok('whoami 管理员 is_admin=true', r.status === 200 && r.data.is_admin === true, JSON.stringify(r.data));
+    r = await req('GET', '/api/special-budget/summary?year=2028&month=12', { user: ADMIN });
+    ok('未配置年份 summary → 404 CONFIG_MISSING', r.status === 404 && r.data.error === 'CONFIG_MISSING',
+      JSON.stringify(r.data));
+    r = await req('GET', '/api/special-budget/whoami', { user: ADMIN });
+    ok('未配置年份不影响 whoami 管理员身份', r.status === 200 && r.data.is_admin === true, JSON.stringify(r.data));
+    r = await req('GET', '/api/special-budget/whoami', { user: 'sb_ghost_user' });
+    ok('不存在账号 whoami → 401', r.status === 401, JSON.stringify(r.data));
     r = await req('POST', '/api/special-budget/approvals', {
       user: 'sb_ghost_user', key: 'ghost-write-1', body: { type: 'normal', amount: 100, purpose: 'x' },
     });
@@ -172,6 +191,9 @@ async function seedApproval(username, amount) {
     ok('目标用户关联已清理', await count('special_budget_links', 'approval_id = ?', [target.approvalId]) === 0);
     ok('目标用户事件已清理', await count('special_budget_events', 'approval_id = ?', [target.approvalId]) === 0);
     ok('目标用户幂等键已清理', await count('special_budget_idempotency', 'username = ?', [U]) === 0);
+    ok('全局审计事件保留且 actor 已匿名',
+      await count('special_budget_events', "approval_id IS NULL AND reason = '全局审计匿名测试' AND actor = '已删除用户'") === 1,
+      'expected 1 anonymized global event');
     ok('目标用户采购单已清理', await count('purchase_orders', 'user_id = ?', [uid]) === 0);
     ok('目标用户需求已清理', await count('purchase_needs', 'user_id = ?', [uid]) === 0);
 
@@ -203,6 +225,7 @@ async function seedApproval(username, amount) {
         await db.exec('DELETE FROM special_budget_idempotency WHERE username = ?', [name]);
       }
       await db.exec('DELETE FROM special_budget_snapshots');
+      await db.exec("DELETE FROM special_budget_events WHERE approval_id IS NULL AND reason = '全局审计匿名测试'");
       await db.exec('DELETE FROM users WHERE username IN (?,?,?)', [U, KEEP, ADMIN]);
     } catch (e) { console.error('cleanup failed:', e.message); }
     if (server) await new Promise(resolve => server.close(resolve));

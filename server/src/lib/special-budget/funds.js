@@ -480,6 +480,96 @@ async function refundOrder(opts) {
   });
 }
 
+// ---------------- 未绑定付款退款 ----------------
+// 付款时允许不绑定订单（多单部分付款 / 单张订单余额不足），这类付款没有 order 可退。
+// 退款按审批单维度分摊到 order_id IS NULL 的已付分期；不影响任何采购单状态。
+async function refundUnbound(opts) {
+  const o = opts || {};
+  const username = requireUsername(o.username);
+  const approvalId = requireId(o.approvalId);
+  const now = o.now instanceof Date ? o.now : new Date();
+  const reason = requireReason(o.reason);
+  const releaseFuture = o.releaseFuture !== false;
+  const amountInput = o.amount === undefined || o.amount === null || o.amount === '' ? null : o.amount;
+  const requestHash = idem.hash({
+    approvalId, amount: amountInput === null ? null : R.round2(amountInput), reason, releaseFuture,
+  });
+
+  return idem.run({ username, scope: 'approval.refund_unbound', key: o.idemKey, requestHash }, async conn => {
+    const appr = await lockApprovalById(conn, approvalId, username);
+    if (!appr) throw new BizError('APPROVAL_NOT_FOUND', '审批单不存在', 404);
+
+    const unbound = await qall(conn,
+      `SELECT * FROM special_budget_schedules
+        WHERE approval_id = ? AND paid_at IS NOT NULL AND order_id IS NULL
+        ORDER BY paid_at, seq FOR UPDATE`, [appr.id]);
+    const remainingPaid = R.round2(unbound.reduce(
+      (acc, s) => acc + Math.max(0, Number(s.amount) - Number(s.refund_amount || 0)), 0));
+    if (remainingPaid <= 0.005) {
+      throw new BizError('NO_PAID_AMOUNT', '该审批单没有可退的未绑定付款', 409);
+    }
+    let amount = amountInput === null ? remainingPaid : assertMoney(amountInput, '退款金额');
+    if (amount > remainingPaid + 0.005) {
+      throw new BizError('REFUND_EXCEEDS_PAID', `退款金额不能超过未绑定已付未退金额 ${remainingPaid}`, 400, {
+        paid: remainingPaid,
+      });
+    }
+    amount = R.round2(amount);
+
+    let left = amount;
+    const allocations = [];
+    for (const s of unbound) {
+      if (left <= 0.005) break;
+      const room = R.round2(Number(s.amount) - Number(s.refund_amount || 0));
+      if (room <= 0.005) continue;
+      const take = R.round2(Math.min(room, left));
+      const before = A.scheduleView(s);
+      const newRefund = R.round2(Number(s.refund_amount || 0) + take);
+      const newStatus = newRefund >= Number(s.amount) - 0.005 ? 'refunded' : 'paid';
+      await conn.query(
+        'UPDATE special_budget_schedules SET refund_amount = ?, refunded_at = ?, status = ? WHERE id = ?',
+        [newRefund, T.bjDateTime(now), newStatus, s.id]);
+      const after = await qone(conn, 'SELECT * FROM special_budget_schedules WHERE id = ?', [s.id]);
+      await audit.appendEvent(conn, {
+        approvalId: appr.id, orderId: null, scheduleId: s.id, eventType: 'refund',
+        amount: take, actor: username, at: now, ip: o.ip, reason,
+        before, after: A.scheduleView(after), ruleVersion: appr.rule_version,
+      });
+      allocations.push({ schedule_id: Number(s.id), seq: Number(s.seq), amount: take, year: Number(s.year) });
+      left = R.round2(left - take);
+    }
+    if (left > 0.005) {
+      throw new BizError('REFUND_ALLOCATION_FAILED', '退款分摊失败，请重试', 500, { unallocated: left });
+    }
+
+    // 仍有生效关联时不能释放后续分期（后续分期可能正是这些订单的付款计划）。
+    const activeLinks = await qone(conn,
+      "SELECT COUNT(*) AS c FROM special_budget_links WHERE approval_id = ? AND status = 'active'", [appr.id]);
+    let released = [];
+    if (releaseFuture && Number(activeLinks && activeLinks.c) === 0) {
+      const all = await schedulesOf(conn, appr.id);
+      released = await releaseSchedules(conn, appr,
+        all.filter(s => ['planned', 'overdue'].includes(s.status)), {
+          now, ip: o.ip, actor: username, orderId: null,
+          reason: '退款释放未到期分期/未来年度承诺',
+        });
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        approval: A.approvalView(appr),
+        refund_amount: amount,
+        allocations,
+        released_schedules: released.map(A.scheduleView),
+        released_future: released.length > 0,
+      },
+      resourceId: Number(appr.id),
+    };
+  });
+}
+
 // ---------------- 提前还款 ----------------
 async function prepaySchedule(opts) {
   const o = opts || {};
@@ -516,6 +606,28 @@ async function prepaySchedule(opts) {
       throw new BizError('ANNUAL_EXCEEDED', `${bj.year} 年年度上限不足：已占用 ${committed}，提前还款 ${amount}，上限 ${config.annual_cap}`, 400, {
         year: bj.year, committed, amount, annual_cap: config.annual_cap,
       });
+    }
+
+    // 提前还款会把未来分期复制成当前年度的已付分期并沿用原 order_id；若该单已付满，
+    // 复制出的付款将超过订单总额、永远退不回来，与 doPay 的订单上限保持一致。
+    if (sched.order_id != null) {
+      const order = await qone(conn,
+        'SELECT price_paid, qty FROM purchase_orders WHERE id = ? FOR UPDATE', [sched.order_id]);
+      if (order) {
+        const orderTotal = R.round2((Number(order.price_paid) || 0) * (Number(order.qty) || 1));
+        const paidAgg = await qone(conn,
+          `SELECT COALESCE(SUM(amount), 0) AS s
+             FROM special_budget_schedules
+            WHERE approval_id = ? AND order_id = ? AND paid_at IS NOT NULL`,
+          [appr.id, sched.order_id]);
+        const already = R.round2(paidAgg.s);
+        if (R.round2(already + amount) > orderTotal + 0.005) {
+          throw new BizError('PAY_EXCEEDS_ORDER',
+            `采购单总额 ${orderTotal}，已付 ${already}，提前还款 ${amount} 超出可付金额`, 409, {
+              order_total: orderTotal, paid: already, amount,
+            });
+        }
+      }
     }
 
     const releasedSched = await releaseSchedule(conn, sched, {
@@ -826,6 +938,7 @@ module.exports = {
   paySchedule,
   payOrder,
   refundOrder,
+  refundUnbound,
   prepaySchedule,
   rescheduleSchedule,
   expireDue,

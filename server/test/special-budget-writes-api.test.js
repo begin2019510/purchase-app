@@ -109,12 +109,17 @@ async function seedPending(opts) {
     r = await req('POST', '/api/special-budget/approvals', { body: { type: 'normal', amount: 100, purpose: 'x' } });
     ok('缺幂等键 → 400', r.status === 400 && r.data.error === 'IDEMPOTENCY_KEY_REQUIRED', JSON.stringify(r.data));
 
-    // ---- 2026 试运行仅 12 月：11 月提交大额应被拒绝（HTTP 校验链路） ----
-    r = await req('POST', '/api/special-budget/approvals', {
-      key: 'http-large-sub-1',
-      body: { type: 'large', amount: 900, purpose: 'HTTP 大额', installments: 1 },
+    // ---- 2026 试运行仅 12 月：11 月大额在审批链路上必须被拒绝 ----
+    // 说明：提交接口按服务器当前时间判申请窗口，非 1/15/周六会先报 NOT_IN_WINDOW，
+    // 因此这里用「已提交的 11 月大额单 + HTTP 审批」验证 2026_ONLY_DECEMBER，结果不随运行日漂移。
+    const novLargeId = await seedPending({
+      type: 'large', amount: 900, purpose: 'HTTP 11 月大额', appliedAt: '2026-11-21 10:00:00',
     });
-    ok('2026-11 提交大额 → 400 2026_ONLY_DECEMBER',
+    seeded.push(novLargeId);
+    r = await req('POST', `/api/special-budget/approvals/${novLargeId}/approve`, {
+      key: 'http-large-nov-appr', body: { secondConfirm: true },
+    });
+    ok('2026-11 大额审批 → 400 2026_ONLY_DECEMBER',
       r.status === 400 && r.data.error === '2026_ONLY_DECEMBER', JSON.stringify(r.data));
 
     // 种一笔 12 月大额 pending，用 HTTP 走批准/二次确认

@@ -465,6 +465,52 @@ async function orderMonth(year, month, special) {
     ok('超过采购单总额的第二期 → PAY_EXCEEDS_ORDER 409',
       isErr(pCap2, 'PAY_EXCEEDS_ORDER') && pCap2.status === 409, JSON.stringify(pCap2));
 
+    // 多单部分付款 / 余额不足：不绑定付款 + 审批维度退款（P1-2 回归）
+    const subUn = await submitAt('large', 2400, '2027-05-01T10:00', { installments: 3 });
+    const aidUn = subUn.body.approval.id;
+    await approveAt(aidUn, '2027-05-01T10:05', { secondConfirm: true });
+    const needUA = await mkNeed(uid, '拆单小单A');
+    const needUB = await mkNeed(uid, '拆单小单B');
+    const oidUA = await mkOrder(uid, needUA, 300);
+    const oidUB = await mkOrder(uid, needUB, 200);
+    await linkAt(aidUn, oidUA, '2027-05-02T10:00');
+    await linkAt(aidUn, oidUB, '2027-05-02T10:01');
+    const sUn = await db.query('SELECT * FROM special_budget_schedules WHERE approval_id = ? ORDER BY seq', [aidUn]);
+    const un1 = sUn[0];
+    const payUnA = await err(() => F.paySchedule({
+      username: U, scheduleId: un1.id, orderId: oidUA, idemKey: key('p'), now: at('2027-05-20T10:00'),
+    }));
+    ok('绑小额单付款超余额 → PAY_EXCEEDS_ORDER', isErr(payUnA, 'PAY_EXCEEDS_ORDER') && payUnA.status === 409,
+      JSON.stringify(payUnA));
+    const payUnbound = await F.paySchedule({
+      username: U, scheduleId: un1.id, idemKey: key('p'), now: at('2027-05-20T10:00'),
+    });
+    ok('关联单余额不足时可未绑定付款', payUnbound.status === 200 && payUnbound.body.schedule.order_id == null &&
+      payUnbound.body.schedule.status === 'paid', JSON.stringify(payUnbound.body.schedule));
+    const rfUnEx = await err(() => F.refundUnbound({
+      username: U, approvalId: aidUn, amount: 900, reason: '超额', idemKey: key('r'), now: at('2027-05-21T10:00'),
+    }));
+    ok('未绑定退款超过已付 → REFUND_EXCEEDS_PAID', isErr(rfUnEx, 'REFUND_EXCEEDS_PAID'), JSON.stringify(rfUnEx));
+    const rfUn = await F.refundUnbound({
+      username: U, approvalId: aidUn, amount: 800, reason: '未绑定退款', idemKey: key('r'), now: at('2027-05-21T10:00'),
+    });
+    ok('未绑定退款成功并按审批单分摊', rfUn.status === 200 && rfUn.body.allocations.length === 1 &&
+      rfUn.body.allocations[0].schedule_id === Number(un1.id), JSON.stringify(rfUn.body));
+    ok('有生效关联时未绑定退款不释放后续分期', rfUn.body.released_schedules.length === 0,
+      JSON.stringify(rfUn.body.released_schedules));
+    const un1After = await db.one('SELECT status, refund_amount, order_id FROM special_budget_schedules WHERE id = ?', [un1.id]);
+    ok('未绑定退款后分期已退且仍无订单', un1After.status === 'refunded' &&
+      Number(un1After.refund_amount) === 800 && un1After.order_id == null, JSON.stringify(un1After));
+    const rfEv = await db.one(
+      "SELECT COUNT(*) AS c FROM special_budget_events WHERE approval_id = ? AND event_type = 'refund' AND order_id IS NULL",
+      [aidUn]);
+    ok('未绑定退款写审批维度事件', Number(rfEv.c) === 1, String(rfEv.c));
+    const oUA = await db.one('SELECT status, refund_amount FROM purchase_orders WHERE id = ?', [oidUA]);
+    ok('未绑定退款不改采购单状态', Number(oUA.refund_amount || 0) === 0 && oUA.status !== '已退', JSON.stringify(oUA));
+    const plannedLeft = await db.one(
+      "SELECT COUNT(*) AS c FROM special_budget_schedules WHERE approval_id = ? AND status = 'planned'", [aidUn]);
+    ok('后续分期保持待付', Number(plannedLeft.c) === 2, String(plannedLeft.c));
+
     await addYearConfig(2028, 10000);
     await addYearConfig(2029, 10000);
     const subF = await submitAt('large', 4800, '2027-05-01T10:00', { installments: 24 });

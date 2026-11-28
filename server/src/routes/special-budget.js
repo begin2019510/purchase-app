@@ -40,8 +40,12 @@ router.use('/special-budget', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+function isAdmin(req) {
+  return req.username === 'admin' || !!(req.userRow && Number(req.userRow.is_admin));
+}
+
 function requireAdmin(req) {
-  if (req.username === 'admin' || (req.userRow && Number(req.userRow.is_admin))) return;
+  if (isAdmin(req)) return;
   throw new BizError('FORBIDDEN', '仅管理员可执行此操作', 403);
 }
 
@@ -108,6 +112,16 @@ function methodNotAllowed(allowed) {
   };
 }
 
+// ---------------- 身份 ----------------
+// 权限不能只依赖 summary：未配置年份的 summary 是 404，前端若只看 summary 会误判
+// 非管理员，导致管理员无法进入「年度设置」创建配置。whoami 与年度无关，恒定可用。
+router.route('/special-budget/whoami')
+  .get(handle(async req => ({
+    status: 200,
+    body: { ok: true, username: req.username, is_admin: isAdmin(req) },
+  })))
+  .all(methodNotAllowed('GET'));
+
 // ---------------- 配置 ----------------
 router.route('/special-budget/config')
   .get(handle(async req => {
@@ -145,7 +159,8 @@ router.route('/special-budget/summary')
       body: {
         ok: true, year, month, as_of: out.as_of,
         // 前端据此隐藏「年度设置」入口；写接口仍由 requireAdmin 兜底，不能只靠 UI。
-        is_admin: req.username === 'admin' || !!(req.userRow && Number(req.userRow.is_admin)),
+        // 未配置年份 summary 为 404，前端应改用 whoami 判断管理员，而非依赖本字段。
+        is_admin: isAdmin(req),
         config: out.config, summary: out.summary, calculation: out.calculation,
       },
     };
@@ -252,6 +267,20 @@ router.route('/special-budget/orders/:orderId/refund')
     const key = idemKeyOf(req, body);
     return F.refundOrder({
       username: req.username, orderId: req.params.orderId,
+      amount: body.amount, reason: body.reason,
+      releaseFuture: body.releaseFuture, idemKey: key, ip: clientIP(req),
+    });
+  }))
+  .all(methodNotAllowed('POST'));
+
+// 未绑定采购单的已付分期退款：多单部分付款时，分期可能因单张订单余额不足而不绑定，
+// 这些付款没有订单可走 /orders/:orderId/refund，必须提供审批单维度的退款入口。
+router.route('/special-budget/approvals/:id/refund-unbound')
+  .post(handle(async req => {
+    const body = bodyOf(req);
+    const key = idemKeyOf(req, body);
+    return F.refundUnbound({
+      username: req.username, approvalId: req.params.id,
       amount: body.amount, reason: body.reason,
       releaseFuture: body.releaseFuture, idemKey: key, ip: clientIP(req),
     });

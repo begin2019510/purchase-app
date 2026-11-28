@@ -324,6 +324,11 @@ router.all('/auth', async (req, res, next) => {
             await conn.query('DELETE FROM special_budget_events WHERE order_id IN (?)', [orderIds]);
             await conn.query('DELETE FROM special_budget_links WHERE order_id IN (?)', [orderIds]);
           }
+          // 全局审计事件（approval_id IS NULL，如 config_update）不属于个人审批数据，必须保留；
+          // 但把 actor 匿名化，避免已删除账号继续出现在全局审计时间线里。
+          await conn.query(
+            "UPDATE special_budget_events SET actor = '已删除用户' WHERE approval_id IS NULL AND actor = ?",
+            [username]);
           await conn.query('DELETE FROM special_budget_idempotency WHERE username = ?', [username]);
         } catch (e) {
           if (!e || e.code !== 'ER_NO_SUCH_TABLE') throw e;

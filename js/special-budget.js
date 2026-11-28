@@ -34,6 +34,10 @@ var SB_ERR = {
   APPROVAL_EXPIRED: '审批单已过期',
   NOT_PENDING: '审批单当前状态不允许此操作',
   PAY_OUT_OF_ORDER: '请先支付更早的分期',
+  PAY_EXCEEDS_ORDER: '本期金额超过该采购单可付余额',
+  USE_PREPAY: '未来年度分期请使用「提前还款」',
+  PAST_PERIOD: '不能改期到已过去的月份',
+  FORBIDDEN: '仅管理员可执行此操作',
   SCHEDULE_NOT_PAYABLE: '该分期当前不能付款',
   NO_PAID_AMOUNT: '该订单没有可退金额',
   REFUND_EXCEEDS_PAID: '退款金额超过已付未退金额',
@@ -207,12 +211,16 @@ async function sbLoad(focusId) {
     sbRender(); return;
   }
   var results = await Promise.all([
+    // 管理员身份与年度无关：未配置年份 summary 是 404，不能靠它判断权限。
+    sbApi('GET', '/whoami'),
     sbApi('GET', '/config?year=' + y),
     sbApi('GET', '/approvals?year=' + y + '&month=' + m),
   ]);
-  var cres = results[0], lres = results[1];
+  var wres = results[0], cres = results[1], lres = results[2];
   SB.data = sres.ok ? sres.data : null;
-  SB.isAdmin = !!(sres.ok && sres.data && sres.data.is_admin);
+  // whoami 优先；旧后端没有该接口时回退 summary 内嵌字段。
+  SB.isAdmin = wres.ok ? !!(wres.data && wres.data.is_admin)
+    : !!(sres.ok && sres.data && sres.data.is_admin);
   if (!SB.isAdmin && SB.tab === 'settings') SB.tab = 'overview';
   SB.config = cres.ok ? cres.data.config : null;
   SB.configHistory = cres.ok ? (cres.data.history || []) : [];
@@ -566,15 +574,12 @@ function sbRenderDetail() {
     rem = sbRound2(rem);
     if (rem > 0.005) refundByOrder.push({ order_id: oid, amount: rem, active: l.status === 'active' });
   });
-  // 未绑定采购单的已付分期：服务端仅在“没有其他生效关联”时允许随订单一起退。
+  // 未绑定采购单的已付分期：订单余额不足时允许“不绑定付款”，这类付款只能按审批单维度退。
   var unboundPaid = 0;
   scheds.forEach(function (s) {
     if (s.paid_at && !s.order_id) unboundPaid += Math.max(0, sbNum(s.amount) - sbNum(s.refund_amount));
   });
   unboundPaid = sbRound2(unboundPaid);
-  if (unboundPaid > 0.005 && !activeLinks.length && links.length) {
-    refundByOrder.push({ order_id: Number(links[0].order_id), amount: unboundPaid, active: false, unbound: true });
-  }
   var approved = a.approved_amount == null ? 0 : sbNum(a.approved_amount);
   var h = '<div class="sb-detail-head"><div class="t">' + esc(a.purpose || SB_TYPE_LABEL[a.type]) + '</div>' + sbStatusChip(a.status) + '<button type="button" class="sb-icon-btn" onclick="sbCloseDetail()">✕</button></div>';
   h += '<div class="sb-kv">'
@@ -610,15 +615,20 @@ function sbRenderDetail() {
     } else if (approved - linkedTotal > 0.005) {
       h += '<div class="sb-actions" style="margin-top:8px"><button type="button" class="sb-btn" onclick="sbShowLinkPicker(' + a.id + ')">＋ 关联采购单</button></div>';
     }
-    if (refundByOrder.length) {
+    if (refundByOrder.length || unboundPaid > 0.005) {
       h += '<div class="sb-actions" style="margin-top:8px;flex-wrap:wrap">'
         + refundByOrder.map(function (r) {
           return '<button type="button" class="sb-btn red" onclick="sbRefund(' + r.order_id + ',' + r.amount + ')">'
-            + (r.unbound ? '退款未关联分期' : '退款 ' + esc(sbOrderLabel(r.order_id)))
+            + '退款 ' + esc(sbOrderLabel(r.order_id))
             + '（可退 ' + sbY(r.amount) + '）</button>';
-        }).join('') + '</div>';
+        }).join('')
+        + (unboundPaid > 0.005
+          ? '<button type="button" class="sb-btn red" onclick="sbRefundUnbound(' + a.id + ',' + unboundPaid + ')">'
+            + '退款未绑定分期（可退 ' + sbY(unboundPaid) + '）</button>'
+          : '')
+        + '</div>';
     } else if (paidRemaining > 0.005) {
-      h += '<div class="sb-note" style="margin-top:8px">已付款但未绑定采购单，需先重新关联采购单才能退款。</div>';
+      h += '<div class="sb-note" style="margin-top:8px">已付款记录与关联采购单不一致，请刷新后重试；仍异常请联系管理员核对。</div>';
     }
   }
   // 分期计划
@@ -633,14 +643,34 @@ function sbRenderDetail() {
         if (a.status === 'approved' && (s.status === 'planned' || s.status === 'overdue')) {
           if (Number(s.year) > curYear) {
             ops += '<button type="button" class="sb-sched-btn pri" onclick="sbPrepay(' + s.id + ',' + s.amount + ',\'' + escAttr(s.due_date) + '\')">提前还款</button>';
-          } else if (activeLinks.length > 1) {
-            // 多张关联单时逐单付款：付款会把分期绑定到订单，绑错单会导致退款时金额对不上。
-            ops += activeLinks.map(function (l) {
-              return '<button type="button" class="sb-sched-btn pri" title="' + escAttr(sbOrderLabel(l.order_id)) + '" onclick="sbPaySchedule(' + s.id + ',' + s.seq + ',' + s.amount + ',' + l.order_id + ')">付单#' + l.order_id + '</button>';
-            }).join(' ');
           } else {
-            var payOrderId = activeLinks.length ? (',' + activeLinks[0].order_id) : '';
-            ops += '<button type="button" class="sb-sched-btn pri" onclick="sbPaySchedule(' + s.id + ',' + s.seq + ',' + s.amount + payOrderId + ')">付款</button>';
+            // 付款会把分期绑到订单，服务端限制单张订单累计付款 ≤ 订单总额。
+            // 这里按每张关联单的剩余额度过滤，避免用户点了必然 409 的按钮。
+            var payableLinks = [];
+            activeLinks.forEach(function (l) {
+              var oid = Number(l.order_id);
+              var paidOnOrder = 0;
+              scheds.forEach(function (x) {
+                if (Number(x.order_id) === oid && x.paid_at) paidOnOrder += sbNum(x.amount);
+              });
+              var hit = sbFindOrder(oid);
+              var orderTotal = hit
+                ? sbRound2(sbNum(hit.order['实付']) * sbNum(hit.order['数量'] || 1))
+                : sbNum(l.linked_amount);
+              if (sbNum(s.amount) <= sbRound2(orderTotal - paidOnOrder) + 0.005) payableLinks.push(l);
+            });
+            if (activeLinks.length && !payableLinks.length) {
+              // 多单部分付款/拆单时，所有关联单余额都不够本期金额；不绑定付款是唯一不卡死的路径。
+              ops += '<button type="button" class="sb-sched-btn pri" title="关联采购单余额不足，先按审批单直接付款" onclick="sbPaySchedule(' + s.id + ',' + s.seq + ',' + s.amount + ')">不绑定付款</button>';
+            } else if (payableLinks.length > 1) {
+              // 多张关联单余额都够时逐单付款：绑错单会导致退款时金额对不上。
+              ops += payableLinks.map(function (l) {
+                return '<button type="button" class="sb-sched-btn pri" title="' + escAttr(sbOrderLabel(l.order_id)) + '" onclick="sbPaySchedule(' + s.id + ',' + s.seq + ',' + s.amount + ',' + l.order_id + ')">付单#' + l.order_id + '</button>';
+              }).join(' ');
+            } else {
+              var payOrderId = payableLinks.length ? (',' + payableLinks[0].order_id) : '';
+              ops += '<button type="button" class="sb-sched-btn pri" onclick="sbPaySchedule(' + s.id + ',' + s.seq + ',' + s.amount + payOrderId + ')">付款</button>';
+            }
           }
           ops += '<button type="button" class="sb-sched-btn" onclick="sbReschedule(' + s.id + ',' + s.year + ',' + (s.month || 1) + ')">改期</button>';
         }
@@ -747,6 +777,23 @@ async function sbRefund(orderId, remaining) {
   var r = await sbApi('POST', '/orders/' + orderId + '/refund', {
     amount: amount, reason: String(reason).trim(), releaseFuture: release,
   }, sbNewKey('refund'));
+  if (!r.ok) { toast(sbErrMsg(r)); return; }
+  toast('已退款 ' + sbY(r.data.refund_amount) + (r.data.released_future ? '，并释放未到期分期' : ''));
+  await sbAfterWrite(SB.detailId);
+}
+// 未绑定采购单的已付分期（多单部分付款/拆单场景）按审批单退款。
+async function sbRefundUnbound(approvalId, remaining) {
+  var amtStr = prompt('退款金额（未绑定分期可退 ' + sbY(remaining) + '）', String(remaining));
+  if (amtStr === null) return;
+  var amount = Number(amtStr);
+  if (!(amount > 0)) { toast('退款金额无效'); return; }
+  var reason = prompt('退款原因（必填）', '');
+  if (reason === null) return;
+  if (!String(reason).trim()) { toast('退款原因必填'); return; }
+  var release = confirm('同时释放未到期分期 / 未来年度承诺？\n确定=释放（推荐）；取消=保留后续分期');
+  var r = await sbApi('POST', '/approvals/' + approvalId + '/refund-unbound', {
+    amount: amount, reason: String(reason).trim(), releaseFuture: release,
+  }, sbNewKey('refundunbound'));
   if (!r.ok) { toast(sbErrMsg(r)); return; }
   toast('已退款 ' + sbY(r.data.refund_amount) + (r.data.released_future ? '，并释放未到期分期' : ''));
   await sbAfterWrite(SB.detailId);

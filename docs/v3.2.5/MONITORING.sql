@@ -53,16 +53,30 @@ WHERE type = 'additional' AND status = 'approved'
 GROUP BY DATE(applied_at), DAYOFWEEK(applied_at)
 ORDER BY d;
 
--- 4) 对账差异：付款事件总额 vs 分期已付总额；退款/释放同理
+-- 4) 对账差异：按「分期所属年度」核对事件与分期状态（与 /monitor 一致）。
+--    注意：refund_amount/refunded_at 是累计值，分期分多次退款时 refunded_at 只保留最后一次，
+--    按退款时间过滤会把整笔累计退款算到最后一个退款年份，跨月/跨年对账必然失真。
 SELECT
-  ROUND((SELECT COALESCE(SUM(amount),0) FROM special_budget_events
-         WHERE event_type = 'pay' AND at >= '2026-01-01' AND at < '2027-01-01'), 2) AS pay_events,
-  ROUND((SELECT COALESCE(SUM(amount),0) FROM special_budget_schedules
-         WHERE paid_at >= '2026-01-01' AND paid_at < '2027-01-01'), 2) AS pay_schedules,
-  ROUND((SELECT COALESCE(SUM(amount),0) FROM special_budget_events
-         WHERE event_type = 'refund' AND at >= '2026-01-01' AND at < '2027-01-01'), 2) AS refund_events,
-  ROUND((SELECT COALESCE(SUM(refund_amount),0) FROM special_budget_schedules
-         WHERE refunded_at >= '2026-01-01' AND refunded_at < '2027-01-01'), 2) AS refund_schedules;
+  ROUND((SELECT COALESCE(SUM(e.amount),0)
+           FROM special_budget_events e
+           JOIN special_budget_schedules sc ON sc.id = e.schedule_id
+          WHERE e.event_type = 'pay' AND sc.year = 2026), 2) AS pay_events_2026,
+  ROUND((SELECT COALESCE(SUM(amount),0)
+           FROM special_budget_schedules
+          WHERE year = 2026 AND paid_at IS NOT NULL), 2) AS paid_schedules_2026,
+  ROUND((SELECT COALESCE(SUM(e.amount),0)
+           FROM special_budget_events e
+           JOIN special_budget_schedules sc ON sc.id = e.schedule_id
+          WHERE e.event_type = 'refund' AND sc.year = 2026), 2) AS refund_events_2026,
+  ROUND((SELECT COALESCE(SUM(refund_amount),0)
+           FROM special_budget_schedules WHERE year = 2026), 2) AS refunded_schedules_2026,
+  ROUND((SELECT COALESCE(SUM(e.amount),0)
+           FROM special_budget_events e
+           JOIN special_budget_schedules sc ON sc.id = e.schedule_id
+          WHERE e.event_type = 'release' AND sc.year = 2026), 2) AS release_events_2026,
+  ROUND((SELECT COALESCE(SUM(amount),0)
+           FROM special_budget_schedules
+          WHERE year = 2026 AND status = 'released'), 2) AS released_schedules_2026;
 
 -- 5) 审计缺口：已批准的审批单没有 approve 事件
 SELECT a.id, a.approval_no, a.status

@@ -686,9 +686,17 @@ POST /api/special-budget/expire
 - 前端口径：普通/大额申请窗口拆分；退款按采购单分别计算（已释放关联仍有剩余付款时可退）；多关联单逐单付款；一般需求「已入账」排除特殊预算单。
 - 数据层：`schema.sql` 补齐 7 张特殊预算表与 `purchase_orders` 5 个列；事务对死锁/锁等待自动重试。
 
+第二轮评审修复（2026-11-29，仅分支/PR #11，未合并）：
+
+- 管理员入口：新增 `GET /api/special-budget/whoami`，管理员身份与 `summary` 解耦；未配置年份（summary 404）时管理员仍能进入年度设置；whoami 校验账号存在（401）。
+- 付款/退款死路：单期金额超过所有关联单剩余额度时前端提供「不绑定付款」（`order_id` 保持 NULL）；新增 `POST /approvals/:id/refund-unbound`（`refundUnbound`），存在生效关联时也可按审批退款未绑定已付分期。
+- 监控 SQL：`MONITORING.sql` 对账改为按分期所属年度 join 事件，不再用累计 `refund_amount`/`refunded_at`。
+- 审计匿名化：删除用户时保留 `approval_id IS NULL` 的全局审计事件，actor 改为「已删除用户」。
+- 事务：死锁/锁等待重试先归还连接再退避；`prepaySchedule` 复制 `order_id` 前补订单累计上限校验（`PAY_EXCEEDS_ORDER`）。
+
 验收：
 
-- 本地已过：后端 12 个套件 473 项断言 + 浏览器冒烟 53 项（2026-11-28，隔离库 + stub API）；
+- 本地已过：后端 12 个套件 488 项断言 + 浏览器冒烟 59 项（2026-11-29，隔离库 + stub API）；
 - 切换检查表全部通过；
 - 无超年度/月度；
 - 无未审计写入；

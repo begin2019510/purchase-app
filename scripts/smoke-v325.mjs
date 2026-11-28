@@ -157,7 +157,13 @@ async function newPage(isoTime, opts) {
     const body = req.postData() || '';
     calls.push({ method: req.method(), path: u.pathname + u.search, headers: req.headers(), body });
     const send = (status, obj) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(obj) });
-    if (u.pathname === '/api/special-budget/summary') return send(200, { ok: true, year: 2026, month: 12, as_of: '2026-12-01 10:00', is_admin: !(opts && opts.admin === false), config: CONFIG, summary: SUMMARY, calculation: { rule_version: '2026-v1' } });
+    if (u.pathname === '/api/special-budget/whoami') {
+      return send(200, { ok: true, username: 'smoke', is_admin: !(opts && opts.admin === false) });
+    }
+    if (u.pathname === '/api/special-budget/summary') {
+      if (opts && opts.summary404) return send(404, { error: 'CONFIG_MISSING', message: '该年度未配置特殊预算' });
+      return send(200, { ok: true, year: 2026, month: 12, as_of: '2026-12-01 10:00', is_admin: !(opts && opts.admin === false), config: CONFIG, summary: SUMMARY, calculation: { rule_version: '2026-v1' } });
+    }
     if (u.pathname === '/api/special-budget/ledger') return send(200, LEDGER);
     if (u.pathname === '/api/special-budget/timeline') return send(200, TIMELINE);
     if (u.pathname === '/api/special-budget/snapshots' && req.method() === 'GET') return send(200, SNAPSHOTS);
@@ -183,7 +189,10 @@ async function newPage(isoTime, opts) {
         body: csv,
       });
     }
-    if (u.pathname === '/api/special-budget/config' && req.method() === 'GET') return send(200, { ok: true, year: 2026, config: CONFIG, history: [Object.assign({}, CONFIG, { changed_by: 'seed', change_reason: '初始', created_at: '2026-11-01 00:00' })] });
+    if (u.pathname === '/api/special-budget/config' && req.method() === 'GET') {
+      if (opts && opts.summary404) return send(404, { error: 'config_not_found', message: '该年度未配置特殊预算' });
+      return send(200, { ok: true, year: 2026, config: CONFIG, history: [Object.assign({}, CONFIG, { changed_by: 'seed', change_reason: '初始', created_at: '2026-11-01 00:00' })] });
+    }
     if (u.pathname === '/api/special-budget/config' && req.method() === 'PUT') return send(200, { ok: true, year: 2026, config: Object.assign({}, CONFIG, { annual_cap: 5000, saturday_cap: 500, rule_version: '2026-v2' }), history: [], calculation: { floor: 300 } });
     if (u.pathname === '/api/special-budget/approvals' && req.method() === 'GET') return send(200, { ok: true, year: 2026, month: 12, status: null, approvals: APPROVALS });
     if (u.pathname === '/api/special-budget/approvals' && req.method() === 'POST') {
@@ -195,6 +204,7 @@ async function newPage(isoTime, opts) {
     if (u.pathname === '/api/special-budget/approvals/9') return send(200, DETAIL);
     if (u.pathname.startsWith('/api/special-budget/schedules/') && u.pathname.endsWith('/pay')) return send(200, { ok: true, schedule: DETAIL.schedules[0], approval: APPROVALS[1], order: null });
     if (u.pathname.startsWith('/api/special-budget/orders/') && u.pathname.endsWith('/refund')) return send(200, { ok: true, order: {}, approval: APPROVALS[1], refund_amount: 250, cumulative_refund: 250, allocations: [], released_schedules: 0, released_future: true });
+    if (u.pathname === '/api/special-budget/approvals/9/refund-unbound') return send(200, { ok: true, approval: APPROVALS[1], refund_amount: 40, allocations: [{ schedule_id: 902, seq: 2, amount: 40, year: 2026 }], released_schedules: [], released_future: false });
     if (u.pathname === '/api/needs') return send(200, [{ id: 'rec_1', '名称': '测试需求', '分类': '其他', '状态': '已定点', suppliers: [], orders: [
       { id: 'rec_11', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 300, '状态': '已下单', '特殊预算': '1', '特殊审批ID': 'rec_9' },
       { id: 'rec_12', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 200, '状态': '已下单', '特殊预算': '', '特殊审批ID': '' },
@@ -313,6 +323,19 @@ try {
   ok('非管理员强制切年度设置被忽略', forcedTab !== 'settings', forcedTab);
   await page.context().close();
 
+  // ---------- 1f. 未配置年份 + 管理员：权限不能依赖 summary（P1-1 回归） ----------
+  page = await newPage('2028-01-05T10:00:00+08:00', { summary404: true });
+  await page.waitForFunction(() => typeof SB !== 'undefined' && SB.isAdmin === true, null, { timeout: 10000 });
+  ok('未配置年份 whoami 仍识别管理员', await page.evaluate(() => SB.isAdmin === true));
+  ok('未配置年份管理员仍显示年度设置入口',
+    (await page.locator('.sb-tab', { hasText: '年度设置' }).count()) === 1);
+  await page.locator('.sb-tab', { hasText: '年度设置' }).click();
+  await page.waitForSelector('#sbCfgCap');
+  const noCfgText = await page.textContent('#sbBody');
+  ok('未配置年份可进入设置创建年度上限',
+    noCfgText.includes('尚未配置特殊预算') && noCfgText.includes('保存年度上限'));
+  await page.context().close();
+
   // ---------- 2. 试运行日：申请校验 / 审批二次确认 / 付款 / 关联 / 退款 / 年度设置预览 ----------
   calls.length = 0;
   page = await newPage('2026-12-01T10:00:00+08:00');
@@ -351,10 +374,17 @@ try {
   ok('详情计算过程可读且可展开原始 JSON', detailText.includes('审批时计算') &&
     detailText.includes('年度上限') && detailText.includes('原始计算 JSON'));
 
-  await page.locator('#sbDetail .sb-sched-btn', { hasText: '付款' }).first().click();
+  // 单张关联单已付 250 / 总额 300，本期 250 超出余额：必须提供“不绑定付款”，否则分期卡死。
+  const schedBtns = await page.locator('#sbDetail .sb-sched-btn').allTextContents();
+  ok('订单余额不足时不显示必然失败的绑单付款',
+    schedBtns.some(t => t.includes('不绑定付款')) && !schedBtns.some(t => t.indexOf('付单#') === 0),
+    JSON.stringify(schedBtns));
+  await page.locator('#sbDetail .sb-sched-btn', { hasText: '不绑定付款' }).first().click();
   await page.waitForTimeout(300);
   const pay = calls.find(c => c.path === '/api/special-budget/schedules/902/pay');
-  ok('付款请求带幂等键与关联采购单', !!pay && JSON.parse(pay.body).orderId === 'rec_11' && (pay.headers['idempotency-key'] || '').length >= 8, JSON.stringify(pay && { b: pay.body, k: pay.headers['idempotency-key'] }));
+  ok('不绑定付款不带 orderId 且带幂等键',
+    !!pay && !JSON.parse(pay.body).orderId && (pay.headers['idempotency-key'] || '').length >= 8,
+    JSON.stringify(pay && { b: pay.body, k: pay.headers['idempotency-key'] }));
 
   await page.locator('#sbDetail button', { hasText: '关联采购单' }).click();
   await page.waitForSelector('#sbLinkSelect');
@@ -387,12 +417,33 @@ try {
   const multiPay = await page.evaluate(() => {
     SB.detail.links[0].status = 'active';
     SB.detail.links.push({ id: 93, approval_id: 9, order_id: 12, link_type: 'order', linked_amount: 200, status: 'active', linked_at: '2026-12-02 10:06', released_at: null });
+    SB.detail.schedules[1].amount = 40; // 两张单余额（50 / 200）都够付这一期
     sbRenderDetail();
     return Array.from(document.querySelectorAll('#sbDetail .sb-sched-btn')).map(b => b.textContent).filter(t => t.indexOf('付单#') === 0);
   });
-  ok('多采购单时逐单付款按钮按订单区分',
+  ok('多采购单余额充足时逐单付款按钮按订单区分',
     multiPay.length === 2 && multiPay.some(t => t === '付单#11') && multiPay.some(t => t === '付单#12'),
     JSON.stringify(multiPay));
+
+  // 未绑定已付分期：即使仍有生效关联，也必须能按审批单退款。
+  const unboundUi = await page.evaluate(() => {
+    SB.detail.schedules[1].status = 'paid';
+    SB.detail.schedules[1].paid_at = '2026-12-02 12:00';
+    sbRenderDetail();
+    const b = Array.from(document.querySelectorAll('#sbDetail button')).find(x => x.textContent.indexOf('退款未绑定分期') >= 0);
+    return b ? { text: b.textContent, onclick: b.getAttribute('onclick') } : null;
+  });
+  ok('有生效关联时仍显示未绑定分期退款入口',
+    !!unboundUi && unboundUi.text.includes('¥40.00') && unboundUi.onclick.indexOf('sbRefundUnbound(9') === 0,
+    JSON.stringify(unboundUi));
+  dialogAnswers = ['40', '未绑定退款'];
+  await page.locator('#sbDetail button', { hasText: '退款未绑定分期' }).click();
+  await page.waitForTimeout(400);
+  const rfUnbound = calls.find(c => c.path === '/api/special-budget/approvals/9/refund-unbound');
+  ok('未绑定退款走审批维度接口并带幂等键',
+    !!rfUnbound && JSON.parse(rfUnbound.body).amount === 40 && JSON.parse(rfUnbound.body).reason === '未绑定退款' &&
+    (rfUnbound.headers['idempotency-key'] || '').length >= 8,
+    JSON.stringify(rfUnbound && { b: rfUnbound.body, k: rfUnbound.headers['idempotency-key'] }));
 
   // 年度设置实时预览 + 二次确认
   await page.evaluate(() => { sbCloseDetail(); sbSetTab('settings'); });
