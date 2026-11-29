@@ -18,6 +18,7 @@ const S = require('../src/lib/special-budget/summary');
 const N = require('../src/lib/needs');
 const R = require('../src/lib/special-budget/rules');
 const T = require('../src/lib/special-budget/time');
+const REP = require('../src/routes/report');
 
 const U = 'sb_fund_svc';
 const ROOT = path.join(__dirname, '..');
@@ -476,6 +477,62 @@ async function orderMonth(year, month, special) {
     ok('超过采购单总额的第二期 → PAY_EXCEEDS_ORDER 409',
       isErr(pCap2, 'PAY_EXCEEDS_ORDER') && pCap2.status === 409, JSON.stringify(pCap2));
 
+    // 按单退款 + 多张生效关联：releaseFuture 不能静默失效，必须明确 release_blocked；
+    // 并验证显式解除关联（无已付未退分期的订单）可恢复一般预算。
+    const subRF = await submitAt('large', 1600, '2027-05-01T10:00', { installments: 2 });
+    const aidRF = subRF.body.approval.id;
+    await approveAt(aidRF, '2027-05-01T10:05', { secondConfirm: true });
+    const needRFA = await mkNeed(uid, '多关联退款A');
+    const needRFB = await mkNeed(uid, '多关联退款B');
+    const oidRFA = await mkOrder(uid, needRFA, 800);
+    const oidRFB = await mkOrder(uid, needRFB, 800);
+    await linkAt(aidRF, oidRFA, '2027-05-02T10:00');
+    await linkAt(aidRF, oidRFB, '2027-05-02T10:01');
+    await F.payOrder({ username: U, orderId: oidRFA, idemKey: key('p'), now: at('2027-05-20T10:00') });
+    const rfMulti = await F.refundOrder({
+      username: U, orderId: oidRFA, amount: 800, reason: '多关联退款', releaseFuture: true,
+      idemKey: key('r'), now: at('2027-05-21T10:00'),
+    });
+    ok('按单退款有多张生效关联时明确 release_blocked 且不释放后续分期',
+      rfMulti.status === 200 && rfMulti.body.release_blocked === true &&
+      rfMulti.body.released_future === false && rfMulti.body.released_schedules.length === 0 &&
+      /关联/.test(rfMulti.body.release_blocked_reason || ''), JSON.stringify(rfMulti.body));
+    const plannedRF = await db.one(
+      "SELECT COUNT(*) AS c FROM special_budget_schedules WHERE approval_id = ? AND status = 'planned'", [aidRF]);
+    ok('release_blocked 时后续分期确实保留', Number(plannedRF.c) === 1, String(plannedRF.c));
+
+    const unlinkB = await A.unlinkOrder({
+      username: U, id: aidRF, orderId: oidRFB, reason: '改走一般预算', idemKey: key('unlink'),
+      now: at('2027-05-22T10:00'),
+    });
+    ok('无已付未退分期的关联可显式解除并恢复 general',
+      unlinkB.status === 200 && unlinkB.body.released_link.status === 'released' &&
+      unlinkB.body.restored_order.budget_type === 'general' &&
+      unlinkB.body.restored_order.special_approval_id == null, JSON.stringify(unlinkB.body));
+    const oidRFBRow = await db.one('SELECT budget_type, special_approval_id FROM purchase_orders WHERE id = ?', [oidRFB]);
+    ok('显式解除后订单不再 special', oidRFBRow.budget_type === 'general' && oidRFBRow.special_approval_id == null,
+      JSON.stringify(oidRFBRow));
+    const unlinkAgain = await err(() => A.unlinkOrder({
+      username: U, id: aidRF, orderId: oidRFB, idemKey: key('unlink'), now: at('2027-05-22T10:05'),
+    }));
+    ok('重复解除 → LINK_NOT_FOUND 404', isErr(unlinkAgain, 'LINK_NOT_FOUND') && unlinkAgain.status === 404,
+      JSON.stringify(unlinkAgain));
+
+    // 已付未退分期仍挂在该订单上时，显式解除必须被拒，避免把付款变成孤儿。
+    const needRFC = await mkNeed(uid, '已付未退不可解绑');
+    const oidRFC = await mkOrder(uid, needRFC, 800);
+    await linkAt(aidRF, oidRFC, '2027-05-22T11:00');
+    const schedRF2 = await db.one(
+      "SELECT * FROM special_budget_schedules WHERE approval_id = ? AND status = 'planned' ORDER BY seq LIMIT 1", [aidRF]);
+    await F.paySchedule({
+      username: U, scheduleId: schedRF2.id, orderId: oidRFC, idemKey: key('p'), now: at('2027-05-23T10:00'),
+    });
+    const unlinkPaid = await err(() => A.unlinkOrder({
+      username: U, id: aidRF, orderId: oidRFC, idemKey: key('unlink'), now: at('2027-05-24T10:00'),
+    }));
+    ok('有已付未退分期 → ORDER_HAS_PAID_SCHEDULE 409',
+      isErr(unlinkPaid, 'ORDER_HAS_PAID_SCHEDULE') && unlinkPaid.status === 409, JSON.stringify(unlinkPaid));
+
     // 多单部分付款 / 余额不足：不绑定付款 + 审批维度退款（P1-2 回归）
     const subUn = await submitAt('large', 2400, '2027-05-01T10:00', { installments: 3 });
     const aidUn = subUn.body.approval.id;
@@ -546,10 +603,30 @@ async function orderMonth(year, month, special) {
       rfAll.body.restored_orders.length === 2 && rfAll.body.release_blocked === false,
       JSON.stringify(rfAll.body));
     const ordersAfter = await db.query(
-      'SELECT id, budget_type, special_approval_id FROM purchase_orders WHERE id IN (?,?) ORDER BY id', [oidUA, oidUB]);
+      `SELECT id, status, budget_type, special_approval_id, refund_amount,
+              DATE_FORMAT(refunded_at,'%Y-%m-%d %H:%i:%s') AS refunded
+         FROM purchase_orders WHERE id IN (?,?) ORDER BY id`, [oidUA, oidUB]);
     ok('关联订单恢复一般预算且清空审批引用', ordersAfter.length === 2 &&
       ordersAfter.every(o => o.budget_type === 'general' && o.special_approval_id == null),
       JSON.stringify(ordersAfter));
+    ok('恢复一般预算的同时订单置为已退并写退款字段（避免一般报表重复计入）',
+      ordersAfter.length === 2 &&
+      ordersAfter[0].status === '已退' && Number(ordersAfter[0].refund_amount) === 300 && ordersAfter[0].refunded &&
+      ordersAfter[1].status === '已退' && Number(ordersAfter[1].refund_amount) === 200 && ordersAfter[1].refunded,
+      JSON.stringify(ordersAfter));
+    // 报表回归：同样两张单，已退状态不计入一般采购；改回已下单则应多出 500。
+    // 月报统计的是「上一个完整自然月」，所以把日期放进 _range 返回的区间。
+    const mr = REP._range('monthly', Date.now());
+    await db.exec('UPDATE purchase_orders SET date_ms = ? WHERE id IN (?,?)',
+      [Math.floor((mr.start + mr.end) / 2), oidUA, oidUB]);
+    const repRefunded = await REP._computeForUser({ id: uid, username: U }, 'monthly');
+    await db.exec("UPDATE purchase_orders SET status = '已下单' WHERE id IN (?,?)", [oidUA, oidUB]);
+    const repActive = await REP._computeForUser({ id: uid, username: U }, 'monthly');
+    ok('已退订单不进入一般采购报表（改回已下单一律 +500）',
+      repActive.data.buy - repRefunded.data.buy === 500,
+      JSON.stringify({ refunded: repRefunded.data.buy, active: repActive.data.buy }));
+    await db.exec("UPDATE purchase_orders SET status = '已退' WHERE id IN (?,?)", [oidUA, oidUB]);
+    await db.exec('DELETE FROM reports WHERE user_id = ?', [uid]);
     const linksAfter = await db.one(
       `SELECT SUM(status = 'active') AS active, SUM(status = 'released') AS released
          FROM special_budget_links WHERE approval_id = ?`, [aidUn]);

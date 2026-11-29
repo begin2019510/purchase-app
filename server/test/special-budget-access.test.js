@@ -95,14 +95,15 @@ async function seedApproval(username, amount) {
     await db.exec(
       `INSERT INTO special_budget_events
          (approval_id, event_type, amount, actor, at, reason, before_json, after_json)
-       VALUES (NULL, 'config_update', NULL, ?, '2026-12-01 09:00:00', '全局审计匿名测试', ?, ?)`,
-      [U, JSON.stringify({ year: 2026, changed_by: U }),
+       VALUES (NULL, 'config_update', NULL, ?, '2026-12-01 09:00:00', ?, ?, ?)`,
+      [U, '全局审计匿名测试 ' + U, JSON.stringify({ year: 2026, changed_by: U }),
         JSON.stringify({ year: 2026, config: { changed_by: U }, floor: 1000 })]);
     const anonRule = await db.exec(
       `INSERT INTO special_budget_rules
          (year, annual_cap, monthly_regular_cap, saturday_rate, large_threshold, cross_year_allowed,
           effective_from, effective_to, rule_version, changed_by, change_reason)
-       VALUES (2099, 1000, 800, 0.1, 800, 1, '2099-01-01 00:00:00', NULL, '2099-v1', ?, '删除匿名测试')`, [U]);
+       VALUES (2099, 1000, 800, 0.1, 800, 1, '2099-01-01 00:00:00', NULL, '2099-v1', ?, ?)`,
+      [U, '删除匿名测试 ' + U]);
 
     // 目标用户的采购单/需求/关联（验证按 order_id 的兜底清理）
     const need = await db.exec(
@@ -201,19 +202,27 @@ async function seedApproval(username, amount) {
     ok('目标用户事件已清理', await count('special_budget_events', 'approval_id = ?', [target.approvalId]) === 0);
     ok('目标用户幂等键已清理', await count('special_budget_idempotency', 'username = ?', [U]) === 0);
     ok('全局审计事件保留且 actor 已匿名',
-      await count('special_budget_events', "approval_id IS NULL AND reason = '全局审计匿名测试' AND actor = '已删除用户'") === 1,
+      await count('special_budget_events', "approval_id IS NULL AND reason LIKE '全局审计匿名测试%' AND actor = '已删除用户'") === 1,
       'expected 1 anonymized global event');
     const anonJson = await db.one(
-      `SELECT JSON_UNQUOTE(JSON_EXTRACT(before_json, '$.changed_by')) AS before_by,
+      `SELECT reason,
+              JSON_UNQUOTE(JSON_EXTRACT(before_json, '$.changed_by')) AS before_by,
               JSON_UNQUOTE(JSON_EXTRACT(after_json, '$.config.changed_by')) AS after_by
-         FROM special_budget_events WHERE reason = '全局审计匿名测试' LIMIT 1`);
+         FROM special_budget_events WHERE reason LIKE '全局审计匿名测试%' LIMIT 1`);
     ok('配置审计 payload 的 changed_by 已匿名',
       anonJson && anonJson.before_by === '已删除用户' && anonJson.after_by === '已删除用户',
       JSON.stringify(anonJson));
+    ok('全局事件 reason 中的用户名已匿名',
+      anonJson && !String(anonJson.reason).includes(U) && String(anonJson.reason).includes('已删除用户'),
+      JSON.stringify(anonJson && anonJson.reason));
     const anonRuleRow = await db.one(
-      'SELECT changed_by FROM special_budget_rules WHERE year = 2099 AND rule_version = ?', ['2099-v1']);
+      'SELECT changed_by, change_reason FROM special_budget_rules WHERE year = 2099 AND rule_version = ?', ['2099-v1']);
     ok('年度规则 changed_by 已匿名', anonRuleRow && anonRuleRow.changed_by === '已删除用户',
       JSON.stringify(anonRuleRow));
+    ok('年度规则 change_reason 中的用户名已匿名',
+      anonRuleRow && !String(anonRuleRow.change_reason).includes(U) &&
+      String(anonRuleRow.change_reason).includes('已删除用户'),
+      JSON.stringify(anonRuleRow && anonRuleRow.change_reason));
     ok('目标用户采购单已清理', await count('purchase_orders', 'user_id = ?', [uid]) === 0);
     ok('目标用户需求已清理', await count('purchase_needs', 'user_id = ?', [uid]) === 0);
 
@@ -245,8 +254,8 @@ async function seedApproval(username, amount) {
         await db.exec('DELETE FROM special_budget_idempotency WHERE username = ?', [name]);
       }
       await db.exec('DELETE FROM special_budget_snapshots');
-      await db.exec("DELETE FROM special_budget_events WHERE approval_id IS NULL AND reason = '全局审计匿名测试'");
-      await db.exec("DELETE FROM special_budget_rules WHERE year = 2099 AND change_reason = '删除匿名测试'");
+      await db.exec("DELETE FROM special_budget_events WHERE approval_id IS NULL AND reason LIKE '全局审计匿名测试%'");
+      await db.exec("DELETE FROM special_budget_rules WHERE year = 2099 AND change_reason LIKE '删除匿名测试%'");
       await db.exec('DELETE FROM users WHERE username IN (?,?,?)', [U, KEEP, ADMIN]);
     } catch (e) { console.error('cleanup failed:', e.message); }
     if (server) await new Promise(resolve => server.close(resolve));

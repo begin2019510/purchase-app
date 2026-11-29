@@ -701,9 +701,16 @@ POST /api/special-budget/expire
 - 审计匿名化：删除用户时同时匿名化配置审计 JSON 的 `changed_by` 与 `special_budget_rules.changed_by`。
 - 提前还款：分期带 `order_id` 但订单不存在时返回 `ORDER_NOT_FOUND` 409，避免悬空已付分期。
 
+第四轮评审修复（2026-11-29，仅分支/PR #11，未合并）：
+
+- 会计口径：未绑定退款结清、订单恢复 general 时，若原状态为已下单/已到/已归档则置为「已退」并写 `refunded_at` / `refund_amount`，避免被一般报表重新计入。
+- 按单退款：多张生效关联导致不能释放后续分期时返回 `release_blocked`，前端明确提示。
+- 显式解除关联：新增 `POST /approvals/:id/unlink-order`，仅允许无已付未退分期的订单，审批详情提供「解除」按钮。
+- 匿名化：删除用户时同步替换全局事件 `reason` 与规则 `change_reason` 中的用户名。
+
 验收：
 
-- 本地已过：后端 12 个套件 498 项断言 + 浏览器冒烟 60 项（2026-11-29，隔离库 + stub API）；
+- 本地已过：后端 12 个套件 508 项断言 + 浏览器冒烟 60 项（2026-11-29，隔离库 + stub API）；
 - 切换检查表全部通过；
 - 无超年度/月度；
 - 无未审计写入；

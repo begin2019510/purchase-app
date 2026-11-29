@@ -273,3 +273,4 @@ module.exports = router;
 module.exports._range = range;
 module.exports._monthBlocks = monthBlocks;
 module.exports._installmentEvents = installmentEvents;
+module.exports._computeForUser = computeForUser;

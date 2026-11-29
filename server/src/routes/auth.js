@@ -343,6 +343,14 @@ router.all('/auth', async (req, res, next) => {
                 AND JSON_UNQUOTE(JSON_EXTRACT(after_json, '$.config.changed_by')) = ?`, [username]);
           await conn.query(
             "UPDATE special_budget_rules SET changed_by = '已删除用户' WHERE changed_by = ?", [username]);
+          // 自由文本也可能带出账号：全局事件的 reason、年度规则的 change_reason。
+          // 用 LOCATE 精确匹配用户名，避免 LIKE 通配符被用户名中的 %/_ 干扰。
+          await conn.query(
+            "UPDATE special_budget_events SET reason = REPLACE(reason, ?, '已删除用户') " +
+            "WHERE approval_id IS NULL AND LOCATE(?, reason) > 0", [username, username]);
+          await conn.query(
+            "UPDATE special_budget_rules SET change_reason = REPLACE(change_reason, ?, '已删除用户') " +
+            "WHERE LOCATE(?, change_reason) > 0", [username, username]);
           await conn.query('DELETE FROM special_budget_idempotency WHERE username = ?', [username]);
         } catch (e) {
           if (!e || e.code !== 'ER_NO_SUCH_TABLE') throw e;

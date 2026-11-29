@@ -37,7 +37,7 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 
 ## 本地验收（2026-11-29）
 
-- 后端：`npm run test:special-budget` 12 个套件 **498 项断言全过**（含 Cloudflare 代理路由、账号/管理员闸门、whoami、未绑定付款/退款、全额退款后关联清理、审计匿名化回归）。
+- 后端：`npm run test:special-budget` 12 个套件 **508 项断言全过**（含 Cloudflare 代理路由、账号/管理员闸门、whoami、未绑定付款/退款、全额退款后关联清理与订单已退、一般报表回归、`release_blocked`、显式解除关联、审计匿名化回归）。
 - 前端：`node scripts/smoke-v325.mjs` 单实例 headless Chromium **60 项通过**（含监控卡 19 项检查、403 降级、管理员入口隐藏、按单退款/多关联单付款、未绑定付款/退款、未配置年份管理员入口、版本 3.2.5）。
 - 说明：`special-budget-writes-api.test.js` 的「2026-11 大额拒绝」改为用 2026-11-21 种子单走 HTTP 审批，避免用例结果随运行日（申请窗口）漂移。
 - 版本：`3.2.5` / `purchase-cache-v196`（index/chat/utils/help/sw 已同步 `www/`）。
@@ -70,7 +70,15 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 - **P1 关联订单卡死**：未绑定退款后若审批单已无任何待付/未退分期（结清），自动把该审批单全部 `active` 关联置为 `released`，并将关联采购单恢复 `budget_type='general'`、`special_approval_id=NULL`，逐单写 `unlink` 审计事件；接口返回 `released_links`/`restored_orders`。若仍有待付分期且存在生效关联，`releaseFuture=true` 不再静默跳过，返回 `release_blocked=true` + 原因，前端 toast 明确提示。
 - **P3 审计匿名化**：删除用户时同步匿名化全局配置审计 `before_json.changed_by`、`after_json.config.changed_by` 与 `special_budget_rules.changed_by`。
 - **P3 提前还款悬空订单**：`prepaySchedule` 在分期带 `order_id` 但采购单已不存在时返回 `ORDER_NOT_FOUND` 409，不再复制悬空已付分期。
-- **测试**：新增「全额未绑定退款 + 2 张 active 关联」清理回归、`release_blocked`、匿名化 payload/规则、提前还款订单缺失断言；后端 498 项、冒烟 60 项全过。
+- **测试**：新增「全额未绑定退款 + 2 张 active 关联」清理回归、`release_blocked`、匿名化 payload/规则、提前还款订单缺失断言；后端 508 项、冒烟 60 项全过。
+
+## 第四轮评审修复（2026-11-29，未合并）
+
+- **P1 会计口径**：未绑定退款结清、订单恢复 `general` 时，若订单原状态为 `已下单/已到/已归档`，同步置为 `已退` 并写 `refunded_at`、`refund_amount=订单总额`；否则一般报表会把这些订单重新计入采购支出，与特殊预算已退款重复。`unlink` 审计记录前后状态与退款字段，`restored_orders` 返回最新状态。
+- **P2 按单退款释放提示**：`refundOrder` 在仍有多张生效关联且存在未到期分期时返回 `release_blocked=true` + 原因；前端 `sbRefund` 不再把「实际未释放」提示成成功释放。
+- **P3 显式解除关联**：新增 `POST /api/special-budget/approvals/:id/unlink-order`；只允许解除没有已付未退分期的订单，避免付款变成孤儿；审计写 `unlink`。审批详情生效关联行提供「解除」按钮。
+- **P3 匿名化自由文本**：删除用户时同时替换全局事件 `reason`、年度规则 `change_reason` 中的用户名（`LOCATE` 精确匹配）。
+- **测试**：新增「已退订单不进入一般采购报表」「按单退款 release_blocked」「显式解除/重复解除/已付未退拒绝」与自由文本匿名断言；后端 12 套件 **508 项**、冒烟 **60 项**全过。
 
 ## 硬性约束
 

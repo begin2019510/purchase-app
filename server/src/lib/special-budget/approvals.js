@@ -618,6 +618,86 @@ async function linkOrder(opts) {
   });
 }
 
+// ---------------- 手动解除关联 ----------------
+// 未绑定退款仍会因「还有生效关联」而无法释放未到期分期；这里提供一个显式出口。
+// 只允许解除仍未有已付未退分期的订单，避免把付款留在已释放的关联上变成新的死路。
+async function unlinkOrder(opts) {
+  const o = opts || {};
+  const username = requireUsername(o.username);
+  const id = requireId(o.id);
+  const orderId = requireId(o.orderId);
+  const now = o.now instanceof Date ? o.now : new Date();
+  const reason = requireText(o.reason, 'reason', 500, true) || '手动解除关联';
+  const requestHash = idem.hash({ id, orderId, reason });
+
+  return idem.run({ username, scope: 'approval.unlink', key: o.idemKey, requestHash }, async conn => {
+    const appr = await lockApproval(conn, id, username);
+    if (!appr) throw new BizError('APPROVAL_NOT_FOUND', '审批单不存在', 404);
+    if (appr.status !== 'approved') {
+      throw new BizError('APPROVAL_NOT_APPROVED', `审批单状态为 ${appr.status}，不能解除关联`, 409);
+    }
+    const link = await qone(conn,
+      `SELECT * FROM special_budget_links
+        WHERE approval_id = ? AND order_id = ? AND status = 'active' FOR UPDATE`,
+      [id, orderId]);
+    if (!link) throw new BizError('LINK_NOT_FOUND', '生效关联不存在', 404);
+
+    const paid = await qone(conn,
+      `SELECT COUNT(*) AS c FROM special_budget_schedules
+        WHERE approval_id = ? AND order_id = ? AND paid_at IS NOT NULL
+          AND COALESCE(refund_amount, 0) < amount - 0.005`, [id, orderId]);
+    if (Number(paid && paid.c) > 0) {
+      throw new BizError('ORDER_HAS_PAID_SCHEDULE', '该采购单仍有已付未退分期，不能解除关联', 409, {
+        order_id: orderId,
+      });
+    }
+
+    const order = await qone(conn,
+      `SELECT id, status, budget_type, special_approval_id
+         FROM purchase_orders WHERE id = ? FOR UPDATE`, [orderId]);
+    await conn.query(
+      "UPDATE special_budget_links SET status = 'released', released_at = ? WHERE id = ?",
+      [T.bjDateTime(now), link.id]);
+    if (order) {
+      await conn.query(
+        "UPDATE purchase_orders SET budget_type = 'general', special_approval_id = NULL WHERE id = ?",
+        [orderId]);
+    }
+    await audit.appendEvent(conn, {
+      approvalId: id, orderId, eventType: 'unlink', amount: R.round2(link.linked_amount),
+      actor: username, at: now, ip: o.ip, reason,
+      before: {
+        link: linkView(link),
+        order: order ? {
+          id: Number(order.id), status: order.status, budget_type: order.budget_type,
+          special_approval_id: order.special_approval_id == null ? null : Number(order.special_approval_id),
+        } : null,
+      },
+      after: {
+        link: { id: Number(link.id), status: 'released' },
+        order: order ? { id: orderId, budget_type: 'general', special_approval_id: null } : null,
+      },
+      ruleVersion: appr.rule_version,
+    });
+    const newLink = await qone(conn, 'SELECT * FROM special_budget_links WHERE id = ?', [link.id]);
+    const newOrder = order ? await qone(conn, 'SELECT * FROM purchase_orders WHERE id = ?', [orderId]) : null;
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        approval: approvalView(appr),
+        released_link: linkView(newLink),
+        restored_order: newOrder ? {
+          order_id: Number(newOrder.id), status: newOrder.status,
+          budget_type: newOrder.budget_type,
+          special_approval_id: newOrder.special_approval_id == null ? null : Number(newOrder.special_approval_id),
+        } : null,
+      },
+      resourceId: Number(link.id),
+    };
+  });
+}
+
 // ---------------- 查询 ----------------
 async function getApproval(username, id) {
   const u = requireUsername(username);
@@ -704,6 +784,7 @@ module.exports = {
   reject,
   cancel,
   linkOrder,
+  unlinkOrder,
   expireIfDue,
   getApproval,
   listApprovals,

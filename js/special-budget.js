@@ -50,6 +50,8 @@ var SB_ERR = {
   ORDER_ALREADY_SPECIAL: '采购单已属于特殊预算',
   ORDER_ALREADY_LINKED: '采购单已被其它特殊审批占用',
   ORDER_NOT_LINKABLE: '采购单当前状态不能关联',
+  LINK_NOT_FOUND: '生效关联不存在，请刷新',
+  ORDER_HAS_PAID_SCHEDULE: '该采购单仍有已付未退分期，不能解除关联',
   HISTORY_READONLY: '历史年份只读',
   CONFIG_TOO_LOW: '调低被拒绝：不能低于已占用/未来承诺',
 };
@@ -606,7 +608,10 @@ function sbRenderDetail() {
     if (links.length) {
       h += '<table class="sb-table"><thead><tr><th>采购单</th><th>关联金额</th><th>状态</th><th>时间</th></tr></thead><tbody>'
         + links.map(function (l) {
-          return '<tr><td>' + esc(sbOrderLabel(l.order_id)) + '</td><td class="n">' + sbY(l.linked_amount) + '</td><td>' + (l.status === 'active' ? '生效' : '已释放') + '</td><td>' + esc(l.linked_at || '') + '</td></tr>';
+          var st = l.status === 'active'
+            ? '生效 <button type="button" class="sb-sched-btn" onclick="sbUnlinkOrder(' + a.id + ',' + Number(l.order_id) + ')">解除</button>'
+            : '已释放';
+          return '<tr><td>' + esc(sbOrderLabel(l.order_id)) + '</td><td class="n">' + sbY(l.linked_amount) + '</td><td>' + st + '</td><td>' + esc(l.linked_at || '') + '</td></tr>';
         }).join('') + '</tbody></table>';
     }
     h += '<div class="sb-note" style="margin-top:6px">已关联 ' + sbY(linkedTotal) + ' / 批准 ' + sbY(approved) + '，剩余可关联 ' + sbY(Math.max(0, approved - linkedTotal)) + '。</div>';
@@ -737,6 +742,18 @@ async function sbLinkSelected(approvalId) {
   SB.linkPickerFor = null;
   await sbAfterWrite(approvalId);
 }
+async function sbUnlinkOrder(approvalId, orderId) {
+  var reason = prompt('解除关联原因（可留空）', '手动解除关联');
+  if (reason === null) return;
+  if (!confirm('解除「' + sbOrderLabel(orderId) + '」与本审批单的关联，并恢复为一般预算？\n若该采购单仍有已付未退分期，服务端会拒绝。')) return;
+  var r = await sbApi('POST', '/approvals/' + approvalId + '/unlink-order', {
+    orderId: 'rec_' + String(orderId).replace(/^rec_/, ''),
+    reason: reason === '' ? undefined : String(reason).trim(),
+  }, sbNewKey('unlink'));
+  if (!r.ok) { toast(sbErrMsg(r)); return; }
+  toast('已解除关联，采购单恢复一般预算');
+  await sbAfterWrite(approvalId);
+}
 
 // ---------------- 资金操作 ----------------
 async function sbPaySchedule(sid, seq, amount, orderId) {
@@ -778,7 +795,10 @@ async function sbRefund(orderId, remaining) {
     amount: amount, reason: String(reason).trim(), releaseFuture: release,
   }, sbNewKey('refund'));
   if (!r.ok) { toast(sbErrMsg(r)); return; }
-  toast('已退款 ' + sbY(r.data.refund_amount) + (r.data.released_future ? '，并释放未到期分期' : ''));
+  var msg = '已退款 ' + sbY(r.data.refund_amount);
+  if (r.data.released_future) msg += '，并释放未到期分期';
+  else if (r.data.release_blocked) msg += '；' + (r.data.release_blocked_reason || '存在生效关联，未释放未到期分期');
+  toast(msg);
   await sbAfterWrite(SB.detailId);
 }
 // 未绑定采购单的已付分期（多单部分付款/拆单场景）按审批单退款。

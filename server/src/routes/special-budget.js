@@ -249,6 +249,17 @@ router.route('/special-budget/approvals/:id/link-order')
   }))
   .all(methodNotAllowed('POST'));
 
+router.route('/special-budget/approvals/:id/unlink-order')
+  .post(handle(async req => {
+    const body = bodyOf(req);
+    const key = idemKeyOf(req, body);
+    return A.unlinkOrder({
+      username: req.username, id: req.params.id, orderId: body.orderId,
+      reason: body.reason, idemKey: key, ip: clientIP(req),
+    });
+  }))
+  .all(methodNotAllowed('POST'));
+
 // ---------------- 付款 / 退款（v3.2.2） ----------------
 router.route('/special-budget/orders/:orderId/pay')
   .post(handle(async req => {

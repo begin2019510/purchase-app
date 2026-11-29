@@ -453,13 +453,19 @@ async function refundOrder(opts) {
       [T.bjDateTime(now), appr.id, order.id]);
 
     let released = [];
-    if (releaseFuture && !hasOtherActive) {
+    let releaseBlocked = false;
+    if (releaseFuture) {
       const all = await schedulesOf(conn, appr.id);
-      released = await releaseSchedules(conn, appr,
-        all.filter(s => ['planned', 'overdue'].includes(s.status)), {
+      const future = all.filter(s => ['planned', 'overdue'].includes(s.status));
+      if (!hasOtherActive) {
+        released = await releaseSchedules(conn, appr, future, {
           now, ip: o.ip, actor: username, orderId: order.id,
           reason: '退款释放未到期分期/未来年度承诺',
         });
+      } else if (future.length > 0) {
+        // 还有别的订单占用本审批单：后续分期可能属于它们，不能静默跳过释放。
+        releaseBlocked = true;
+      }
     }
 
     const newOrder = await qone(conn, 'SELECT * FROM purchase_orders WHERE id = ?', [order.id]);
@@ -474,6 +480,8 @@ async function refundOrder(opts) {
         allocations,
         released_schedules: released.map(A.scheduleView),
         released_future: released.length > 0,
+        release_blocked: releaseBlocked,
+        release_blocked_reason: releaseBlocked ? '存在其他生效关联，未释放未到期分期' : null,
       },
       resourceId: Number(order.id),
     };
@@ -557,34 +565,62 @@ async function refundUnbound(opts) {
     if (live.length === 0) {
       for (const link of activeLinks) {
         const order = await qone(conn,
-          'SELECT id, budget_type, special_approval_id FROM purchase_orders WHERE id = ? FOR UPDATE',
+          `SELECT id, status, qty, price_paid, budget_type, special_approval_id, refund_amount
+             FROM purchase_orders WHERE id = ? FOR UPDATE`,
           [link.order_id]);
+        const orderTotal = order ? R.round2((Number(order.price_paid) || 0) * (Number(order.qty) || 1)) : null;
+        // 审批单结清=这笔特殊采购已整体退款/释放。只把订单改回 general 会让它按
+        // 「已下单/已到/已归档」重新计入一般采购支出（report 只排除 special），
+        // 与特殊预算已冲减的金额重复。恢复 general 的同时必须按退款结果置为已退。
+        const markRefunded = !!order && ['已下单', '已到', '已归档'].includes(order.status);
         await conn.query(
           "UPDATE special_budget_links SET status = 'released', released_at = ? WHERE id = ?",
           [T.bjDateTime(now), link.id]);
-        await conn.query(
-          "UPDATE purchase_orders SET budget_type = 'general', special_approval_id = NULL WHERE id = ?",
-          [link.order_id]);
+        if (markRefunded) {
+          await conn.query(
+            `UPDATE purchase_orders
+                SET budget_type = 'general', special_approval_id = NULL,
+                    status = '已退', refunded_at = ?, refund_amount = ?
+              WHERE id = ?`,
+            [T.bjDateTime(now), orderTotal, link.order_id]);
+        } else {
+          await conn.query(
+            "UPDATE purchase_orders SET budget_type = 'general', special_approval_id = NULL WHERE id = ?",
+            [link.order_id]);
+        }
+        const orderAfter = order ? {
+          id: Number(order.id),
+          budget_type: 'general',
+          special_approval_id: null,
+          status: markRefunded ? '已退' : order.status,
+          refund_amount: markRefunded ? orderTotal : R.round2(order.refund_amount || 0),
+          refunded_at: markRefunded ? T.bjDateTime(now) : T.bjDateTime(order.refunded_at),
+        } : null;
         await audit.appendEvent(conn, {
           approvalId: appr.id, orderId: link.order_id, eventType: 'unlink',
           amount: R.round2(link.linked_amount), actor: username, at: now, ip: o.ip,
-          reason: '退款后审批单已结清，解除关联并恢复一般预算',
+          reason: markRefunded
+            ? '退款后审批单已结清，解除关联、恢复一般预算并标记订单已退'
+            : '退款后审批单已结清，解除关联并恢复一般预算',
           before: {
             link: A.linkView(link),
             order: order ? {
-              id: Number(order.id), budget_type: order.budget_type,
+              id: Number(order.id), status: order.status, budget_type: order.budget_type,
+              refund_amount: R.round2(order.refund_amount || 0),
               special_approval_id: order.special_approval_id == null ? null : Number(order.special_approval_id),
             } : null,
           },
           after: {
             link: { id: Number(link.id), status: 'released' },
-            order: { id: Number(link.order_id), budget_type: 'general', special_approval_id: null },
+            order: orderAfter,
           },
           ruleVersion: appr.rule_version,
         });
         const newLink = await qone(conn, 'SELECT * FROM special_budget_links WHERE id = ?', [link.id]);
         releasedLinks.push(A.linkView(newLink));
-        restoredOrders.push({ order_id: Number(link.order_id), budget_type: 'general', special_approval_id: null });
+        restoredOrders.push(orderAfter || {
+          order_id: Number(link.order_id), budget_type: 'general', special_approval_id: null,
+        });
       }
     }
 
