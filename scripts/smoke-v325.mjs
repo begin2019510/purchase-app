@@ -204,7 +204,7 @@ async function newPage(isoTime, opts) {
     if (u.pathname === '/api/special-budget/approvals/9') return send(200, DETAIL);
     if (u.pathname.startsWith('/api/special-budget/schedules/') && u.pathname.endsWith('/pay')) return send(200, { ok: true, schedule: DETAIL.schedules[0], approval: APPROVALS[1], order: null });
     if (u.pathname.startsWith('/api/special-budget/orders/') && u.pathname.endsWith('/refund')) return send(200, { ok: true, order: {}, approval: APPROVALS[1], refund_amount: 250, cumulative_refund: 250, allocations: [], released_schedules: 0, released_future: true });
-    if (u.pathname === '/api/special-budget/approvals/9/refund-unbound') return send(200, { ok: true, approval: APPROVALS[1], refund_amount: 40, allocations: [{ schedule_id: 902, seq: 2, amount: 40, year: 2026 }], released_schedules: [], released_future: false });
+    if (u.pathname === '/api/special-budget/approvals/9/refund-unbound') return send(200, { ok: true, approval: APPROVALS[1], refund_amount: 40, allocations: [{ schedule_id: 902, seq: 2, amount: 40, year: 2026 }], released_schedules: [], released_future: false, released_links: [{ id: 1, approval_id: 9, order_id: 11, status: 'released', linked_amount: 300 }], restored_orders: [{ order_id: 11, budget_type: 'general', special_approval_id: null }], release_blocked: false, release_blocked_reason: null });
     if (u.pathname === '/api/needs') return send(200, [{ id: 'rec_1', '名称': '测试需求', '分类': '其他', '状态': '已定点', suppliers: [], orders: [
       { id: 'rec_11', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 300, '状态': '已下单', '特殊预算': '1', '特殊审批ID': 'rec_9' },
       { id: 'rec_12', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 200, '状态': '已下单', '特殊预算': '', '特殊审批ID': '' },
@@ -444,6 +444,13 @@ try {
     !!rfUnbound && JSON.parse(rfUnbound.body).amount === 40 && JSON.parse(rfUnbound.body).reason === '未绑定退款' &&
     (rfUnbound.headers['idempotency-key'] || '').length >= 8,
     JSON.stringify(rfUnbound && { b: rfUnbound.body, k: rfUnbound.headers['idempotency-key'] }));
+  await page.waitForTimeout(500);
+  const unboundToast = await page.evaluate(() => {
+    const list = Array.from(document.querySelectorAll('.toast'));
+    return list.length ? list[list.length - 1].textContent : '';
+  });
+  ok('结清后提示已解除采购单关联并恢复一般预算',
+    unboundToast.includes('解除 1 张采购单关联') && unboundToast.includes('恢复一般预算'), unboundToast);
 
   // 年度设置实时预览 + 二次确认
   await page.evaluate(() => { sbCloseDetail(); sbSetTab('settings'); });

@@ -346,6 +346,17 @@ async function orderMonth(year, month, special) {
     const notFuture = await err(() => F.prepaySchedule({ username: U, scheduleId: sCur.id, idemKey: key('pre'), now: at('2028-06-10T10:00') }));
     ok('当年分期不能提前还款 → NOT_FUTURE_YEAR', isErr(notFuture, 'NOT_FUTURE_YEAR'), JSON.stringify(notFuture));
 
+    // 分期带 order_id 但订单已被删除：不能复制出悬空已付分期。
+    const sBadOrder = await db.one(
+      "SELECT * FROM special_budget_schedules WHERE approval_id = ? AND year = 2029 AND status = 'planned' ORDER BY seq LIMIT 1", [aidP]);
+    await db.exec('UPDATE special_budget_schedules SET order_id = ? WHERE id = ?', [999999, sBadOrder.id]);
+    const missingOrder = await err(() => F.prepaySchedule({
+      username: U, scheduleId: sBadOrder.id, idemKey: key('pre'), now: at('2028-06-10T10:00'),
+    }));
+    ok('提前还款原关联单不存在 → ORDER_NOT_FOUND 409',
+      isErr(missingOrder, 'ORDER_NOT_FOUND') && missingOrder.status === 409, JSON.stringify(missingOrder));
+    await db.exec('UPDATE special_budget_schedules SET order_id = NULL WHERE id = ?', [sBadOrder.id]);
+
     const sP2 = await schedBySeq(aidP, 2);
     const noConfirm = await err(() => F.rescheduleSchedule({
       username: U, scheduleId: sP2.id, year: 2027, month: 8, reason: '改期',
@@ -498,6 +509,8 @@ async function orderMonth(year, month, special) {
       rfUn.body.allocations[0].schedule_id === Number(un1.id), JSON.stringify(rfUn.body));
     ok('有生效关联时未绑定退款不释放后续分期', rfUn.body.released_schedules.length === 0,
       JSON.stringify(rfUn.body.released_schedules));
+    ok('未释放时必须明确 release_blocked（前端不再静默）', rfUn.body.release_blocked === true &&
+      /关联/.test(rfUn.body.release_blocked_reason || ''), JSON.stringify(rfUn.body));
     const un1After = await db.one('SELECT status, refund_amount, order_id FROM special_budget_schedules WHERE id = ?', [un1.id]);
     ok('未绑定退款后分期已退且仍无订单', un1After.status === 'refunded' &&
       Number(un1After.refund_amount) === 800 && un1After.order_id == null, JSON.stringify(un1After));
@@ -510,6 +523,46 @@ async function orderMonth(year, month, special) {
     const plannedLeft = await db.one(
       "SELECT COUNT(*) AS c FROM special_budget_schedules WHERE approval_id = ? AND status = 'planned'", [aidUn]);
     ok('后续分期保持待付', Number(plannedLeft.c) === 2, String(plannedLeft.c));
+
+    // 全额未绑定退款 + 两张生效关联：审批单结清后必须解除关联并恢复一般预算，
+    // 否则采购单会永久停在 special（不能按单退款/重新关联/普通退取消/删除）。
+    const un2 = sUn[1];
+    const un3 = sUn[2];
+    const payUn2 = await F.paySchedule({
+      username: U, scheduleId: un2.id, idemKey: key('p'), now: at('2027-06-20T10:00'),
+    });
+    const payUn3 = await F.paySchedule({
+      username: U, scheduleId: un3.id, idemKey: key('p'), now: at('2027-07-20T10:00'),
+    });
+    ok('后续两期均可不绑定付款', payUn2.status === 200 && payUn3.status === 200 &&
+      payUn2.body.schedule.order_id == null && payUn3.body.schedule.order_id == null,
+      JSON.stringify({ p2: payUn2.body.schedule, p3: payUn3.body.schedule }));
+    const rfAll = await F.refundUnbound({
+      username: U, approvalId: aidUn, amount: 1600, reason: '全额未绑定退款',
+      idemKey: key('r'), now: at('2027-07-21T10:00'),
+    });
+    ok('全额未绑定退款后解除 2 张生效关联并恢复订单',
+      rfAll.status === 200 && rfAll.body.released_links.length === 2 &&
+      rfAll.body.restored_orders.length === 2 && rfAll.body.release_blocked === false,
+      JSON.stringify(rfAll.body));
+    const ordersAfter = await db.query(
+      'SELECT id, budget_type, special_approval_id FROM purchase_orders WHERE id IN (?,?) ORDER BY id', [oidUA, oidUB]);
+    ok('关联订单恢复一般预算且清空审批引用', ordersAfter.length === 2 &&
+      ordersAfter.every(o => o.budget_type === 'general' && o.special_approval_id == null),
+      JSON.stringify(ordersAfter));
+    const linksAfter = await db.one(
+      `SELECT SUM(status = 'active') AS active, SUM(status = 'released') AS released
+         FROM special_budget_links WHERE approval_id = ?`, [aidUn]);
+    ok('关联行全部释放（无 active）', Number(linksAfter.active) === 0 && Number(linksAfter.released) === 2,
+      JSON.stringify(linksAfter));
+    const unlinkEv = await db.one(
+      "SELECT COUNT(*) AS c FROM special_budget_events WHERE approval_id = ? AND event_type = 'unlink'", [aidUn]);
+    ok('解除关联写 unlink 审计事件', Number(unlinkEv.c) === 2, String(unlinkEv.c));
+    const schedAfter = await db.one(
+      `SELECT SUM(status = 'refunded') AS refunded, SUM(status = 'planned') AS planned
+         FROM special_budget_schedules WHERE approval_id = ?`, [aidUn]);
+    ok('全额退款后无待付分期', Number(schedAfter.refunded) === 3 && Number(schedAfter.planned) === 0,
+      JSON.stringify(schedAfter));
 
     await addYearConfig(2028, 10000);
     await addYearConfig(2029, 10000);

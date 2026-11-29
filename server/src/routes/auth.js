@@ -329,6 +329,20 @@ router.all('/auth', async (req, res, next) => {
           await conn.query(
             "UPDATE special_budget_events SET actor = '已删除用户' WHERE approval_id IS NULL AND actor = ?",
             [username]);
+          // 配置历史快照/变更 payload 里的 changed_by 与规则表当前值也要匿名，
+          // 否则已删除账号仍会出现在年度配置历史里。
+          await conn.query(
+            `UPDATE special_budget_events
+                SET before_json = JSON_SET(before_json, '$.changed_by', '已删除用户')
+              WHERE approval_id IS NULL
+                AND JSON_UNQUOTE(JSON_EXTRACT(before_json, '$.changed_by')) = ?`, [username]);
+          await conn.query(
+            `UPDATE special_budget_events
+                SET after_json = JSON_SET(after_json, '$.config.changed_by', '已删除用户')
+              WHERE approval_id IS NULL
+                AND JSON_UNQUOTE(JSON_EXTRACT(after_json, '$.config.changed_by')) = ?`, [username]);
+          await conn.query(
+            "UPDATE special_budget_rules SET changed_by = '已删除用户' WHERE changed_by = ?", [username]);
           await conn.query('DELETE FROM special_budget_idempotency WHERE username = ?', [username]);
         } catch (e) {
           if (!e || e.code !== 'ER_NO_SUCH_TABLE') throw e;

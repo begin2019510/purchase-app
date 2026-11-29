@@ -795,7 +795,14 @@ async function sbRefundUnbound(approvalId, remaining) {
     amount: amount, reason: String(reason).trim(), releaseFuture: release,
   }, sbNewKey('refundunbound'));
   if (!r.ok) { toast(sbErrMsg(r)); return; }
-  toast('已退款 ' + sbY(r.data.refund_amount) + (r.data.released_future ? '，并释放未到期分期' : ''));
+  var msg = '已退款 ' + sbY(r.data.refund_amount);
+  if (r.data.released_future) msg += '，并释放未到期分期';
+  if (r.data.released_links && r.data.released_links.length) {
+    msg += '，并解除 ' + r.data.released_links.length + ' 张采购单关联（恢复一般预算）';
+  } else if (r.data.release_blocked) {
+    msg += '；' + (r.data.release_blocked_reason || '存在生效关联，未释放未到期分期');
+  }
+  toast(msg);
   await sbAfterWrite(SB.detailId);
 }
 

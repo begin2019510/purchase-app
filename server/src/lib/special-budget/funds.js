@@ -542,17 +542,64 @@ async function refundUnbound(opts) {
       throw new BizError('REFUND_ALLOCATION_FAILED', '退款分摊失败，请重试', 500, { unallocated: left });
     }
 
-    // 仍有生效关联时不能释放后续分期（后续分期可能正是这些订单的付款计划）。
-    const activeLinks = await qone(conn,
-      "SELECT COUNT(*) AS c FROM special_budget_links WHERE approval_id = ? AND status = 'active'", [appr.id]);
+    // 生效关联 = 关联采购单仍占用本审批单额度。若退款后已无任何待付/未退分期，
+    // 审批单不再有资金占用：必须解除生效关联并把订单恢复一般预算，
+    // 否则订单会永久停在 special（不能按单退款、不能重新关联、不能走普通退/取消、不能删除）。
+    const activeLinks = await qall(conn,
+      "SELECT * FROM special_budget_links WHERE approval_id = ? AND status = 'active' ORDER BY id FOR UPDATE",
+      [appr.id]);
+    const allScheds = await schedulesOf(conn, appr.id);
+    const live = allScheds.filter(s =>
+      ['planned', 'overdue'].includes(s.status) ||
+      (s.paid_at != null && Number(s.refund_amount || 0) < Number(s.amount) - 0.005));
+    const releasedLinks = [];
+    const restoredOrders = [];
+    if (live.length === 0) {
+      for (const link of activeLinks) {
+        const order = await qone(conn,
+          'SELECT id, budget_type, special_approval_id FROM purchase_orders WHERE id = ? FOR UPDATE',
+          [link.order_id]);
+        await conn.query(
+          "UPDATE special_budget_links SET status = 'released', released_at = ? WHERE id = ?",
+          [T.bjDateTime(now), link.id]);
+        await conn.query(
+          "UPDATE purchase_orders SET budget_type = 'general', special_approval_id = NULL WHERE id = ?",
+          [link.order_id]);
+        await audit.appendEvent(conn, {
+          approvalId: appr.id, orderId: link.order_id, eventType: 'unlink',
+          amount: R.round2(link.linked_amount), actor: username, at: now, ip: o.ip,
+          reason: '退款后审批单已结清，解除关联并恢复一般预算',
+          before: {
+            link: A.linkView(link),
+            order: order ? {
+              id: Number(order.id), budget_type: order.budget_type,
+              special_approval_id: order.special_approval_id == null ? null : Number(order.special_approval_id),
+            } : null,
+          },
+          after: {
+            link: { id: Number(link.id), status: 'released' },
+            order: { id: Number(link.order_id), budget_type: 'general', special_approval_id: null },
+          },
+          ruleVersion: appr.rule_version,
+        });
+        const newLink = await qone(conn, 'SELECT * FROM special_budget_links WHERE id = ?', [link.id]);
+        releasedLinks.push(A.linkView(newLink));
+        restoredOrders.push({ order_id: Number(link.order_id), budget_type: 'general', special_approval_id: null });
+      }
+    }
+
+    // 仍有生效关联时不能释放后续分期（后续分期可能正是这些订单的付款计划），
+    // 但必须返回明确标记，避免前端把「未释放」误报成成功释放。
     let released = [];
-    if (releaseFuture && Number(activeLinks && activeLinks.c) === 0) {
-      const all = await schedulesOf(conn, appr.id);
+    let releaseBlocked = false;
+    if (live.length > 0 && releaseFuture && activeLinks.length === 0) {
       released = await releaseSchedules(conn, appr,
-        all.filter(s => ['planned', 'overdue'].includes(s.status)), {
+        allScheds.filter(s => ['planned', 'overdue'].includes(s.status)), {
           now, ip: o.ip, actor: username, orderId: null,
           reason: '退款释放未到期分期/未来年度承诺',
         });
+    } else if (live.length > 0 && releaseFuture && activeLinks.length > 0) {
+      releaseBlocked = true;
     }
 
     return {
@@ -564,6 +611,10 @@ async function refundUnbound(opts) {
         allocations,
         released_schedules: released.map(A.scheduleView),
         released_future: released.length > 0,
+        released_links: releasedLinks,
+        restored_orders: restoredOrders,
+        release_blocked: releaseBlocked,
+        release_blocked_reason: releaseBlocked ? '存在生效关联，未释放未到期分期' : null,
       },
       resourceId: Number(appr.id),
     };
@@ -613,20 +664,24 @@ async function prepaySchedule(opts) {
     if (sched.order_id != null) {
       const order = await qone(conn,
         'SELECT price_paid, qty FROM purchase_orders WHERE id = ? FOR UPDATE', [sched.order_id]);
-      if (order) {
-        const orderTotal = R.round2((Number(order.price_paid) || 0) * (Number(order.qty) || 1));
-        const paidAgg = await qone(conn,
-          `SELECT COALESCE(SUM(amount), 0) AS s
-             FROM special_budget_schedules
-            WHERE approval_id = ? AND order_id = ? AND paid_at IS NOT NULL`,
-          [appr.id, sched.order_id]);
-        const already = R.round2(paidAgg.s);
-        if (R.round2(already + amount) > orderTotal + 0.005) {
-          throw new BizError('PAY_EXCEEDS_ORDER',
-            `采购单总额 ${orderTotal}，已付 ${already}，提前还款 ${amount} 超出可付金额`, 409, {
-              order_total: orderTotal, paid: already, amount,
-            });
-        }
+      if (!order) {
+        // 订单已被删除但分期仍带 order_id：不能再复制出悬空的已付分期（无法核对/退款）。
+        throw new BizError('ORDER_NOT_FOUND', '原关联采购单不存在，不能提前还款', 409, {
+          order_id: Number(sched.order_id),
+        });
+      }
+      const orderTotal = R.round2((Number(order.price_paid) || 0) * (Number(order.qty) || 1));
+      const paidAgg = await qone(conn,
+        `SELECT COALESCE(SUM(amount), 0) AS s
+           FROM special_budget_schedules
+          WHERE approval_id = ? AND order_id = ? AND paid_at IS NOT NULL`,
+        [appr.id, sched.order_id]);
+      const already = R.round2(paidAgg.s);
+      if (R.round2(already + amount) > orderTotal + 0.005) {
+        throw new BizError('PAY_EXCEEDS_ORDER',
+          `采购单总额 ${orderTotal}，已付 ${already}，提前还款 ${amount} 超出可付金额`, 409, {
+            order_total: orderTotal, paid: already, amount,
+          });
       }
     }
 

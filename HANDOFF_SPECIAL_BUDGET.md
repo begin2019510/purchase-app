@@ -694,9 +694,16 @@ POST /api/special-budget/expire
 - 审计匿名化：删除用户时保留 `approval_id IS NULL` 的全局审计事件，actor 改为「已删除用户」。
 - 事务：死锁/锁等待重试先归还连接再退避；`prepaySchedule` 复制 `order_id` 前补订单累计上限校验（`PAY_EXCEEDS_ORDER`）。
 
+第三轮评审修复（2026-11-29，仅分支/PR #11，未合并）：
+
+- 未绑定退款结清：退款后若无任何待付/未退分期，自动释放全部 active 关联并恢复订单为 general（清空 `special_approval_id`），写 `unlink` 审计；接口返回 `released_links`/`restored_orders`，避免订单永久卡在 special。
+- 释放提示：仍有待付分期且存在生效关联时返回 `release_blocked=true`+原因，前端明确提示，不再静默跳过。
+- 审计匿名化：删除用户时同时匿名化配置审计 JSON 的 `changed_by` 与 `special_budget_rules.changed_by`。
+- 提前还款：分期带 `order_id` 但订单不存在时返回 `ORDER_NOT_FOUND` 409，避免悬空已付分期。
+
 验收：
 
-- 本地已过：后端 12 个套件 488 项断言 + 浏览器冒烟 59 项（2026-11-29，隔离库 + stub API）；
+- 本地已过：后端 12 个套件 498 项断言 + 浏览器冒烟 60 项（2026-11-29，隔离库 + stub API）；
 - 切换检查表全部通过；
 - 无超年度/月度；
 - 无未审计写入；

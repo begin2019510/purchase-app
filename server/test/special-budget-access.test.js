@@ -90,10 +90,19 @@ async function seedApproval(username, amount) {
     const target = await seedApproval(U, 300);
     const kept = await seedApproval(KEEP, 200);
 
-    // 全局审计事件（无 approval_id，如 config_update）：删除用户时必须保留事件、匿名化 actor。
+    // 全局审计事件（无 approval_id，如 config_update）：删除用户时必须保留事件，
+    // 且 actor / before.after 里的 changed_by / 规则表 changed_by 全部匿名化。
     await db.exec(
-      `INSERT INTO special_budget_events (approval_id, event_type, amount, actor, at, reason)
-       VALUES (NULL, 'config_update', NULL, ?, '2026-12-01 09:00:00', '全局审计匿名测试')`, [U]);
+      `INSERT INTO special_budget_events
+         (approval_id, event_type, amount, actor, at, reason, before_json, after_json)
+       VALUES (NULL, 'config_update', NULL, ?, '2026-12-01 09:00:00', '全局审计匿名测试', ?, ?)`,
+      [U, JSON.stringify({ year: 2026, changed_by: U }),
+        JSON.stringify({ year: 2026, config: { changed_by: U }, floor: 1000 })]);
+    const anonRule = await db.exec(
+      `INSERT INTO special_budget_rules
+         (year, annual_cap, monthly_regular_cap, saturday_rate, large_threshold, cross_year_allowed,
+          effective_from, effective_to, rule_version, changed_by, change_reason)
+       VALUES (2099, 1000, 800, 0.1, 800, 1, '2099-01-01 00:00:00', NULL, '2099-v1', ?, '删除匿名测试')`, [U]);
 
     // 目标用户的采购单/需求/关联（验证按 order_id 的兜底清理）
     const need = await db.exec(
@@ -194,6 +203,17 @@ async function seedApproval(username, amount) {
     ok('全局审计事件保留且 actor 已匿名',
       await count('special_budget_events', "approval_id IS NULL AND reason = '全局审计匿名测试' AND actor = '已删除用户'") === 1,
       'expected 1 anonymized global event');
+    const anonJson = await db.one(
+      `SELECT JSON_UNQUOTE(JSON_EXTRACT(before_json, '$.changed_by')) AS before_by,
+              JSON_UNQUOTE(JSON_EXTRACT(after_json, '$.config.changed_by')) AS after_by
+         FROM special_budget_events WHERE reason = '全局审计匿名测试' LIMIT 1`);
+    ok('配置审计 payload 的 changed_by 已匿名',
+      anonJson && anonJson.before_by === '已删除用户' && anonJson.after_by === '已删除用户',
+      JSON.stringify(anonJson));
+    const anonRuleRow = await db.one(
+      'SELECT changed_by FROM special_budget_rules WHERE year = 2099 AND rule_version = ?', ['2099-v1']);
+    ok('年度规则 changed_by 已匿名', anonRuleRow && anonRuleRow.changed_by === '已删除用户',
+      JSON.stringify(anonRuleRow));
     ok('目标用户采购单已清理', await count('purchase_orders', 'user_id = ?', [uid]) === 0);
     ok('目标用户需求已清理', await count('purchase_needs', 'user_id = ?', [uid]) === 0);
 
@@ -226,6 +246,7 @@ async function seedApproval(username, amount) {
       }
       await db.exec('DELETE FROM special_budget_snapshots');
       await db.exec("DELETE FROM special_budget_events WHERE approval_id IS NULL AND reason = '全局审计匿名测试'");
+      await db.exec("DELETE FROM special_budget_rules WHERE year = 2099 AND change_reason = '删除匿名测试'");
       await db.exec('DELETE FROM users WHERE username IN (?,?,?)', [U, KEEP, ADMIN]);
     } catch (e) { console.error('cleanup failed:', e.message); }
     if (server) await new Promise(resolve => server.close(resolve));

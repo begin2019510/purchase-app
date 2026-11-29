@@ -20,6 +20,7 @@ const EVENT_LABEL = {
   cancel: '取消',
   expire: '过期',
   link: '关联采购单',
+  unlink: '解除关联',
   pay: '付款',
   refund: '退款',
   release: '释放分期',
