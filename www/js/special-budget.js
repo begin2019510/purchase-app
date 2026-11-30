@@ -52,6 +52,7 @@ var SB_ERR = {
   ORDER_NOT_LINKABLE: '采购单当前状态不能关联',
   LINK_NOT_FOUND: '生效关联不存在，请刷新',
   ORDER_HAS_PAID_SCHEDULE: '该采购单仍有已付未退分期，不能解除关联',
+  APPROVAL_HAS_UNBOUND_PAID: '该审批单仍有未绑定的已付未退分期，请先按审批单退清后再解除关联',
   HISTORY_READONLY: '历史年份只读',
   CONFIG_TOO_LOW: '调低被拒绝：不能低于已占用/未来承诺',
 };
@@ -621,6 +622,9 @@ function sbRenderDetail() {
             st = '已释放';
           } else if (paidOpenByOrder[oid]) {
             st = '生效 <button type="button" class="sb-sched-btn" disabled title="该采购单仍有已付未退分期">解除</button>';
+          } else if (unboundPaid > 0.005) {
+            // 未绑定已付分期无法归属到本单：解除后订单回一般报表会与特殊预算现金重复计入（服务端 APPROVAL_HAS_UNBOUND_PAID 409）。
+            st = '生效 <button type="button" class="sb-sched-btn" disabled title="该审批单仍有未绑定的已付未退分期">解除</button>';
           } else {
             st = '生效 <button type="button" class="sb-sched-btn" onclick="sbUnlinkOrder(' + a.id + ',' + oid + ')">解除</button>';
           }

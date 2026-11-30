@@ -195,6 +195,55 @@ function runCli(script, args) {
     try { await collectAt(at('2026-12-02T12:00'), 2026, 13); } catch (e) { bad = e.code === 'INVALID_MONTH'; }
     ok('非法月份 → INVALID_MONTH', bad);
 
+    // ---------------- 7b. P3-4 关联释放后不误报 / P3-5 special 无关联检出 ----------------
+    // P3-4：退款释放关联并恢复订单后，审批单只剩已付分期（无 planned/overdue），
+    // 超过 24h 也不应再 warn unlinked_approved。
+    await db.exec(
+      `UPDATE special_budget_links SET status = 'released', released_at = '2026-12-02 09:00:00'
+        WHERE approval_id = ? AND order_id = ?`, [aid, orderId]);
+    await db.exec(
+      'UPDATE purchase_orders SET budget_type = \'general\', special_approval_id = NULL WHERE id = ?',
+      [orderId]);
+    m = await collectAt(at('2026-12-02T12:00'));
+    chk = m.checks.find(c => c.key === 'unlinked_approved');
+    ok('P3-4 关联已释放且无待付分期 → unlinked_approved 不误报',
+      chk.status === 'pass' && Number(chk.actual) === 0, JSON.stringify(chk));
+    // 反向：仍有望付分期且无生效关联 → 才 warn。
+    await db.exec(
+      `INSERT INTO special_budget_schedules
+         (approval_id, order_id, seq, due_date, year, month, amount, status)
+       VALUES (?, NULL, 97, '2026-12-31', 2026, 12, 50, 'planned')`, [aid]);
+    m = await collectAt(at('2026-12-02T12:00'));
+    chk = m.checks.find(c => c.key === 'unlinked_approved');
+    ok('有待付分期且无生效关联 → unlinked_approved warn',
+      chk.status === 'warn' && Number(chk.actual) === 1, JSON.stringify(chk));
+    await db.exec('DELETE FROM special_budget_schedules WHERE approval_id = ? AND seq = 97', [aid]);
+    // 恢复种子关联与订单标记，保证后续断言/CLI 仍是干净数据。
+    await db.exec(
+      `UPDATE special_budget_links SET status = 'active', released_at = NULL
+        WHERE approval_id = ? AND order_id = ?`, [aid, orderId]);
+    await db.exec(
+      'UPDATE purchase_orders SET budget_type = \'special\', special_approval_id = ? WHERE id = ?',
+      [aid, orderId]);
+
+    // P3-5：budget_type='special' 但没有 active link（关联被释放/漏写）→ order_consistency 必须检出。
+    const needOrph = await mkNeed(uid, '无生效关联特殊单');
+    const oidOrph = await mkOrder(uid, needOrph, 50);
+    await db.exec(
+      'UPDATE purchase_orders SET budget_type = \'special\', special_approval_id = ? WHERE id = ?',
+      [aid, oidOrph]);
+    m = await collectAt(at('2026-12-02T12:00'));
+    chk = m.checks.find(c => c.key === 'order_consistency');
+    ok('P3-5 special 订单无 active link → order_consistency fail（special_no_active_link=1）',
+      chk.status === 'fail' && chk.detail && chk.detail.special_no_active_link === 1 &&
+      m.verdict === 'FAIL', JSON.stringify(chk));
+    await db.exec(
+      'UPDATE purchase_orders SET budget_type = \'general\', special_approval_id = NULL WHERE id = ?',
+      [oidOrph]);
+    m = await collectAt(at('2026-12-02T12:00'));
+    chk = m.checks.find(c => c.key === 'order_consistency');
+    ok('清理后 order_consistency 恢复 pass', chk.status === 'pass', JSON.stringify(chk));
+
     // ---------------- 8. HTTP 接口：开关 / 鉴权 / 方法 / 管理员 ----------------
     const app = express();
     app.use('/api', (req, res, next) => {

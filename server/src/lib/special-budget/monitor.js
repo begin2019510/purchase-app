@@ -107,7 +107,7 @@ async function collect(conn, opts) {
     monthCash, futureRows, dueAgg, overdueAgg, stalePending, unlinkedApproved,
     saturdayRows, nonSaturdayAdditional,
     paidAudit, refundAudit, releaseAudit, approveAudit, linkAudit,
-    linkAmountMismatch, orphanSpecialOrders, linkNotSpecial, configAuditGap, eventOrphans,
+    linkAmountMismatch, orphanSpecialOrders, linkNotSpecial, specialNoActiveLink, configAuditGap, eventOrphans,
     snapshotRows, orderCounts, eventTotal,
   ] = await Promise.all([
     qone(conn,
@@ -167,7 +167,9 @@ async function collect(conn, opts) {
          FROM special_budget_approvals a
          LEFT JOIN special_budget_links l ON l.approval_id = a.id AND l.status = 'active'
         WHERE a.status = 'approved' AND a.applied_at >= ? AND a.applied_at < ?
-          AND a.approved_at IS NOT NULL AND a.approved_at < ? AND l.id IS NULL`,
+          AND a.approved_at IS NOT NULL AND a.approved_at < ? AND l.id IS NULL
+          AND EXISTS (SELECT 1 FROM special_budget_schedules s
+                       WHERE s.approval_id = a.id AND s.status IN ('planned','overdue'))`,
       [yearStart, yearEnd, unlinkedBefore]),
     qall(conn,
       `SELECT DATE(applied_at) AS day, COALESCE(SUM(approved_amount), 0) AS amount, COUNT(*) AS count
@@ -238,6 +240,14 @@ async function collect(conn, opts) {
         WHERE l.status = 'active'
           AND (o.budget_type IS NULL OR o.budget_type <> 'special'
                OR o.special_approval_id IS NULL OR o.special_approval_id <> l.approval_id)`),
+    // special 订单但没有任何生效关联（关联被释放/漏写、订单却仍是 special）：
+    // 会被特殊口径计入却无人占用额度，与 orphanSpecialOrders 互补。
+    qone(conn,
+      `SELECT COUNT(*) AS count
+         FROM purchase_orders o
+        WHERE o.budget_type = 'special'
+          AND NOT EXISTS (SELECT 1 FROM special_budget_links l
+                           WHERE l.order_id = o.id AND l.status = 'active')`),
     qone(conn,
       `SELECT COUNT(*) AS count
          FROM special_budget_rules r
@@ -325,7 +335,9 @@ async function collect(conn, opts) {
   const haveMonths = new Set(snapshotRows.map(r => Number(r.month)));
   const missingMonths = expectedMonths.filter(m => !haveMonths.has(m));
 
-  const orderConsistencyCount = Number(orphanSpecialOrders.count || 0) + Number(linkNotSpecial.count || 0);
+  const orderConsistencyCount = Number(orphanSpecialOrders.count || 0)
+    + Number(linkNotSpecial.count || 0)
+    + Number(specialNoActiveLink.count || 0);
 
   const checks = [
     mk('config_effective', effectiveOk ? 'pass' : 'warn',
@@ -358,7 +370,11 @@ async function collect(conn, opts) {
       0, Number(linkAmountMismatch.count || 0), Number(linkAmountMismatch.count || 0), null),
     mk('order_consistency', orderConsistencyCount === 0 ? 'pass' : 'fail',
       0, orderConsistencyCount, orderConsistencyCount,
-      { orphan_special_orders: Number(orphanSpecialOrders.count || 0), link_not_special: Number(linkNotSpecial.count || 0) }),
+      {
+        orphan_special_orders: Number(orphanSpecialOrders.count || 0),
+        link_not_special: Number(linkNotSpecial.count || 0),
+        special_no_active_link: Number(specialNoActiveLink.count || 0),
+      }),
     mk('config_audit', Number(configAuditGap.count || 0) === 0 ? 'pass' : 'fail',
       0, Number(configAuditGap.count || 0), Number(configAuditGap.count || 0), null),
     mk('event_orphans', Number(eventOrphans.count || 0) === 0 ? 'pass' : 'fail',

@@ -37,7 +37,7 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 
 ## 本地验收（2026-11-30）
 
-- 后端：`npm run test:special-budget` 12 个套件 **525 项断言全过**（含 Cloudflare 代理路由、账号/管理员闸门、whoami、未绑定付款/退款、全额退款后关联清理与订单已退、一般报表回归、`release_blocked`、显式解除关联、审计匿名化回归、过期释放关联/支付路径过期落库、部分退款保关联、退款额按实际归属）。
+- 后端：`npm run test:special-budget` 12 个套件 **533 项断言全过**（含 Cloudflare 代理路由、账号/管理员闸门、whoami、未绑定付款/退款、全额退款后关联清理与订单已退、一般报表回归、`release_blocked`、显式解除关联、审计匿名化回归、过期释放关联/支付路径过期落库、部分退款保关联、退款额按实际归属、未绑定已付不可解除、监控 P3-4/P3-5 回归）。
 - 前端：`node scripts/smoke-v325.mjs` 单实例 headless Chromium **64 项通过**（含监控卡 19 项检查、403 降级、管理员入口隐藏、按单退款/多关联单付款、未绑定付款/退款、解除按钮禁用/启用与 unlink-order、未配置年份管理员入口、版本 3.2.5）。
 - 说明：`special-budget-writes-api.test.js` 的「2026-11 大额拒绝」改为用 2026-11-21 种子单走 HTTP 审批，避免用例结果随运行日（申请窗口）漂移。
 - 版本：`3.2.5` / `purchase-cache-v196`（index/chat/utils/help/sw 已同步 `www/`）。
@@ -90,6 +90,13 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 - **P2 匿名词边界**：删除用户时自由文本（事件 `reason`、规则 `change_reason`）用 JS 词边界替换，避免 `admin` 误伤 `administrator` / `sb_del_ux` 子串。
 - **P3 解除按钮按状态**：有已付未退分期时禁用「解除」并提示，避免必 409；冒烟覆盖 stub + 禁用/启用/幂等键/toast。
 - **测试**：新增过期释放关联与 `expired` 兜底解除、支付路径过期落库（分期/订单两路）、部分退款保关联后额度、全额退款恢复 general、退款额 800 非 1000、词边界匿名等回归；后端 12 套件 **525 项**、冒烟 **64 项 / 0 失败**全过。
+
+## 第六轮评审修复（2026-11-30，未合并）
+
+- **P2 未绑定已付不可解除**：`unlinkOrder` 在按单 `ORDER_HAS_PAID_SCHEDULE` 之后追加审批单维度校验——存在 `order_id IS NULL` 且已付未退的分期时返回 `APPROVAL_HAS_UNBOUND_PAID` 409。未绑定现金无法归属到任一关联单，解除后订单回一般报表、特殊预算现金仍计支出，同一笔钱重复计入。前端有未绑定已付时禁用全部「解除」按钮并提示先按审批单退清；错误码映射同步。
+- **P3 监控误报**：`unlinked_approved` 增加 `EXISTS (schedules.status IN ('planned','overdue'))`——全额退款释放关联后只剩已付分期的审批单不再长期 warn。
+- **P3 监控漏报**：`order_consistency` 并入「`budget_type='special'` 且无 active link」计数（detail 键 `special_no_active_link`），仍保持 19 项检查总数不变（冒烟/测试计数不动）。
+- **测试**：新增未绑定已付 409 + 退清后可解除、关联释放后不误报/有待付仍 warn、special 无关联检出与清理回归；后端 12 套件 **533 项**、冒烟 **64 项 / 0 失败**全过。
 
 ## 硬性约束
 

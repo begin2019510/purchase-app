@@ -652,6 +652,16 @@ async function unlinkOrder(opts) {
         order_id: orderId,
       });
     }
+    // 未绑定已付分期（order_id IS NULL）无法归属到本单：解除后订单回一般报表，
+    // 特殊预算现金仍计支出 → 同一笔钱重复计入。必须先按审批单退清未绑定分期。
+    const unbound = await qone(conn,
+      `SELECT COUNT(*) AS c FROM special_budget_schedules
+        WHERE approval_id = ? AND order_id IS NULL AND paid_at IS NOT NULL
+          AND COALESCE(refund_amount, 0) < amount - 0.005`, [id]);
+    if (Number(unbound && unbound.c) > 0) {
+      throw new BizError('APPROVAL_HAS_UNBOUND_PAID',
+        '该审批单仍有未绑定的已付未退分期，解除关联会与特殊预算现金重复计入；请先按审批单退清未绑定分期', 409);
+    }
 
     const order = await qone(conn,
       `SELECT id, status, budget_type, special_approval_id

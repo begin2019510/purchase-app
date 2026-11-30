@@ -717,9 +717,15 @@ POST /api/special-budget/expire
 - 匿名词边界：自由文本用 lookbehind/lookahead 词边界替换，不误伤 `administrator`/`sb_del_ux`。
 - 解除按钮：有已付未退分期时禁用；冒烟覆盖 stub/禁用/启用/幂等键。
 
+第六轮评审修复（2026-11-30，仅分支/PR #11，未合并）：
+
+- 未绑定已付不可解除：`unlinkOrder` 追加审批单维度校验，存在 `order_id IS NULL` 已付未退分期 → `APPROVAL_HAS_UNBOUND_PAID` 409（解除后订单回一般报表会与特殊预算现金重复计入）；前端同步禁用「解除」按钮。
+- 监控误报：`unlinked_approved` 只在仍有 `planned/overdue` 分期且无生效关联时 warn，退款释放关联后不再长期误报。
+- 监控漏报：`order_consistency` 并入「special 订单无 active link」（`special_no_active_link`），仍保持 19 项检查。
+
 验收：
 
-- 本地已过：后端 12 个套件 525 项断言 + 浏览器冒烟 64 项（2026-11-30，隔离库 + stub API）；
+- 本地已过：后端 12 个套件 533 项断言 + 浏览器冒烟 64 项（2026-11-30，隔离库 + stub API）；
 - 切换检查表全部通过；
 - 无超年度/月度；
 - 无未审计写入；

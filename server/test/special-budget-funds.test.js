@@ -636,6 +636,43 @@ async function orderMonth(year, month, special) {
     ok('有已付未退分期 → ORDER_HAS_PAID_SCHEDULE 409',
       isErr(unlinkPaid, 'ORDER_HAS_PAID_SCHEDULE') && unlinkPaid.status === 409, JSON.stringify(unlinkPaid));
 
+    // P2-4：未绑定已付分期（order_id IS NULL）无法归属到任一关联单——
+    // 解除后订单回一般报表、特殊预算现金仍计支出 → 同一笔钱重复计入。
+    const subUB = await submitAt('large', 1000, '2027-05-01T10:00', { installments: 2 });
+    const aidUB = subUB.body.approval.id;
+    await approveAt(aidUB, '2027-05-01T10:05', { secondConfirm: true });
+    const needUBX = await mkNeed(uid, '未绑定已付不可解除');
+    const oidUBX = await mkOrder(uid, needUBX, 300);
+    await linkAt(aidUB, oidUBX, '2027-05-02T10:00');
+    const sUB = await db.query('SELECT * FROM special_budget_schedules WHERE approval_id = ? ORDER BY seq', [aidUB]);
+    const payUBUn = await F.paySchedule({
+      username: U, scheduleId: sUB[0].id, idemKey: key('p'), now: at('2027-05-20T10:00'),
+    });
+    ok('单期 500 > 订单 300 → 未绑定付款成功',
+      payUBUn.status === 200 && payUBUn.body.schedule.order_id == null &&
+      payUBUn.body.schedule.status === 'paid', JSON.stringify(payUBUn.body.schedule));
+    const unlinkUB = await err(() => A.unlinkOrder({
+      username: U, id: aidUB, orderId: oidUBX, idemKey: key('unlink'), now: at('2027-05-24T10:00'),
+    }));
+    ok('存在未绑定已付分期 → APPROVAL_HAS_UNBOUND_PAID 409',
+      isErr(unlinkUB, 'APPROVAL_HAS_UNBOUND_PAID') && unlinkUB.status === 409, JSON.stringify(unlinkUB));
+    // 退清未绑定（保留第二期待付 → 不触发结清自动释放）后，解除应放行。
+    const rfUB = await F.refundUnbound({
+      username: U, approvalId: aidUB, amount: 500, reason: '退清未绑定', idemKey: key('r'),
+      now: at('2027-05-24T10:10'),
+    });
+    ok('部分退清未绑定后关联仍 active', rfUB.status === 200 &&
+      rfUB.body.released_links.length === 0 && rfUB.body.release_blocked === true,
+      JSON.stringify(rfUB.body));
+    const unlinkUBOk = await A.unlinkOrder({
+      username: U, id: aidUB, orderId: oidUBX, reason: '未绑定已退清', idemKey: key('unlink'),
+      now: at('2027-05-24T10:20'),
+    });
+    ok('未绑定已付退清后可解除并恢复 general',
+      unlinkUBOk.status === 200 && unlinkUBOk.body.released_link.status === 'released' &&
+      unlinkUBOk.body.restored_order.budget_type === 'general',
+      JSON.stringify(unlinkUBOk.body));
+
     // 多单部分付款 / 余额不足：不绑定付款 + 审批维度退款（P1-2 回归）
     const subUn = await submitAt('large', 2400, '2027-05-01T10:00', { installments: 3 });
     const aidUn = subUn.body.approval.id;
