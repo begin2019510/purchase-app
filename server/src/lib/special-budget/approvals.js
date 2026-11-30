@@ -581,6 +581,23 @@ async function linkOrder(opts) {
       });
     }
 
+    // 关联必须有对应的待付分期，否则新单停在 special 却永远付不出去
+    // （payOrder 会 NO_PAYABLE_SCHEDULE）。remaining_payable 与剩余可关联额取小。
+    const payable = await qone(conn,
+      `SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS c
+         FROM special_budget_schedules
+        WHERE approval_id = ? AND status IN ('planned', 'overdue')`,
+      [id]);
+    const payableTotal = R.round2(payable && payable.s);
+    const payableCount = Number(payable && payable.c) || 0;
+    if (payableCount === 0 || linkedAmount > payableTotal + 0.005) {
+      throw new BizError('LINK_EXCEEDS_PAYABLE',
+        payableCount === 0
+          ? '该审批已无待付分期，关联后无法付款'
+          : `该审批剩余待付分期仅 ${payableTotal}，关联金额 ${linkedAmount} 超出`,
+        409, { payable_total: payableTotal, payable_count: payableCount, order_total: orderTotal });
+    }
+
     await conn.query(
       `INSERT INTO special_budget_links
          (approval_id, order_id, link_type, linked_amount, status, linked_at)

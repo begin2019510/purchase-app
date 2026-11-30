@@ -166,6 +166,19 @@ function runCli(script, args) {
       JSON.stringify(chk));
     await db.exec('UPDATE special_budget_links SET linked_amount = 300 WHERE approval_id = ?', [aid]);
 
+    // ---------------- 4b. 部分退款后 link_amount 仍 PASS（P2-5 回归） ----------------
+    // 部分退款会 1:1 下调 linked_amount，恒等式是 linked_amount + 该单已退 = 订单总额。
+    await db.exec(
+      'UPDATE purchase_orders SET refund_amount = 100 WHERE id = ?', [orderId]);
+    await db.exec(
+      'UPDATE special_budget_links SET linked_amount = 200 WHERE approval_id = ?', [aid]);
+    m = await collectAt(at('2026-12-02T12:00'));
+    chk = m.checks.find(c => c.key === 'link_amount');
+    ok('部分退款后 linked 200 + 已退 100 = 300 → link_amount pass',
+      chk.status === 'pass' && chk.actual === 0, JSON.stringify(chk));
+    await db.exec('UPDATE purchase_orders SET refund_amount = 0 WHERE id = ?', [orderId]);
+    await db.exec('UPDATE special_budget_links SET linked_amount = 300 WHERE approval_id = ?', [aid]);
+
     // ---------------- 5. 孤儿业务事件 → event_orphans FAIL ----------------
     await db.exec(
       `INSERT INTO special_budget_events (approval_id, event_type, amount, actor, at)

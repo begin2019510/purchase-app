@@ -213,15 +213,34 @@ async function orderMonth(year, month, special) {
     const capFail = await err(() => linkAt(aidA, oidCap250, '2026-12-21T10:00'));
     ok('部分退款后剩余额度 100，关联 250 → LINK_EXCEEDS_APPROVED 409',
       isErr(capFail, 'LINK_EXCEEDS_APPROVED') && capFail.status === 409, JSON.stringify(capFail));
-    const needCap100 = await mkNeed(uid, '额度内关联100');
+    // P2-6：额度虽剩 100，但唯一分期已付、无任何待付分期 → 关联后永远付不出去。
+    const needCap100 = await mkNeed(uid, '额度内但无待付');
     const oidCap100 = await mkOrder(uid, needCap100, 100);
-    const capOk = await linkAt(aidA, oidCap100, '2026-12-21T10:01');
-    ok('部分退款后剩余 100 可再关联（额度真实释放）',
-      capOk.status === 200 && capOk.body.link.linked_amount === 100, JSON.stringify(capOk.body));
-    await A.unlinkOrder({
-      username: U, id: aidA, orderId: oidCap100, reason: '额度回归清理',
-      idemKey: key('ul'), now: at('2026-12-21T10:02'),
-    });
+    const capOk = await err(() => linkAt(aidA, oidCap100, '2026-12-21T10:01'));
+    ok('剩余额度 100 但无待付分期 → LINK_EXCEEDS_PAYABLE 409',
+      isErr(capOk, 'LINK_EXCEEDS_PAYABLE') && capOk.status === 409, JSON.stringify(capOk));
+    // 正向：有待付分期时可正常关联（额度与待付都够）。large 必须 >800，900/2 期 = 450。
+    const subPay = await submitAt('large', 900, '2027-03-01T10:00', { installments: 2 });
+    const aidPay = subPay.body.approval.id;
+    await approveAt(aidPay, '2027-03-01T10:05', { secondConfirm: true });
+    const needPay1 = await mkNeed(uid, '有待付可关联');
+    const oidPay1 = await mkOrder(uid, needPay1, 450);
+    const p26ok1 = await linkAt(aidPay, oidPay1, '2026-12-21T10:02');
+    ok('有待付分期 → 关联成功（P2-6 正向）',
+      p26ok1.status === 200 && p26ok1.body.link.linked_amount === 450, JSON.stringify(p26ok1.body));
+    // 付清绑定单后待付剩 450、额度剩 450，第二张 450 单仍可关联。
+    await F.payOrder({ username: U, orderId: oidPay1, idemKey: key('p6'), now: at('2027-03-05T10:00') });
+    const needPay2 = await mkNeed(uid, '待付减半可关联');
+    const oidPay2 = await mkOrder(uid, needPay2, 450);
+    const p26ok2 = await linkAt(aidPay, oidPay2, '2026-12-21T10:03');
+    ok('剩余待付 450 可再关联 450',
+      p26ok2.status === 200 && p26ok2.body.link.linked_amount === 450, JSON.stringify(p26ok2.body));
+    // 额度耗尽时先由 LINK_EXCEEDS_APPROVED 拦截（与待付校验并存）。
+    const needPay3 = await mkNeed(uid, '额度耗尽再关联');
+    const oidPay3 = await mkOrder(uid, needPay3, 100);
+    const p26fail = await err(() => linkAt(aidPay, oidPay3, '2026-12-21T10:04'));
+    ok('额度耗尽后再关联 → LINK_EXCEEDS_APPROVED 409',
+      isErr(p26fail, 'LINK_EXCEEDS_APPROVED') && p26fail.status === 409, JSON.stringify(p26fail));
     const ordA = await db.one(
       "SELECT status, refund_amount, DATE_FORMAT(arrived_at,'%Y-%m-%d %H:%i:%s') AS arr, DATE_FORMAT(refunded_at,'%Y-%m-%d %H:%i:%s') AS ref FROM purchase_orders WHERE id = ?", [oidA]);
     ok('退款订单进入已退，且不覆盖 arrived_at',

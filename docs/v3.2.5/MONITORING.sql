@@ -97,11 +97,12 @@ WHERE (s.status = 'paid' AND NOT EXISTS (SELECT 1 FROM special_budget_events e
          WHERE e.schedule_id = s.id AND e.event_type = 'release'))
 ORDER BY s.id;
 
--- 7) 关联金额不一致：active 关联金额 ≠ 采购单金额
-SELECT l.id, l.approval_id, l.order_id, l.linked_amount, o.amount AS order_amount
+-- 7) 关联金额不一致：active 关联金额 + 该单已退 ≠ 采购单金额（部分退款会下调 linked_amount）
+SELECT l.id, l.approval_id, l.order_id, l.linked_amount, o.refund_amount, o.amount AS order_amount
 FROM special_budget_links l
 JOIN purchase_orders o ON o.id = l.order_id
-WHERE l.status = 'active' AND ABS(l.linked_amount - o.amount) >= 0.005;
+WHERE l.status = 'active'
+  AND ABS(l.linked_amount + COALESCE(o.refund_amount, 0) - o.amount) >= 0.005;
 
 -- 8) 特殊采购单必须属于特殊预算且有 active 关联
 SELECT o.id, o.name, o.amount, o.budget_type

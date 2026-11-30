@@ -243,6 +243,8 @@ async function preExpireApproval(approvalId, now, ip) {
     });
   } catch (e) {
     // 预处理失败不阻断付款主流程；主事务仍按只读判定拒绝并写事件。
+    // 但必须留日志：失败时审批仍 approved、额度仍被占，用户却会看到「已失效并释放额度」。
+    console.error('preExpireApproval failed:', approvalId, e && e.message);
   }
 }
 
@@ -333,7 +335,11 @@ async function paySchedule(opts) {
   const requestHash = idem.hash({ scheduleId, orderId });
 
   // 过期判定/清理在业务事务外先提交，避免抛错时被回滚（P1-3）。
-  const preRow = await db.one('SELECT approval_id FROM special_budget_schedules WHERE id = ?', [scheduleId]);
+  // 但必须先只读校验属主：否则任何人可用他人 scheduleId 触发 markOverdue/过期写入。
+  const preRow = await db.one(
+    `SELECT s.approval_id FROM special_budget_schedules s
+       JOIN special_budget_approvals a ON a.id = s.approval_id
+      WHERE s.id = ? AND a.username = ?`, [scheduleId, username]);
   if (preRow) await preExpireApproval(preRow.approval_id, now, o.ip);
 
   return idem.run({ username, scope: 'schedule.pay', key: o.idemKey, requestHash }, async conn => {
@@ -386,8 +392,13 @@ async function payOrder(opts) {
   const requestHash = idem.hash({ orderId, scheduleId, seq });
 
   // 过期判定/清理在业务事务外先提交（P1-3）。
+  // 同样先只读校验属主（订单归属 + 审批归属），避免用他人 orderId 触发过期写入。
   const preOrder = await db.one(
-    'SELECT special_approval_id FROM purchase_orders WHERE id = ?', [orderId]);
+    `SELECT o.special_approval_id FROM purchase_orders o
+       JOIN users u ON u.id = o.user_id
+       JOIN special_budget_approvals a ON a.id = o.special_approval_id
+      WHERE o.id = ? AND u.username = ? AND a.username = ?`,
+    [orderId, username, username]);
   if (preOrder && preOrder.special_approval_id != null) {
     await preExpireApproval(preOrder.special_approval_id, now, o.ip);
   }
@@ -680,15 +691,25 @@ async function refundUnbound(opts) {
         if (s.order_id == null) unboundRefunded = R.round2(unboundRefunded + r);
         else boundRefund.set(Number(s.order_id), R.round2((boundRefund.get(Number(s.order_id)) || 0) + r));
       }
-      const totalLinkedNow = R.round2(activeLinks.reduce(
-        (acc, l) => acc + Number(l.linked_amount || 0), 0));
+      // 份额按订单实际总额（price_paid×qty）占比，不用当前 linked_amount：
+      // 部分退款已把 linked_amount 调低，再按它分摊会让多单归属偏离真实比例。
+      const shareBase = new Map();
+      let totalShareBase = 0;
+      for (const link of activeLinks) {
+        const row = await qone(conn,
+          'SELECT qty, price_paid FROM purchase_orders WHERE id = ?', [link.order_id]);
+        const t = row ? R.round2((Number(row.price_paid) || 0) * (Number(row.qty) || 1)) : 0;
+        const base = t > 0.005 ? t : R.round2(Number(link.linked_amount || 0));
+        shareBase.set(Number(link.id), base);
+        totalShareBase = R.round2(totalShareBase + base);
+      }
       for (const link of activeLinks) {
         const order = await qone(conn,
           `SELECT id, status, qty, price_paid, budget_type, special_approval_id, refund_amount
              FROM purchase_orders WHERE id = ? FOR UPDATE`,
           [link.order_id]);
         const orderTotal = order ? R.round2((Number(order.price_paid) || 0) * (Number(order.qty) || 1)) : null;
-        const share = totalLinkedNow > 0.005 ? Number(link.linked_amount || 0) / totalLinkedNow : 0;
+        const share = totalShareBase > 0.005 ? (shareBase.get(Number(link.id)) || 0) / totalShareBase : 0;
         const attributed = orderTotal == null ? 0 : Math.min(orderTotal, R.round2(
           (boundRefund.get(Number(link.order_id)) || 0) + R.round2(unboundRefunded * share)));
         const existingRefund = order ? R.round2(order.refund_amount || 0) : 0;
@@ -760,15 +781,16 @@ async function refundUnbound(opts) {
 
     // 仍有生效关联时不能释放后续分期（后续分期可能正是这些订单的付款计划），
     // 但必须返回明确标记，避免前端把「未释放」误报成成功释放。
+    // 只有待付分期确实还存在时才报 blocked——未来分期早已被 refundOrder 释放完时不应误报。
     let released = [];
     let releaseBlocked = false;
+    const pendingScheds = allScheds.filter(s => ['planned', 'overdue'].includes(s.status));
     if (live.length > 0 && releaseFuture && activeLinks.length === 0) {
-      released = await releaseSchedules(conn, appr,
-        allScheds.filter(s => ['planned', 'overdue'].includes(s.status)), {
+      released = await releaseSchedules(conn, appr, pendingScheds, {
           now, ip: o.ip, actor: username, orderId: null,
           reason: '退款释放未到期分期/未来年度承诺',
         });
-    } else if (live.length > 0 && releaseFuture && activeLinks.length > 0) {
+    } else if (live.length > 0 && releaseFuture && activeLinks.length > 0 && pendingScheds.length > 0) {
       releaseBlocked = true;
     }
 
@@ -801,7 +823,11 @@ async function prepaySchedule(opts) {
   const requestHash = idem.hash({ scheduleId });
 
   // 过期判定/清理在业务事务外先提交（P1-3）。
-  const prePre = await db.one('SELECT approval_id FROM special_budget_schedules WHERE id = ?', [scheduleId]);
+  // 先只读校验属主，避免用他人 scheduleId 触发 markOverdue/过期写入。
+  const prePre = await db.one(
+    `SELECT s.approval_id FROM special_budget_schedules s
+       JOIN special_budget_approvals a ON a.id = s.approval_id
+      WHERE s.id = ? AND a.username = ?`, [scheduleId, username]);
   if (prePre) await preExpireApproval(prePre.approval_id, now, o.ip);
 
   return idem.run({ username, scope: 'schedule.prepay', key: o.idemKey, requestHash }, async conn => {

@@ -47,6 +47,7 @@ var SB_ERR = {
   CROSS_YEAR_NOT_ALLOWED: '2026 年分期不允许跨年',
   LINK_AMOUNT_MISMATCH: '关联金额必须等于采购单总额',
   LINK_EXCEEDS_APPROVED: '超出批准金额',
+  LINK_EXCEEDS_PAYABLE: '该审批已无待付分期或剩余待付不足，关联后无法付款',
   ORDER_ALREADY_SPECIAL: '采购单已属于特殊预算',
   ORDER_ALREADY_LINKED: '采购单已被其它特殊审批占用',
   ORDER_NOT_LINKABLE: '采购单当前状态不能关联',

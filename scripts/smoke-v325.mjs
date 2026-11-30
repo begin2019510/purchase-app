@@ -90,7 +90,7 @@ const MON_LABELS = {
   config_effective: '配置已生效', annual_cap: '年度上限未超', monthly_cap: '月度常规 800 未超',
   saturday_cap: '周六 10% 未超', additional_window: '周六追加均在周六申请', reconciliation: '台账对账差异为 0',
   audit_pay: '付款有审计且金额一致', audit_refund: '退款有审计且金额一致', audit_release: '释放有审计且金额一致',
-  audit_approve: '批准有审计事件', audit_link: '关联有审计事件', link_amount: '关联金额 = 采购单金额',
+  audit_approve: '批准有审计事件', audit_link: '关联有审计事件', link_amount: '关联金额 + 已退 = 采购单金额',
   order_consistency: '特殊采购单关联一致', config_audit: '配置修改有审计', event_orphans: '业务事件均挂审批单',
   snapshot_coverage: '月度快照齐全', overdue: '无逾期未处理分期', stale_pending: '无超过 48h 的待审批',
   unlinked_approved: '已批准单已及时关联',
@@ -478,6 +478,22 @@ try {
   ok('有生效关联时仍显示未绑定分期退款入口',
     !!unboundUi && unboundUi.text.includes('¥40.00') && unboundUi.onclick.indexOf('sbRefundUnbound(9') === 0,
     JSON.stringify(unboundUi));
+  // 未绑定已付未退时，即使本单已退清，解除也必须禁用（APPROVAL_HAS_UNBOUND_PAID 409）。
+  // 注意：解除成功后 sbAfterWrite 会重拉详情，schedules[0].refund_amount 被重置为 0，
+  // 必须先退清本单，才能走到 unbound 分支而不是 paidOpen 分支。
+  const unboundUnlink = await page.evaluate(() => {
+    SB.detail.schedules[0].refund_amount = SB.detail.schedules[0].amount;
+    SB.detail.schedules[1].status = 'paid';
+    SB.detail.schedules[1].paid_at = '2026-12-02 12:00';
+    SB.detail.schedules[1].order_id = null;
+    SB.detail.schedules[1].refund_amount = 0;
+    sbRenderDetail();
+    const btn = Array.from(document.querySelectorAll('#sbDetail button')).find(b => b.textContent === '解除');
+    return btn ? { disabled: btn.disabled, title: btn.getAttribute('title') || '' } : null;
+  });
+  ok('存在未绑定已付未退分期时解除按钮禁用并带提示',
+    !!unboundUnlink && unboundUnlink.disabled === true &&
+    unboundUnlink.title.indexOf('未绑定') >= 0, JSON.stringify(unboundUnlink));
   dialogAnswers = ['40', '未绑定退款'];
   await page.locator('#sbDetail button', { hasText: '退款未绑定分期' }).click();
   await page.waitForTimeout(400);

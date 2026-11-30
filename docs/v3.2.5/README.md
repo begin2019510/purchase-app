@@ -37,8 +37,8 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 
 ## 本地验收（2026-11-30）
 
-- 后端：`npm run test:special-budget` 12 个套件 **533 项断言全过**（含 Cloudflare 代理路由、账号/管理员闸门、whoami、未绑定付款/退款、全额退款后关联清理与订单已退、一般报表回归、`release_blocked`、显式解除关联、审计匿名化回归、过期释放关联/支付路径过期落库、部分退款保关联、退款额按实际归属、未绑定已付不可解除、监控 P3-4/P3-5 回归）。
-- 前端：`node scripts/smoke-v325.mjs` 单实例 headless Chromium **64 项通过**（含监控卡 19 项检查、403 降级、管理员入口隐藏、按单退款/多关联单付款、未绑定付款/退款、解除按钮禁用/启用与 unlink-order、未配置年份管理员入口、版本 3.2.5）。
+- 后端：`npm run test:special-budget` 12 个套件 **537 项断言全过**（含 Cloudflare 代理路由、账号/管理员闸门、whoami、未绑定付款/退款、全额退款后关联清理与订单已退、一般报表回归、`release_blocked`、显式解除关联、审计匿名化回归、过期释放关联/支付路径过期落库、部分退款保关联、退款额按实际归属、未绑定已付不可解除、`link_amount` 部分退款口径、`LINK_EXCEEDS_PAYABLE`、监控 P3-4/P3-5 回归）。
+- 前端：`node scripts/smoke-v325.mjs` 单实例 headless Chromium **65 项通过**（含监控卡 19 项检查、403 降级、管理员入口隐藏、按单退款/多关联单付款、未绑定付款/退款、解除按钮禁用/启用与 unlink-order、未绑定已付未退禁用解除、未配置年份管理员入口、版本 3.2.5）。
 - 说明：`special-budget-writes-api.test.js` 的「2026-11 大额拒绝」改为用 2026-11-21 种子单走 HTTP 审批，避免用例结果随运行日（申请窗口）漂移。
 - 版本：`3.2.5` / `purchase-cache-v196`（index/chat/utils/help/sw 已同步 `www/`）。
 - 预检在隔离测试库 `purchase_app_test` 上验证；未触碰生产库。
@@ -97,6 +97,19 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 - **P3 监控误报**：`unlinked_approved` 增加 `EXISTS (schedules.status IN ('planned','overdue'))`——全额退款释放关联后只剩已付分期的审批单不再长期 warn。
 - **P3 监控漏报**：`order_consistency` 并入「`budget_type='special'` 且无 active link」计数（detail 键 `special_no_active_link`），仍保持 19 项检查总数不变（冒烟/测试计数不动）。
 - **测试**：新增未绑定已付 409 + 退清后可解除、关联释放后不误报/有待付仍 warn、special 无关联检出与清理回归；后端 12 套件 **533 项**、冒烟 **64 项 / 0 失败**全过。
+
+## 第七轮评审修复（2026-11-30，未合并）
+
+评审优先级：P2-5 → P2-6 → 四条 P3 → 补一条冒烟。
+
+- **P2-5 监控 `link_amount` 口径**：恒等式改为 `关联金额 + 已退 = 采购单金额`（`price_paid × qty`）。部分退款会把 `linked_amount` 按退款额 1:1 下调，原「关联金额 = 订单金额」在部分退款后永久 FAIL，试运行告警不可信。`CHECK_LABEL`、监控 SQL、`MONITORING.sql` 第 7 项、冒烟 `MON_LABELS` 四处同步；回归：部分退款后 `linked 200 + 已退 100 = 300 → pass`。
+- **P2-6 关联不得超剩余待付**：`linkOrder` 在 `LINK_EXCEEDS_APPROVED` 之后追加校验——无待付分期、或 `linkedAmount > Σ(planned/overdue)+0.005` → 新错误码 `LINK_EXCEEDS_PAYABLE` 409（`payable_total` / `payable_count` / `order_total`）。否则关联金额可超剩余待付，后续付款口径失真。前端错误映射同步；资金测试改写「额度内但无待付」用例并新增两笔正向（有待付可关联 / 额度耗尽回 `LINK_EXCEEDS_APPROVED`）。
+- **P3-1 `preExpireApproval` 失败只记日志**：catch 打 `console.error('preExpireApproval failed:', approvalId, e.message)`，不再静默吞掉，试运行期间过期落库失败可追溯。
+- **P3-2 支付路径属主校验前置**：`paySchedule` / `payOrder` / `prepaySchedule` 在 `idem.run` 之前用只读 join（分期/订单 → 审批 → 用户）确认 `username` 属主，非属主直接 404/403，不再先进写事务再回滚。
+- **P3-3 `refundUnbound` 份额按订单总额**：份额分母改为 `price_paid × qty`（无金额时回退 `linked_amount`），`shareBase` 按 link.id 缓存；原先按 `linked_amount` 比例在部分关联时会低估退款归属。
+- **P3-4 `release_blocked` 口径收紧**：仅当 `live>0 && releaseFuture && activeLinks>0 && pendingScheds.length>0` 才置 `release_blocked`；无待付分期时不再误报（`refundOrder` 原有 `future.length>0` 守卫对齐）。
+- **冒烟补一条**：解除重拉详情后本单已退清 + 存在未绑定已付未退 → 首个「解除」按钮 `disabled` 且 title 含「未绑定」。
+- **测试**：资金 122→125、监控 43→44；后端 12 套件 **537 项**、冒烟 **65 项 / 0 失败**全过。
 
 ## 硬性约束
 

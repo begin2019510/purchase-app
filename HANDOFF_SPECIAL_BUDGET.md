@@ -723,9 +723,16 @@ POST /api/special-budget/expire
 - 监控误报：`unlinked_approved` 只在仍有 `planned/overdue` 分期且无生效关联时 warn，退款释放关联后不再长期误报。
 - 监控漏报：`order_consistency` 并入「special 订单无 active link」（`special_no_active_link`），仍保持 19 项检查。
 
+第七轮评审修复（2026-11-30，仅分支/PR #11，未合并）：
+
+- 监控 `link_amount`：恒等式改为「关联金额 + 已退 = 采购单金额」（`price_paid × qty`），部分退款后 `linked_amount` 按退款 1:1 下调不再永久 FAIL；CHECK_LABEL / 冒烟标签 / MONITORING.sql 同步。
+- 关联待付校验：`linkOrder` 无待付或超出剩余 planned/overdue → `LINK_EXCEEDS_PAYABLE` 409（前端错误映射同步）。
+- P3×4：`preExpireApproval` 失败记日志；`paySchedule`/`payOrder`/`prepaySchedule` 属主只读校验前置；`refundUnbound` 份额按 `price_paid×qty`；`release_blocked` 仅在仍有待付分期时置位。
+- 冒烟补一条：未绑定已付未退时解除按钮禁用 + title 提示。
+
 验收：
 
-- 本地已过：后端 12 个套件 533 项断言 + 浏览器冒烟 64 项（2026-11-30，隔离库 + stub API）；
+- 本地已过：后端 12 个套件 537 项断言 + 浏览器冒烟 65 项（2026-11-30，隔离库 + stub API）；
 - 切换检查表全部通过；
 - 无超年度/月度；
 - 无未审计写入；

@@ -23,7 +23,7 @@ const CHECK_LABEL = {
   audit_release: '释放有审计且金额一致',
   audit_approve: '批准有审计事件',
   audit_link: '关联有审计事件',
-  link_amount: '关联金额 = 采购单金额',
+  link_amount: '关联金额 + 已退 = 采购单金额',
   order_consistency: '特殊采购单关联一致',
   config_audit: '配置修改有审计',
   event_orphans: '业务事件均挂审批单',
@@ -222,12 +222,15 @@ async function collect(conn, opts) {
            ON e.approval_id = l.approval_id AND e.order_id = l.order_id
         WHERE l.status = 'active' AND l.linked_at >= ? AND l.linked_at < ?
           AND e.approval_id IS NULL`, [yearStart, yearEnd]),
+    // 部分退款会 1:1 下调 linked_amount（funds.js refundOrder），订单总额 =
+    // price_paid×qty。恒等式：linked_amount + 该单已退 = 订单总额。
     qone(conn,
       `SELECT COUNT(*) AS count
          FROM special_budget_links l
          JOIN purchase_orders o ON o.id = l.order_id
         WHERE l.status = 'active'
-          AND ABS(l.linked_amount - (COALESCE(o.price_paid, 0) * COALESCE(o.qty, 0))) > 0.005`),
+          AND ABS(l.linked_amount + COALESCE(o.refund_amount, 0)
+                  - (COALESCE(o.price_paid, 0) * COALESCE(o.qty, 0))) > 0.005`),
     qone(conn,
       `SELECT COUNT(*) AS count
          FROM purchase_orders o
