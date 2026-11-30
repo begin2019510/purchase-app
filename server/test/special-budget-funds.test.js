@@ -243,8 +243,10 @@ async function orderMonth(year, month, special) {
       isErr(p26fail, 'LINK_EXCEEDS_APPROVED') && p26fail.status === 409, JSON.stringify(p26fail));
     const ordA = await db.one(
       "SELECT status, refund_amount, DATE_FORMAT(arrived_at,'%Y-%m-%d %H:%i:%s') AS arr, DATE_FORMAT(refunded_at,'%Y-%m-%d %H:%i:%s') AS ref FROM purchase_orders WHERE id = ?", [oidA]);
-    ok('退款订单进入已退，且不覆盖 arrived_at',
-      ordA.status === '已退' && Number(ordA.refund_amount) === 100 &&
+    // P3：部分退款不应把订单提前置为「已退」（否则监控 special_amount_month 漏算这张单），
+    // 仅全额退款才置已退；退款时间照常记录，且不覆盖 arrived_at。
+    ok('部分退款保留原状态（不提前置已退），记录退款时间且不覆盖 arrived_at',
+      ordA.status === '已下单' && Number(ordA.refund_amount) === 100 &&
       ordA.arr === '2026-12-03 09:00:00' && String(ordA.ref || '').indexOf('2026-12-20') === 0,
       JSON.stringify(ordA));
     ok('部分退款后年度占用 200', await committed(2026) === 200, String(await committed(2026)));

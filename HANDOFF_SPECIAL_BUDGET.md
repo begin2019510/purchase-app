@@ -730,9 +730,15 @@ POST /api/special-budget/expire
 - P3×4：`preExpireApproval` 失败记日志；`paySchedule`/`payOrder`/`prepaySchedule` 属主只读校验前置；`refundUnbound` 份额按 `price_paid×qty`；`release_blocked` 仅在仍有待付分期时置位。
 - 冒烟补一条：未绑定已付未退时解除按钮禁用 + title 提示。
 
+第八轮评审修复（2026-11-30，仅分支/PR #11，未合并）：
+
+- 部分退款口径：`refundOrder` 仅累计退款覆盖订单总额才置「已退」，部分退款保留原状态，避免监控 `special_amount_month` 漏算。
+- 关联已知限制：待付校验为审批单总额级，订单小于某期时请走「不绑定付款」；已写入 README 已知限制。
+- 监控盲点：`unlinked_approved` 同时覆盖「已付未退且从未关联」，真实全额退款（分期已退）不误报；MONITORING.sql 第 11 项同步。
+
 验收：
 
-- 本地已过：后端 12 个套件 537 项断言 + 浏览器冒烟 65 项（2026-11-30，隔离库 + stub API）；
+- 本地已过：后端 12 个套件 538 项断言 + 浏览器冒烟 65 项（2026-11-30，隔离库 + stub API）；
 - 切换检查表全部通过；
 - 无超年度/月度；
 - 无未审计写入；

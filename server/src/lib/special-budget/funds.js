@@ -529,15 +529,17 @@ async function refundOrder(opts) {
       throw new BizError('REFUND_ALLOCATION_FAILED', '退款分摊失败，请重试', 500, { unallocated: left });
     }
 
+    // 只有累计退款覆盖订单总额才把订单置为「已退」。部分退款仍保留原状态（如「已下单」），
+    // 否则监控 special_amount_month / 列表按状态筛选会把这张仍在口径内的特殊单漏掉。
+    const cumRefund = R.round2(oldOrderRefund + amount);
+    const fullRefund = cumRefund >= orderTotal - 0.005;
     await conn.query(
-      "UPDATE purchase_orders SET refund_amount = ?, refunded_at = ?, status = '已退' WHERE id = ?",
-      [R.round2(oldOrderRefund + amount), T.bjDateTime(now), order.id]);
+      'UPDATE purchase_orders SET refund_amount = ?, refunded_at = ?, status = ? WHERE id = ?',
+      [cumRefund, T.bjDateTime(now), fullRefund ? '已退' : order.status, order.id]);
 
     // 关联：只有按单全额退款（累计退款 ≥ 订单总额）才释放；
     // 部分退款保留 active 关联并按退款额缩减 linked_amount——否则一次部分退款
     // 会把整张关联释放，剩余可关联额度被高估，B 单能挂上永远付不出去的死额度。
-    const cumRefund = R.round2(oldOrderRefund + amount);
-    const fullRefund = cumRefund >= orderTotal - 0.005;
     let activeLink = await qone(conn,
       "SELECT * FROM special_budget_links WHERE approval_id = ? AND order_id = ? AND status = 'active' FOR UPDATE",
       [appr.id, order.id]);

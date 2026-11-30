@@ -169,7 +169,9 @@ async function collect(conn, opts) {
         WHERE a.status = 'approved' AND a.applied_at >= ? AND a.applied_at < ?
           AND a.approved_at IS NOT NULL AND a.approved_at < ? AND l.id IS NULL
           AND EXISTS (SELECT 1 FROM special_budget_schedules s
-                       WHERE s.approval_id = a.id AND s.status IN ('planned','overdue'))`,
+                       WHERE s.approval_id = a.id
+                         AND (s.status IN ('planned','overdue')
+                              OR (s.status = 'paid' AND s.refund_amount < s.amount - 0.005)))`,
       [yearStart, yearEnd, unlinkedBefore]),
     qall(conn,
       `SELECT DATE(applied_at) AS day, COALESCE(SUM(approved_amount), 0) AS amount, COUNT(*) AS count

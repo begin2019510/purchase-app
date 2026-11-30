@@ -209,8 +209,12 @@ function runCli(script, args) {
     ok('非法月份 → INVALID_MONTH', bad);
 
     // ---------------- 7b. P3-4 关联释放后不误报 / P3-5 special 无关联检出 ----------------
-    // P3-4：退款释放关联并恢复订单后，审批单只剩已付分期（无 planned/overdue），
-    // 超过 24h 也不应再 warn unlinked_approved。
+    // P3-4：真实退款路径会连分期一起退；退款释放关联并恢复订单后，审批单只剩
+    // 已退分期（无 planned/overdue，且已无未退余额），超过 24h 也不应再 warn。
+    await db.exec(
+      `UPDATE special_budget_schedules
+          SET status = 'refunded', refund_amount = amount, refunded_at = '2026-12-02 09:00:00'
+        WHERE approval_id = ?`, [aid]);
     await db.exec(
       `UPDATE special_budget_links SET status = 'released', released_at = '2026-12-02 09:00:00'
         WHERE approval_id = ? AND order_id = ?`, [aid, orderId]);
@@ -219,8 +223,16 @@ function runCli(script, args) {
       [orderId]);
     m = await collectAt(at('2026-12-02T12:00'));
     chk = m.checks.find(c => c.key === 'unlinked_approved');
-    ok('P3-4 关联已释放且无待付分期 → unlinked_approved 不误报',
+    ok('P3-4 关联已释放且分期已退 → unlinked_approved 不误报',
       chk.status === 'pass' && Number(chk.actual) === 0, JSON.stringify(chk));
+    // P3-C：已付但未退、且从未关联的审批单，金额悬空无人认领，必须 warn（原先被 EXISTS 静默）。
+    await db.exec(
+      `UPDATE special_budget_schedules SET status = 'paid', refund_amount = 0, refunded_at = NULL
+        WHERE approval_id = ?`, [aid]);
+    m = await collectAt(at('2026-12-02T12:00'));
+    chk = m.checks.find(c => c.key === 'unlinked_approved');
+    ok('已付未退且无生效关联 → unlinked_approved warn（P3-C 盲点）',
+      chk.status === 'warn' && Number(chk.actual) === 1, JSON.stringify(chk));
     // 反向：仍有望付分期且无生效关联 → 才 warn。
     await db.exec(
       `INSERT INTO special_budget_schedules

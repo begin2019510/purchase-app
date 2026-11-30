@@ -123,14 +123,18 @@ FROM special_budget_approvals
 WHERE status = 'pending' AND applied_at < NOW() - INTERVAL 48 HOUR
 ORDER BY applied_at;
 
--- 11) 已批准但超过 24 小时未关联采购单
+-- 11) 已批准但超过 24 小时未关联采购单（仍有待付分期，或有已付未退分期——含从未关联的已付单）
 SELECT id, approval_no, approved_at
-FROM special_budget_approvals
-WHERE status = 'approved'
-  AND approved_at < NOW() - INTERVAL 24 HOUR
+FROM special_budget_approvals a
+WHERE a.status = 'approved'
+  AND a.approved_at < NOW() - INTERVAL 24 HOUR
   AND NOT EXISTS (SELECT 1 FROM special_budget_links l
-                  WHERE l.approval_id = special_budget_approvals.id AND l.status = 'active')
-ORDER BY approved_at;
+                  WHERE l.approval_id = a.id AND l.status = 'active')
+  AND EXISTS (SELECT 1 FROM special_budget_schedules s
+              WHERE s.approval_id = a.id
+                AND (s.status IN ('planned','overdue')
+                     OR (s.status = 'paid' AND s.refund_amount < s.amount - 0.005)))
+ORDER BY a.approved_at;
 
 -- 12) 月度快照覆盖（2026 从 12 月生效；试运行期应至少覆盖已过月份）
 SELECT year, month, annual_committed, annual_remaining, monthly_cash, generated_at

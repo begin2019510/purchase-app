@@ -590,6 +590,9 @@ async function linkOrder(opts) {
       [id]);
     const payableTotal = R.round2(payable && payable.s);
     const payableCount = Number(payable && payable.c) || 0;
+    // 已知限制（P3，第八轮）：本校验是审批单总额级，不做订单↔分期的精确匹配。
+    // 单张订单小于某个待付分期时无法用该单绑定付款，但既有的「不绑定付款」路径
+    // 仍可完成付款（order_id 保持 NULL），因此不在此硬拦，详见 README 已知限制。
     if (payableCount === 0 || linkedAmount > payableTotal + 0.005) {
       throw new BizError('LINK_EXCEEDS_PAYABLE',
         payableCount === 0
