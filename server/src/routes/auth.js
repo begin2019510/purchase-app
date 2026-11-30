@@ -307,6 +307,70 @@ router.all('/auth', async (req, res, next) => {
         await conn.beginTransaction();
         await conn.query('DELETE FROM phase_items WHERE project_id IN (SELECT id FROM projects WHERE user_id = ?)', [user.id]);
         await conn.query('DELETE FROM project_phases WHERE project_id IN (SELECT id FROM projects WHERE user_id = ?)', [user.id]);
+        // 特殊预算：审批单/分期/关联/事件/幂等键按 username 清理（这些表没有 user_id）。
+        // 年度规则与月度快照是全局配置/全局统计，必须保留；旧库未迁移时忽略缺表错误。
+        try {
+          const [apprRows] = await conn.query('SELECT id FROM special_budget_approvals WHERE username = ?', [username]);
+          const apprIds = apprRows.map(r => Number(r.id));
+          const [orderRows] = await conn.query('SELECT id FROM purchase_orders WHERE user_id = ?', [user.id]);
+          const orderIds = orderRows.map(r => Number(r.id));
+          if (apprIds.length) {
+            await conn.query('DELETE FROM special_budget_events WHERE approval_id IN (?)', [apprIds]);
+            await conn.query('DELETE FROM special_budget_schedules WHERE approval_id IN (?)', [apprIds]);
+            await conn.query('DELETE FROM special_budget_links WHERE approval_id IN (?)', [apprIds]);
+            await conn.query('DELETE FROM special_budget_approvals WHERE id IN (?)', [apprIds]);
+          }
+          if (orderIds.length) {
+            await conn.query('DELETE FROM special_budget_events WHERE order_id IN (?)', [orderIds]);
+            await conn.query('DELETE FROM special_budget_links WHERE order_id IN (?)', [orderIds]);
+          }
+          // 全局审计事件（approval_id IS NULL，如 config_update）不属于个人审批数据，必须保留；
+          // 但把 actor 匿名化，避免已删除账号继续出现在全局审计时间线里。
+          await conn.query(
+            "UPDATE special_budget_events SET actor = '已删除用户' WHERE approval_id IS NULL AND actor = ?",
+            [username]);
+          // 配置历史快照/变更 payload 里的 changed_by 与规则表当前值也要匿名，
+          // 否则已删除账号仍会出现在年度配置历史里。
+          await conn.query(
+            `UPDATE special_budget_events
+                SET before_json = JSON_SET(before_json, '$.changed_by', '已删除用户')
+              WHERE approval_id IS NULL
+                AND JSON_UNQUOTE(JSON_EXTRACT(before_json, '$.changed_by')) = ?`, [username]);
+          await conn.query(
+            `UPDATE special_budget_events
+                SET after_json = JSON_SET(after_json, '$.config.changed_by', '已删除用户')
+              WHERE approval_id IS NULL
+                AND JSON_UNQUOTE(JSON_EXTRACT(after_json, '$.config.changed_by')) = ?`, [username]);
+          await conn.query(
+            "UPDATE special_budget_rules SET changed_by = '已删除用户' WHERE changed_by = ?", [username]);
+          // 自由文本也可能带出账号：全局事件的 reason、年度规则的 change_reason。
+          // 必须按词边界替换——SQL REPLACE 会把 administrator 里的 admin 也换掉。
+          const escapeRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const boundaryRe = new RegExp(
+            '(?<![A-Za-z0-9_])' + escapeRe(username) + '(?![A-Za-z0-9_])', 'g');
+          const anonFreeText = text => String(text).replace(boundaryRe, '已删除用户');
+          const [reasonRows] = await conn.query(
+            "SELECT id, reason FROM special_budget_events WHERE approval_id IS NULL AND LOCATE(?, reason) > 0",
+            [username]);
+          for (const row of reasonRows) {
+            const next = anonFreeText(row.reason);
+            if (next !== row.reason) {
+              await conn.query('UPDATE special_budget_events SET reason = ? WHERE id = ?', [next, row.id]);
+            }
+          }
+          const [ruleRows] = await conn.query(
+            'SELECT id, change_reason FROM special_budget_rules WHERE LOCATE(?, change_reason) > 0',
+            [username]);
+          for (const row of ruleRows) {
+            const next = anonFreeText(row.change_reason);
+            if (next !== row.change_reason) {
+              await conn.query('UPDATE special_budget_rules SET change_reason = ? WHERE id = ?', [next, row.id]);
+            }
+          }
+          await conn.query('DELETE FROM special_budget_idempotency WHERE username = ?', [username]);
+        } catch (e) {
+          if (!e || e.code !== 'ER_NO_SUCH_TABLE') throw e;
+        }
         for (const t of TABLES) await conn.query(`DELETE FROM ${t} WHERE user_id = ?`, [user.id]);
         await conn.query('DELETE FROM projects WHERE user_id = ?', [user.id]);
         await conn.query('DELETE FROM op_logs WHERE username = ?', [username]);
