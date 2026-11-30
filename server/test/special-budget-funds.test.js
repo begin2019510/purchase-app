@@ -202,6 +202,26 @@ async function orderMonth(year, month, special) {
     const schA1 = await schedBySeq(aidA, 1);
     ok('部分退款后计划仍 paid，refund_amount=100', schA1.status === 'paid' && Number(schA1.refund_amount) === 100,
       JSON.stringify({ status: schA1.status, refund: schA1.refund_amount }));
+    // P1-2：部分退款不得释放整张关联，只按退款额缩减 linked_amount。
+    const linkAfterPartial = await db.one(
+      "SELECT status, linked_amount FROM special_budget_links WHERE approval_id = ? AND order_id = ?", [aidA, oidA]);
+    ok('部分退款后关联仍 active 且 linked_amount 缩至 200',
+      linkAfterPartial && linkAfterPartial.status === 'active' && Number(linkAfterPartial.linked_amount) === 200,
+      JSON.stringify(linkAfterPartial));
+    const needCap250 = await mkNeed(uid, '额度外关联250');
+    const oidCap250 = await mkOrder(uid, needCap250, 250);
+    const capFail = await err(() => linkAt(aidA, oidCap250, '2026-12-21T10:00'));
+    ok('部分退款后剩余额度 100，关联 250 → LINK_EXCEEDS_APPROVED 409',
+      isErr(capFail, 'LINK_EXCEEDS_APPROVED') && capFail.status === 409, JSON.stringify(capFail));
+    const needCap100 = await mkNeed(uid, '额度内关联100');
+    const oidCap100 = await mkOrder(uid, needCap100, 100);
+    const capOk = await linkAt(aidA, oidCap100, '2026-12-21T10:01');
+    ok('部分退款后剩余 100 可再关联（额度真实释放）',
+      capOk.status === 200 && capOk.body.link.linked_amount === 100, JSON.stringify(capOk.body));
+    await A.unlinkOrder({
+      username: U, id: aidA, orderId: oidCap100, reason: '额度回归清理',
+      idemKey: key('ul'), now: at('2026-12-21T10:02'),
+    });
     const ordA = await db.one(
       "SELECT status, refund_amount, DATE_FORMAT(arrived_at,'%Y-%m-%d %H:%i:%s') AS arr, DATE_FORMAT(refunded_at,'%Y-%m-%d %H:%i:%s') AS ref FROM purchase_orders WHERE id = ?", [oidA]);
     ok('退款订单进入已退，且不覆盖 arrived_at',
@@ -220,12 +240,23 @@ async function orderMonth(year, month, special) {
     const r200 = await F.refundOrder({ username: U, orderId: oidA, amount: 200, reason: '退完', idemKey: key('r'), now: at('2026-12-20T10:00') });
     ok('退完剩余 200 → 累计 300', r200.status === 200 && r200.body.cumulative_refund === 300);
     ok('全部退款后年度占用归零', await committed(2026) === 0, String(await committed(2026)));
+    // P2-2：按单全额退款必须释放关联并恢复 general，否则订单永久卡在 special。
+    const linkAfterFull = await db.one(
+      "SELECT status FROM special_budget_links WHERE approval_id = ? AND order_id = ?", [aidA, oidA]);
+    const ordFull = await db.one(
+      'SELECT status, budget_type, special_approval_id FROM purchase_orders WHERE id = ?', [oidA]);
+    ok('全额退款后关联 released',
+      linkAfterFull && linkAfterFull.status === 'released', JSON.stringify(linkAfterFull));
+    ok('全额退款后订单恢复 general 且清空审批引用',
+      ordFull && ordFull.budget_type === 'general' && ordFull.special_approval_id == null && ordFull.status === '已退',
+      JSON.stringify(ordFull));
     const sumA2 = await S.getSummary(2026, 12);
     ok('同月退完恢复 800：已批 0 / 可批 800',
       sumA2.summary.monthly_regular_approved === 0 && sumA2.summary.monthly_regular_available === 800,
       JSON.stringify({ approved: sumA2.summary.monthly_regular_approved, available: sumA2.summary.monthly_regular_available }));
     const none = await err(() => F.refundOrder({ username: U, orderId: oidA, amount: 1, reason: '无', idemKey: key('r'), now: at('2026-12-21T10:00') }));
-    ok('无可退金额 → NO_PAID_AMOUNT 409', isErr(none, 'NO_PAID_AMOUNT') && none.status === 409, JSON.stringify(none));
+    ok('恢复 general 后不能再按特殊退款 → ORDER_NOT_SPECIAL 409',
+      isErr(none, 'ORDER_NOT_SPECIAL') && none.status === 409, JSON.stringify(none));
 
     const rec2 = await F.reconcile({ year: 2026, month: 12 });
     ok('对账差异 0（退完后）', rec2.difference === 0, JSON.stringify(rec2.checks));
@@ -445,6 +476,78 @@ async function orderMonth(year, month, special) {
     const stE3 = await db.one('SELECT status FROM special_budget_approvals WHERE id = ?', [subE3.body.approval.id]);
     ok('大额首期已付 → 过期扫描不失效', ex2.count === 0 && stE3.status === 'approved', JSON.stringify({ ex: ex2, st: stE3.status }));
 
+    // P1-1：过期必须释放 active 关联并把订单恢复 general，否则订单永久卡在 special。
+    await fresh();
+    const subXL = await submitAt('normal', 300, '2026-12-01T10:00');
+    const aidXL = subXL.body.approval.id;
+    await approveAt(aidXL, '2026-12-01T10:05');
+    const needXL = await mkNeed(uid, '过期释放关联单');
+    const oidXL = await mkOrder(uid, needXL, 300, { status: '已下单' });
+    await linkAt(aidXL, oidXL, '2026-12-02T10:00');
+    const exXL = await F.expireDue({ username: U, now: at('2027-01-02T10:00') });
+    const stXL = await db.one('SELECT status FROM special_budget_approvals WHERE id = ?', [aidXL]);
+    const linkXL = await db.one(
+      "SELECT status FROM special_budget_links WHERE approval_id = ? AND order_id = ?", [aidXL, oidXL]);
+    const ordXL = await db.one(
+      'SELECT status, budget_type, special_approval_id FROM purchase_orders WHERE id = ?', [oidXL]);
+    ok('过期扫描失效该单', exXL.count === 1 && stXL.status === 'expired', JSON.stringify({ ex: exXL, st: stXL }));
+    ok('过期后 active 关联被释放',
+      linkXL && linkXL.status === 'released', JSON.stringify(linkXL));
+    ok('过期后订单恢复 general 且状态保持已下单（不误标已退）',
+      ordXL && ordXL.budget_type === 'general' && ordXL.special_approval_id == null && ordXL.status === '已下单',
+      JSON.stringify(ordXL));
+    const unlinkEvXL = await db.one(
+      "SELECT COUNT(*) AS c FROM special_budget_events WHERE approval_id = ? AND event_type = 'unlink'", [aidXL]);
+    ok('过期释放写 unlink 审计事件', Number(unlinkEvXL.c) === 1, String(unlinkEvXL.c));
+    // 兜底：自动清理若漏掉，expired 审批仍允许手动 unlink。
+    await db.exec(
+      "UPDATE special_budget_links SET status = 'active', released_at = NULL WHERE approval_id = ? AND order_id = ?",
+      [aidXL, oidXL]);
+    await db.exec(
+      "UPDATE purchase_orders SET budget_type = 'special', special_approval_id = ? WHERE id = ?",
+      [aidXL, oidXL]);
+    const ulXL = await A.unlinkOrder({
+      username: U, id: aidXL, orderId: oidXL, reason: '过期兜底解除',
+      idemKey: key('ul'), now: at('2027-01-03T10:00'),
+    });
+    ok('expired 审批仍可手动解除关联（兜底）',
+      ulXL.status === 200 && ulXL.body.released_link.status === 'released' &&
+      ulXL.body.restored_order.budget_type === 'general', JSON.stringify(ulXL.body));
+
+    // P1-3：付款路径上的过期判定必须在独立事务提交，不能随付款事务回滚。
+    await fresh();
+    const subPP = await submitAt('normal', 300, '2026-12-01T10:00');
+    const aidPP = subPP.body.approval.id;
+    await approveAt(aidPP, '2026-12-01T10:05');
+    const schPP = await schedBySeq(aidPP, 1);
+    const payPP = await err(() => F.paySchedule({
+      username: U, scheduleId: schPP.id, idemKey: key('p'), now: at('2027-01-02T10:00'),
+    }));
+    const stPP = await db.one('SELECT status FROM special_budget_approvals WHERE id = ?', [aidPP]);
+    ok('付款路径过期 → APPROVAL_EXPIRED 409', isErr(payPP, 'APPROVAL_EXPIRED') && payPP.status === 409,
+      JSON.stringify(payPP));
+    ok('付款路径过期已提交到库（不随付款事务回滚）',
+      stPP && stPP.status === 'expired', JSON.stringify(stPP));
+    ok('付款路径过期释放年度额度', await committed(2026) === 0, String(await committed(2026)));
+    // 按单付款路径同样先提交过期。
+    const needPP = await mkNeed(uid, '按单付款过期单');
+    const oidPP = await mkOrder(uid, needPP, 300);
+    const subPP2 = await submitAt('normal', 300, '2026-12-01T11:00');
+    const aidPP2 = subPP2.body.approval.id;
+    await approveAt(aidPP2, '2026-12-01T11:05');
+    await linkAt(aidPP2, oidPP, '2026-12-02T11:00');
+    const payPP2 = await err(() => F.payOrder({
+      username: U, orderId: oidPP, idemKey: key('p'), now: at('2027-01-02T11:00'),
+    }));
+    const stPP2 = await db.one('SELECT status FROM special_budget_approvals WHERE id = ?', [aidPP2]);
+    const ordPP2 = await db.one(
+      'SELECT budget_type, special_approval_id FROM purchase_orders WHERE id = ?', [oidPP]);
+    // 过期先提交：审批 expired + 关联订单已恢复 general，付款被拒。
+    ok('按单付款路径过期已提交且订单恢复 general',
+      stPP2.status === 'expired' && ordPP2.budget_type === 'general' && ordPP2.special_approval_id == null &&
+      (isErr(payPP2, 'APPROVAL_EXPIRED') || isErr(payPP2, 'ORDER_NOT_SPECIAL')),
+      JSON.stringify({ e: payPP2, st: stPP2, ord: ordPP2 }));
+
     // ================= 6. 边界与状态机 =================
     await fresh();
     const needG = await mkNeed(uid, '普通单');
@@ -640,6 +743,49 @@ async function orderMonth(year, month, special) {
          FROM special_budget_schedules WHERE approval_id = ?`, [aidUn]);
     ok('全额退款后无待付分期', Number(schedAfter.refunded) === 3 && Number(schedAfter.planned) === 0,
       JSON.stringify(schedAfter));
+
+    // P2-1：按单部分退款后再结清，订单 refund_amount 必须按实际退款归属，
+    // 不能一律写订单总额（付 800 不能记成已退 1000）。
+    const subP21 = await submitAt('large', 1600, '2027-08-01T10:00', { installments: 2 });
+    const aidP21 = subP21.body.approval.id;
+    await approveAt(aidP21, '2027-08-01T10:05', { secondConfirm: true });
+    const needP21 = await mkNeed(uid, '实际退款归属单');
+    const oidP21 = await mkOrder(uid, needP21, 1000);
+    await linkAt(aidP21, oidP21, '2027-08-02T10:00');
+    const sp21 = await db.query(
+      'SELECT * FROM special_budget_schedules WHERE approval_id = ? ORDER BY seq', [aidP21]);
+    await F.paySchedule({
+      username: U, scheduleId: sp21[0].id, idemKey: key('p'), now: at('2027-08-20T10:00'),
+    });
+    // 按单部分退 100：从未绑定已付扣款，关联仍 active（900），释放第 2 期。
+    const rfP21a = await F.refundOrder({
+      username: U, orderId: oidP21, amount: 100, reason: '按单部分退',
+      releaseFuture: true, idemKey: key('r'), now: at('2027-08-21T10:00'),
+    });
+    const linkP21 = await db.one(
+      "SELECT status, linked_amount FROM special_budget_links WHERE approval_id = ? AND order_id = ?",
+      [aidP21, oidP21]);
+    ok('按单部分退款后关联仍 active 且额度 900',
+      rfP21a.status === 200 && linkP21 && linkP21.status === 'active' &&
+      Number(linkP21.linked_amount) === 900, JSON.stringify({ r: rfP21a.body, l: linkP21 }));
+    // 结清剩余未绑定 700 → 结算释放关联；退款额 = 实际 800（100+700），不是订单总额 1000。
+    const rfP21b = await F.refundUnbound({
+      username: U, approvalId: aidP21, amount: 700, reason: '结清未绑定',
+      idemKey: key('r'), now: at('2027-08-22T10:00'),
+    });
+    const ordP21 = await db.one(
+      'SELECT status, refund_amount, budget_type, special_approval_id FROM purchase_orders WHERE id = ?',
+      [oidP21]);
+    const linkP21b = await db.one(
+      "SELECT status FROM special_budget_links WHERE approval_id = ? AND order_id = ?",
+      [aidP21, oidP21]);
+    ok('结清后释放关联并恢复 general',
+      rfP21b.status === 200 && rfP21b.body.released_links.length === 1 &&
+      linkP21b.status === 'released' && ordP21.budget_type === 'general' &&
+      ordP21.special_approval_id == null, JSON.stringify({ r: rfP21b.body, o: ordP21, l: linkP21b }));
+    ok('结清退款额按实际 800 而非订单总额 1000',
+      ordP21.status === '已退' && Number(ordP21.refund_amount) === 800,
+      JSON.stringify(ordP21));
 
     await addYearConfig(2028, 10000);
     await addYearConfig(2029, 10000);

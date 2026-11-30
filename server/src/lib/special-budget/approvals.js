@@ -633,7 +633,8 @@ async function unlinkOrder(opts) {
   return idem.run({ username, scope: 'approval.unlink', key: o.idemKey, requestHash }, async conn => {
     const appr = await lockApproval(conn, id, username);
     if (!appr) throw new BizError('APPROVAL_NOT_FOUND', '审批单不存在', 404);
-    if (appr.status !== 'approved') {
+    // approved=正常解除；expired=过期后兜底清理（自动清理可能因锁竞争漏掉）。
+    if (!['approved', 'expired'].includes(appr.status)) {
       throw new BizError('APPROVAL_NOT_APPROVED', `审批单状态为 ${appr.status}，不能解除关联`, 409);
     }
     const link = await qone(conn,

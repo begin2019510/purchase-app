@@ -35,10 +35,10 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 
 管理端（App「🔍 审计」页顶部）也有一张**试运行监控卡**，数据来自 `GET /api/special-budget/monitor`，仅管理员可见、只读。
 
-## 本地验收（2026-11-29）
+## 本地验收（2026-11-30）
 
-- 后端：`npm run test:special-budget` 12 个套件 **508 项断言全过**（含 Cloudflare 代理路由、账号/管理员闸门、whoami、未绑定付款/退款、全额退款后关联清理与订单已退、一般报表回归、`release_blocked`、显式解除关联、审计匿名化回归）。
-- 前端：`node scripts/smoke-v325.mjs` 单实例 headless Chromium **60 项通过**（含监控卡 19 项检查、403 降级、管理员入口隐藏、按单退款/多关联单付款、未绑定付款/退款、未配置年份管理员入口、版本 3.2.5）。
+- 后端：`npm run test:special-budget` 12 个套件 **525 项断言全过**（含 Cloudflare 代理路由、账号/管理员闸门、whoami、未绑定付款/退款、全额退款后关联清理与订单已退、一般报表回归、`release_blocked`、显式解除关联、审计匿名化回归、过期释放关联/支付路径过期落库、部分退款保关联、退款额按实际归属）。
+- 前端：`node scripts/smoke-v325.mjs` 单实例 headless Chromium **64 项通过**（含监控卡 19 项检查、403 降级、管理员入口隐藏、按单退款/多关联单付款、未绑定付款/退款、解除按钮禁用/启用与 unlink-order、未配置年份管理员入口、版本 3.2.5）。
 - 说明：`special-budget-writes-api.test.js` 的「2026-11 大额拒绝」改为用 2026-11-21 种子单走 HTTP 审批，避免用例结果随运行日（申请窗口）漂移。
 - 版本：`3.2.5` / `purchase-cache-v196`（index/chat/utils/help/sw 已同步 `www/`）。
 - 预检在隔离测试库 `purchase_app_test` 上验证；未触碰生产库。
@@ -79,6 +79,17 @@ node server/scripts/v325-daily-recon.js --date=2026-12-01 --out=/tmp/recon-2026-
 - **P3 显式解除关联**：新增 `POST /api/special-budget/approvals/:id/unlink-order`；只允许解除没有已付未退分期的订单，避免付款变成孤儿；审计写 `unlink`。审批详情生效关联行提供「解除」按钮。
 - **P3 匿名化自由文本**：删除用户时同时替换全局事件 `reason`、年度规则 `change_reason` 中的用户名（`LOCATE` 精确匹配）。
 - **测试**：新增「已退订单不进入一般采购报表」「按单退款 release_blocked」「显式解除/重复解除/已付未退拒绝」与自由文本匿名断言；后端 12 套件 **508 项**、冒烟 **60 项**全过。
+
+## 第五轮评审修复（2026-11-30，未合并）
+
+- **P1 过期清理死锁**：`applyApprovedExpiry` 过期时除释放分期外，还释放全部 `active` 关联并把关联订单恢复 `budget_type='general'`、`special_approval_id=NULL`（零已付不置「已退」），逐单写 `unlink` 审计（`actor=system:expire`）；`unlinkOrder` 对 `expired` 放行作锁竞争漏网兜底。否则 `/expire` 扫过后订单永久卡在 `special`，既不能正常流转也不能退款。
+- **P1 过期判定移出付款事务**：新增只读谓词 `expiryDue`；付款路径在 `idem.run` 之前用独立事务 `preExpireApproval` 先落 `expired`，再在原事务只读抛 `APPROVAL_EXPIRED`（原先写入被 `tx` 回滚，审批永不真正过期；前端也无 `/expire` 入口）。
+- **P1 部分退款不再释放整张关联**：`refundOrder` 仅在累计退款 ≥ 订单额时释放关联；否则保持 `active` 并按退款额下调 `linked_amount`，剩余可关联额度不再虚高死锁。
+- **P2 退款额按实际归属**：`refundUnbound` 结清恢复订单时，`refund_amount` 按「绑定退款 + 未绑定退款 × 关联份额」封顶写入，不再无条件写订单总额、也不把只付了一部分的单标成全退；已是「已退」但金额偏低时 `topUpRefund` 补齐。
+- **P2 全额按单退款恢复一般预算**：`refundOrder` 累计退款 ≥ 订单额时同步 `budget_type='general'`、清空 `special_approval_id`，后续退款不再 `NO_PAID_AMOUNT` 死路。
+- **P2 匿名词边界**：删除用户时自由文本（事件 `reason`、规则 `change_reason`）用 JS 词边界替换，避免 `admin` 误伤 `administrator` / `sb_del_ux` 子串。
+- **P3 解除按钮按状态**：有已付未退分期时禁用「解除」并提示，避免必 409；冒烟覆盖 stub + 禁用/启用/幂等键/toast。
+- **测试**：新增过期释放关联与 `expired` 兜底解除、支付路径过期落库（分期/订单两路）、部分退款保关联后额度、全额退款恢复 general、退款额 800 非 1000、词边界匿名等回归；后端 12 套件 **525 项**、冒烟 **64 项 / 0 失败**全过。
 
 ## 硬性约束
 

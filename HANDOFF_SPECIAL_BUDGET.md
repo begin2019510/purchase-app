@@ -708,9 +708,18 @@ POST /api/special-budget/expire
 - 显式解除关联：新增 `POST /approvals/:id/unlink-order`，仅允许无已付未退分期的订单，审批详情提供「解除」按钮。
 - 匿名化：删除用户时同步替换全局事件 `reason` 与规则 `change_reason` 中的用户名。
 
+第五轮评审修复（2026-11-30，仅分支/PR #11，未合并）：
+
+- 过期清理：`applyApprovedExpiry` 同时释放 active 关联并恢复订单 general（零已付不置已退），写 `unlink` 审计；`unlinkOrder` 对 `expired` 放行兜底。
+- 过期落库：`expiryDue` 只读判定 + `preExpireApproval` 独立事务先提交 `expired`，付款事务再抛 `APPROVAL_EXPIRED`（不再被回滚）。
+- 部分退款：保持关联 active 并下调 `linked_amount`，仅全额退款才释放并恢复 general。
+- 退款额：`refundUnbound` 按实际归属份额写 `refund_amount`（可 top-up），不再无条件写订单总额。
+- 匿名词边界：自由文本用 lookbehind/lookahead 词边界替换，不误伤 `administrator`/`sb_del_ux`。
+- 解除按钮：有已付未退分期时禁用；冒烟覆盖 stub/禁用/启用/幂等键。
+
 验收：
 
-- 本地已过：后端 12 个套件 508 项断言 + 浏览器冒烟 60 项（2026-11-29，隔离库 + stub API）；
+- 本地已过：后端 12 个套件 525 项断言 + 浏览器冒烟 64 项（2026-11-30，隔离库 + stub API）；
 - 切换检查表全部通过；
 - 无超年度/月度；
 - 无未审计写入；

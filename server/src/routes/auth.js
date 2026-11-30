@@ -344,13 +344,29 @@ router.all('/auth', async (req, res, next) => {
           await conn.query(
             "UPDATE special_budget_rules SET changed_by = '已删除用户' WHERE changed_by = ?", [username]);
           // 自由文本也可能带出账号：全局事件的 reason、年度规则的 change_reason。
-          // 用 LOCATE 精确匹配用户名，避免 LIKE 通配符被用户名中的 %/_ 干扰。
-          await conn.query(
-            "UPDATE special_budget_events SET reason = REPLACE(reason, ?, '已删除用户') " +
-            "WHERE approval_id IS NULL AND LOCATE(?, reason) > 0", [username, username]);
-          await conn.query(
-            "UPDATE special_budget_rules SET change_reason = REPLACE(change_reason, ?, '已删除用户') " +
-            "WHERE LOCATE(?, change_reason) > 0", [username, username]);
+          // 必须按词边界替换——SQL REPLACE 会把 administrator 里的 admin 也换掉。
+          const escapeRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const boundaryRe = new RegExp(
+            '(?<![A-Za-z0-9_])' + escapeRe(username) + '(?![A-Za-z0-9_])', 'g');
+          const anonFreeText = text => String(text).replace(boundaryRe, '已删除用户');
+          const [reasonRows] = await conn.query(
+            "SELECT id, reason FROM special_budget_events WHERE approval_id IS NULL AND LOCATE(?, reason) > 0",
+            [username]);
+          for (const row of reasonRows) {
+            const next = anonFreeText(row.reason);
+            if (next !== row.reason) {
+              await conn.query('UPDATE special_budget_events SET reason = ? WHERE id = ?', [next, row.id]);
+            }
+          }
+          const [ruleRows] = await conn.query(
+            'SELECT id, change_reason FROM special_budget_rules WHERE LOCATE(?, change_reason) > 0',
+            [username]);
+          for (const row of ruleRows) {
+            const next = anonFreeText(row.change_reason);
+            if (next !== row.change_reason) {
+              await conn.query('UPDATE special_budget_rules SET change_reason = ? WHERE id = ?', [next, row.id]);
+            }
+          }
           await conn.query('DELETE FROM special_budget_idempotency WHERE username = ?', [username]);
         } catch (e) {
           if (!e || e.code !== 'ER_NO_SUCH_TABLE') throw e;

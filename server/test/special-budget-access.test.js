@@ -96,14 +96,15 @@ async function seedApproval(username, amount) {
       `INSERT INTO special_budget_events
          (approval_id, event_type, amount, actor, at, reason, before_json, after_json)
        VALUES (NULL, 'config_update', NULL, ?, '2026-12-01 09:00:00', ?, ?, ?)`,
-      [U, '全局审计匿名测试 ' + U, JSON.stringify({ year: 2026, changed_by: U }),
+      [U, '全局审计匿名测试 ' + U + ' 与 sb_del_ux 共存',
+        JSON.stringify({ year: 2026, changed_by: U }),
         JSON.stringify({ year: 2026, config: { changed_by: U }, floor: 1000 })]);
     const anonRule = await db.exec(
       `INSERT INTO special_budget_rules
          (year, annual_cap, monthly_regular_cap, saturday_rate, large_threshold, cross_year_allowed,
           effective_from, effective_to, rule_version, changed_by, change_reason)
        VALUES (2099, 1000, 800, 0.1, 800, 1, '2099-01-01 00:00:00', NULL, '2099-v1', ?, ?)`,
-      [U, '删除匿名测试 ' + U]);
+      [U, '删除匿名测试 ' + U + ' 与 sb_del_ux 共存']);
 
     // 目标用户的采购单/需求/关联（验证按 order_id 的兜底清理）
     const need = await db.exec(
@@ -212,15 +213,20 @@ async function seedApproval(username, amount) {
     ok('配置审计 payload 的 changed_by 已匿名',
       anonJson && anonJson.before_by === '已删除用户' && anonJson.after_by === '已删除用户',
       JSON.stringify(anonJson));
-    ok('全局事件 reason 中的用户名已匿名',
-      anonJson && !String(anonJson.reason).includes(U) && String(anonJson.reason).includes('已删除用户'),
+    // 词边界：admin 不能把 administrator / sb_del_ux 里的子串误伤。
+    const boundaryU = new RegExp('(?<![A-Za-z0-9_])' + U + '(?![A-Za-z0-9_])');
+    ok('全局事件 reason 词边界匿名且保留 sb_del_ux',
+      anonJson && !boundaryU.test(anonJson.reason) &&
+      String(anonJson.reason).includes('sb_del_ux') &&
+      String(anonJson.reason).includes('已删除用户'),
       JSON.stringify(anonJson && anonJson.reason));
     const anonRuleRow = await db.one(
       'SELECT changed_by, change_reason FROM special_budget_rules WHERE year = 2099 AND rule_version = ?', ['2099-v1']);
     ok('年度规则 changed_by 已匿名', anonRuleRow && anonRuleRow.changed_by === '已删除用户',
       JSON.stringify(anonRuleRow));
-    ok('年度规则 change_reason 中的用户名已匿名',
-      anonRuleRow && !String(anonRuleRow.change_reason).includes(U) &&
+    ok('年度规则 change_reason 词边界匿名且保留 sb_del_ux',
+      anonRuleRow && !boundaryU.test(anonRuleRow.change_reason) &&
+      String(anonRuleRow.change_reason).includes('sb_del_ux') &&
       String(anonRuleRow.change_reason).includes('已删除用户'),
       JSON.stringify(anonRuleRow && anonRuleRow.change_reason));
     ok('目标用户采购单已清理', await count('purchase_orders', 'user_id = ?', [uid]) === 0);

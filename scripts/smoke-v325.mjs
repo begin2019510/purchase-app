@@ -205,6 +205,7 @@ async function newPage(isoTime, opts) {
     if (u.pathname.startsWith('/api/special-budget/schedules/') && u.pathname.endsWith('/pay')) return send(200, { ok: true, schedule: DETAIL.schedules[0], approval: APPROVALS[1], order: null });
     if (u.pathname.startsWith('/api/special-budget/orders/') && u.pathname.endsWith('/refund')) return send(200, { ok: true, order: {}, approval: APPROVALS[1], refund_amount: 250, cumulative_refund: 250, allocations: [], released_schedules: 0, released_future: true });
     if (u.pathname === '/api/special-budget/approvals/9/refund-unbound') return send(200, { ok: true, approval: APPROVALS[1], refund_amount: 40, allocations: [{ schedule_id: 902, seq: 2, amount: 40, year: 2026 }], released_schedules: [], released_future: false, released_links: [{ id: 1, approval_id: 9, order_id: 11, status: 'released', linked_amount: 300 }], restored_orders: [{ order_id: 11, budget_type: 'general', special_approval_id: null }], release_blocked: false, release_blocked_reason: null });
+    if (u.pathname === '/api/special-budget/approvals/9/unlink-order') return send(200, { ok: true, released_link: { id: 91, approval_id: 9, order_id: 11, status: 'released', linked_amount: 300 }, restored_order: { order_id: 11, status: '已下单', budget_type: 'general', special_approval_id: null } });
     if (u.pathname === '/api/needs') return send(200, [{ id: 'rec_1', '名称': '测试需求', '分类': '其他', '状态': '已定点', suppliers: [], orders: [
       { id: 'rec_11', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 300, '状态': '已下单', '特殊预算': '1', '特殊审批ID': 'rec_9' },
       { id: 'rec_12', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 200, '状态': '已下单', '特殊预算': '', '特殊审批ID': '' },
@@ -400,7 +401,7 @@ try {
   const refund = calls.find(c => c.path === '/api/special-budget/orders/11/refund');
   ok('退款带金额/原因/释放选项', !!refund && JSON.parse(refund.body).amount === 250 && JSON.parse(refund.body).reason === '测试退款' && JSON.parse(refund.body).releaseFuture === true, JSON.stringify(refund && refund.body));
 
-  // 部分退款会立即释放关联；剩余已付款必须仍能按原订单继续退（修复“释放后无法再退”）
+  // 部分退款后关联可能仍 active，但剩余已付款必须仍能按原订单继续退。
   const releasedRefund = await page.evaluate(() => {
     SB.detail.links[0].status = 'released';
     SB.detail.schedules[0].refund_amount = 150;
@@ -412,6 +413,47 @@ try {
   ok('部分退款后关联已释放仍显示按单退款入口',
     releasedRefund.length === 1 && releasedRefund[0].text.includes('¥100.00') &&
     releasedRefund[0].onclick.indexOf('sbRefund(11') === 0, JSON.stringify(releasedRefund));
+
+  // 解除按钮：有已付未退分期时必须禁用（否则点了必 409）。
+  const unlinkDisabled = await page.evaluate(() => {
+    SB.detail.links[0].status = 'active';
+    SB.detail.schedules[0].paid_at = '2026-12-02 10:00';
+    SB.detail.schedules[0].refund_amount = 0;
+    SB.detail.schedules[0].amount = 250;
+    SB.detail.schedules[0].order_id = 11;
+    sbRenderDetail();
+    const btn = Array.from(document.querySelectorAll('#sbDetail button')).find(b => b.textContent === '解除');
+    return btn ? { disabled: btn.disabled, title: btn.getAttribute('title') || '' } : null;
+  });
+  ok('有已付未退分期时解除按钮禁用并带提示',
+    !!unlinkDisabled && unlinkDisabled.disabled === true &&
+    unlinkDisabled.title.indexOf('已付未退') >= 0, JSON.stringify(unlinkDisabled));
+
+  const unlinkEnabled = await page.evaluate(() => {
+    SB.detail.schedules[0].refund_amount = 250; // 已退清 → 可解除
+    sbRenderDetail();
+    const btn = Array.from(document.querySelectorAll('#sbDetail button')).find(b => b.textContent === '解除');
+    return btn ? { disabled: btn.disabled, onclick: btn.getAttribute('onclick') || '' } : null;
+  });
+  ok('无已付未退分期时解除按钮可点',
+    !!unlinkEnabled && unlinkEnabled.disabled === false &&
+    unlinkEnabled.onclick.indexOf('sbUnlinkOrder(9,11)') === 0, JSON.stringify(unlinkEnabled));
+  dialogAnswers = ['冒烟解除关联'];
+  await page.locator('#sbDetail button', { hasText: '解除' }).first().click();
+  await page.waitForTimeout(400);
+  const unlinkCall = calls.find(c => c.path === '/api/special-budget/approvals/9/unlink-order');
+  ok('解除关联走 unlink-order 且带幂等键/原因',
+    !!unlinkCall && JSON.parse(unlinkCall.body).orderId === 'rec_11' &&
+    JSON.parse(unlinkCall.body).reason === '冒烟解除关联' &&
+    (unlinkCall.headers['idempotency-key'] || '').length >= 8,
+    JSON.stringify(unlinkCall && { b: unlinkCall.body, k: unlinkCall.headers['idempotency-key'] }));
+  await page.waitForTimeout(400);
+  const unlinkToast = await page.evaluate(() => {
+    const list = Array.from(document.querySelectorAll('.toast'));
+    return list.length ? list[list.length - 1].textContent : '';
+  });
+  ok('解除成功 toast 提示恢复一般预算',
+    unlinkToast.includes('已解除关联') && unlinkToast.includes('恢复一般预算'), unlinkToast);
 
   // 多张关联单时必须逐单付款，不能把分期都绑到第一张单（否则退款封顶会丢金额）
   const multiPay = await page.evaluate(() => {

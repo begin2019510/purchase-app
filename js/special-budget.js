@@ -561,9 +561,16 @@ function sbRenderDetail() {
   var activeLinks = links.filter(function (l) { return l.status === 'active'; });
   var linkedTotal = activeLinks.reduce(function (sum, l) { return sum + sbNum(l.linked_amount); }, 0);
   // 退款按采购单分别计算：退款接口按订单分摊，用审批单总额去退第一张单会超退或退错单。
-  // 已释放的关联也要保留入口——部分退款会立即释放关联，但剩余已付款仍可继续按订单退。
+  // 已释放的关联也要保留入口——按单部分退款后关联可能仍 active，但剩余已付款仍可退。
   var refundByOrder = [];
   var seenRefundOrder = {};
+  // 有已付未退分期的订单不能解除关联（服务端 ORDER_HAS_PAID_SCHEDULE 409）。
+  var paidOpenByOrder = {};
+  scheds.forEach(function (s) {
+    var oid = Number(s.order_id);
+    if (!oid || !s.paid_at) return;
+    if (sbNum(s.refund_amount) < sbNum(s.amount) - 0.005) paidOpenByOrder[oid] = true;
+  });
   links.forEach(function (l) {
     var oid = Number(l.order_id);
     if (!oid || seenRefundOrder[oid]) return;
@@ -608,9 +615,15 @@ function sbRenderDetail() {
     if (links.length) {
       h += '<table class="sb-table"><thead><tr><th>采购单</th><th>关联金额</th><th>状态</th><th>时间</th></tr></thead><tbody>'
         + links.map(function (l) {
-          var st = l.status === 'active'
-            ? '生效 <button type="button" class="sb-sched-btn" onclick="sbUnlinkOrder(' + a.id + ',' + Number(l.order_id) + ')">解除</button>'
-            : '已释放';
+          var oid = Number(l.order_id);
+          var st;
+          if (l.status !== 'active') {
+            st = '已释放';
+          } else if (paidOpenByOrder[oid]) {
+            st = '生效 <button type="button" class="sb-sched-btn" disabled title="该采购单仍有已付未退分期">解除</button>';
+          } else {
+            st = '生效 <button type="button" class="sb-sched-btn" onclick="sbUnlinkOrder(' + a.id + ',' + oid + ')">解除</button>';
+          }
           return '<tr><td>' + esc(sbOrderLabel(l.order_id)) + '</td><td class="n">' + sbY(l.linked_amount) + '</td><td>' + st + '</td><td>' + esc(l.linked_at || '') + '</td></tr>';
         }).join('') + '</tbody></table>';
     }
