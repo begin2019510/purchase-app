@@ -18,9 +18,9 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 <script>
 localStorage.setItem('auth_token','smoke-token');
 needsList = [{ id:'rec_1', '名称':'测试需求', '分类':'其他', '状态':'已定点', orders:[
-  { id:'rec_11', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':300, '状态':'已下单','特殊预算':'1','特殊审批ID':'rec_9' },
-  { id:'rec_12', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':200, '状态':'已下单','特殊预算':'','特殊审批ID':'' },
-  { id:'rec_13', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':40, '状态':'已到','特殊预算':'','特殊审批ID':'', '极速':'1' }
+  { id:'rec_11', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':300, '状态':'已下单','特殊预算':'1','特殊审批ID':'rec_9', '下单时间':'2026-12-01 10:00:00' },
+  { id:'rec_12', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':200, '状态':'已下单','特殊预算':'','特殊审批ID':'', '下单时间':'2026-07-30 12:00:00' },
+  { id:'rec_13', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':40, '状态':'已到','特殊预算':'','特殊审批ID':'', '极速':'1', '下单时间':'2026-12-01 11:00:00' }
 ]}];
 openSpecialBudget();
 </script></body></html>`;
@@ -208,9 +208,9 @@ async function newPage(isoTime, opts) {
     if (u.pathname === '/api/special-budget/approvals/9/refund-unbound') return send(200, { ok: true, approval: APPROVALS[1], refund_amount: 40, allocations: [{ schedule_id: 902, seq: 2, amount: 40, year: 2026 }], released_schedules: [], released_future: false, released_links: [{ id: 1, approval_id: 9, order_id: 11, status: 'released', linked_amount: 300 }], restored_orders: [{ order_id: 11, budget_type: 'general', special_approval_id: null }], release_blocked: false, release_blocked_reason: null });
     if (u.pathname === '/api/special-budget/approvals/9/unlink-order') return send(200, { ok: true, released_link: { id: 91, approval_id: 9, order_id: 11, status: 'released', linked_amount: 300 }, restored_order: { order_id: 11, status: '已下单', budget_type: 'general', special_approval_id: null } });
     if (u.pathname === '/api/needs') return send(200, [{ id: 'rec_1', '名称': '测试需求', '分类': '其他', '状态': '已定点', suppliers: [], orders: [
-      { id: 'rec_11', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 300, '状态': '已下单', '特殊预算': '1', '特殊审批ID': 'rec_9' },
-      { id: 'rec_12', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 200, '状态': '已下单', '特殊预算': '', '特殊审批ID': '' },
-      { id: 'rec_13', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 40, '状态': '已到', '特殊预算': '', '特殊审批ID': '', '极速': '1' },
+      { id: 'rec_11', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 300, '状态': '已下单', '特殊预算': '1', '特殊审批ID': 'rec_9', '下单时间': '2026-12-01 10:00:00' },
+      { id: 'rec_12', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 200, '状态': '已下单', '特殊预算': '', '特殊审批ID': '', '下单时间': '2026-07-30 12:00:00' },
+      { id: 'rec_13', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 40, '状态': '已到', '特殊预算': '', '特殊审批ID': '', '极速': '1', '下单时间': '2026-12-01 11:00:00' },
     ] }]);
     if (u.pathname === '/api/items') return send(200, []);
     return send(404, { error: 'not_found' });
@@ -394,6 +394,10 @@ try {
   await page.waitForSelector('#sbLinkSelect');
   const linkOpts = await page.locator('#sbLinkSelect option').evaluateAll(opts => opts.map(o => o.value));
   ok('关联选择器排除极速免审单', !linkOpts.includes('rec_13') && linkOpts.includes('rec_12'), JSON.stringify(linkOpts));
+  const linkLabels = await page.locator('#sbLinkSelect option').evaluateAll(opts => opts.map(o => o.textContent));
+  ok('关联选择器标注下单日期', linkLabels.some(t => t.includes('2026-07-30')), JSON.stringify(linkLabels));
+  const linkNote = await page.locator('#sbLinkBox .sb-note').allTextContents();
+  ok('关联选择器提示已隐藏极速单', linkNote.some(t => /已隐藏\s*1\s*张极速免审单/.test(t)), JSON.stringify(linkNote));
   await page.selectOption('#sbLinkSelect', 'rec_12');
   await page.locator('#sbDetail button', { hasText: '确认关联' }).click();
   await page.waitForTimeout(300);

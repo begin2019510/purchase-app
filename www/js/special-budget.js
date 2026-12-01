@@ -102,7 +102,8 @@ function sbOrderLabel(orderId) {
   var hit = sbFindOrder(orderId);
   if (!hit) return '采购单 #' + orderId;
   var o = hit.order, amt = sbNum(o['实付']) * sbNum(o['数量'] || 1);
-  return hit.need['名称'] + ' · ' + sbY(amt) + ' · ' + (o['状态'] || '');
+  var d = sbOrderDateText(o);
+  return hit.need['名称'] + ' · ' + sbY(amt) + ' · ' + (o['状态'] || '') + (d ? ' · ' + d : '');
 }
 
 // ---------------- API ----------------
@@ -709,6 +710,16 @@ function sbRenderDetail() {
   }
   box.innerHTML = h;
 }
+// 关联选择器展示用日期：优先下单时间，其次购买日期，最后创建时间（东八区 YYYY-MM-DD）
+function sbOrderDateText(o) {
+  var src = o['下单时间'] || o['日期'] || o['创建时间'] || '';
+  if (src === '' || src == null) return '';
+  try {
+    var t = typeof src === 'number' ? src : Date.parse(String(src).replace(' ', 'T'));
+    if (!Number.isFinite(t)) return String(src).slice(0, 10);
+    return new Date(t + 8 * 3600000).toISOString().slice(0, 10);
+  } catch (e) { return String(src).slice(0, 10); }
+}
 function sbLinkPickerInner(a) {
   if (!needsList.length) {
     return '<div class="sb-note">采购数据未加载。<button type="button" class="sb-btn" onclick="sbLoadNeedsForLink(' + a.id + ')">加载采购数据</button></div>';
@@ -717,24 +728,42 @@ function sbLinkPickerInner(a) {
     .reduce(function (sum, l) { return sum + sbNum(l.linked_amount); }, 0);
   var remaining = Math.max(0, sbNum(a.approved_amount) - linked);
   var opts = [];
+  var hiddenQuick = 0;
   (needsList || []).forEach(function (n) {
     (n.orders || []).forEach(function (o) {
       var st = o['状态'];
       if (o['特殊预算'] === '1') return;
       // 极速免审不走审批，不可能上特殊预算（与服务端 ORDER_QUICK_EXEMPT 对齐）
-      if (o['极速'] === '1' || n['极速'] === '1') return;
+      if (o['极速'] === '1' || n['极速'] === '1') {
+        if (['已归档', '已取消', '已退'].indexOf(st) < 0) hiddenQuick++;
+        return;
+      }
       if (['已归档', '已取消', '已退'].indexOf(st) >= 0) return;
       var amt = sbRound2(sbNum(o['实付']) * sbNum(o['数量'] || 1));
       if (!(amt > 0)) return;
       if (amt > remaining + 0.005) return; // 超出剩余批准金额的订单关联必失败
-      opts.push({ id: o.id, need: n, order: o, amount: amt });
+      opts.push({ id: o.id, need: n, order: o, amount: amt, date: sbOrderDateText(o) });
     });
   });
-  if (!opts.length) return '<div class="sb-note">没有可关联的普通采购单（需为非免审的待下单/已下单/已到、金额 &gt; 0 且不超过剩余可关联 ' + sbY(remaining) + '）。</div>';
-  return '<div class="sb-field" style="margin-bottom:8px"><label>选择采购单（关联金额必须等于订单总额）</label>'
+  // 新的在前，避免只看到几个月前的旧单却不知道日期
+  opts.sort(function (x, y) {
+    if (x.date === y.date) return 0;
+    if (!x.date) return 1;
+    if (!y.date) return -1;
+    return x.date < y.date ? 1 : -1;
+  });
+  var quickNote = hiddenQuick > 0
+    ? '<div class="sb-note" style="margin-bottom:6px">已隐藏 ' + hiddenQuick + ' 张极速免审单（免审不走审批，不能关联特殊预算）。</div>'
+    : '';
+  if (!opts.length) {
+    return quickNote + '<div class="sb-note">没有可关联的普通采购单（需为非免审的待下单/已下单/已到、金额 &gt; 0 且不超过剩余可关联 ' + sbY(remaining) + '）。近期单若全是免审，这里会是空的。</div>';
+  }
+  return quickNote
+    + '<div class="sb-field" style="margin-bottom:8px"><label>选择采购单（关联金额必须等于订单总额，按日期新→旧）</label>'
     + '<select id="sbLinkSelect" class="sb-select" style="width:100%">'
     + opts.map(function (x) {
-      return '<option value="' + escAttr(String(x.id)) + '">' + esc((x.need['名称'] || '') + ' · ' + sbY(x.amount) + ' · ' + (x.order['状态'] || '')) + '</option>';
+      var tail = x.date ? ' · ' + x.date : '';
+      return '<option value="' + escAttr(String(x.id)) + '">' + esc((x.need['名称'] || '') + ' · ' + sbY(x.amount) + ' · ' + (x.order['状态'] || '') + tail) + '</option>';
     }).join('') + '</select></div>'
     + '<div class="sb-actions"><button type="button" class="sb-btn" onclick="sbHideLinkPicker()">取消</button>'
     + '<button type="button" class="sb-btn pri" onclick="sbLinkSelected(' + a.id + ')">确认关联</button></div>';
