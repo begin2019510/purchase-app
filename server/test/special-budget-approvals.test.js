@@ -388,10 +388,11 @@ async function count(table) {
       username: U, id: napp.body.approval.id, orderId: oC, amount: 200, now: at('2026-12-02T10:03'),
     }));
     ok('关联金额≠订单总额 → LINK_AMOUNT_MISMATCH', isErr(mismatch, 'LINK_AMOUNT_MISMATCH'), JSON.stringify(mismatch));
-    const archived = await err(() => A.linkOrder({
+    const archivedOver = await err(() => A.linkOrder({
       username: U, id: napp.body.approval.id, orderId: oArch, now: at('2026-12-02T10:04'),
     }));
-    ok('已归档单 → ORDER_NOT_LINKABLE', isErr(archived, 'ORDER_NOT_LINKABLE'), JSON.stringify(archived));
+    ok('已归档单不再因状态被拒（此处因额度已满 → LINK_EXCEEDS_APPROVED）',
+      isErr(archivedOver, 'LINK_EXCEEDS_APPROVED'), JSON.stringify(archivedOver));
     const quick = await err(() => A.linkOrder({
       username: U, id: napp.body.approval.id, orderId: oQuick, now: at('2026-12-02T10:06'),
     }));
@@ -412,6 +413,73 @@ async function count(table) {
     ok('审批过期后关联 → APPROVAL_EXPIRED', isErr(expiredLink, 'APPROVAL_EXPIRED'), JSON.stringify(expiredLink));
     const linkEvents = await count("special_budget_events WHERE event_type = 'link'");
     ok('关联写审计事件', linkEvents === 1, `实际 ${linkEvents}`);
+
+    // 已归档「完成单」可关联：审批可能晚于采购完成，用于事后归集特殊预算。
+    const archSub = await submit('normal', 50, '2026-12-15T10:00');
+    const archAppr = await approve(archSub.body.approval.id, '2026-12-15T10:05');
+    const archLink = await A.linkOrder({
+      username: U, id: archAppr.body.approval.id, orderId: oArch, now: at('2026-12-03T10:00'),
+      idemKey: 'link-archived-1',
+    });
+    ok('已归档单可关联成功', archLink.status === 200 && archLink.body.linked_total === 50,
+      JSON.stringify(archLink.body));
+    const archRow = await db.one('SELECT budget_type, status FROM purchase_orders WHERE id = ?', [oArch]);
+    ok('已归档关联后标记 special 且归档状态不变',
+      archRow.budget_type === 'special' && archRow.status === '已归档', JSON.stringify(archRow));
+
+    // ================= 9b. 关联申请单（无采购单 → 按报价补建待下单正式单） =================
+    const needSub = await submit('normal', 240, '2026-12-15T11:00');
+    const needAppr = await approve(needSub.body.approval.id, '2026-12-15T11:05');
+    const need2 = await db.exec(
+      "INSERT INTO purchase_needs (user_id, name, status) VALUES (?,?,?)", [userId, '单测未下单申请', '对比中']);
+    const sup2 = await db.exec(
+      "INSERT INTO purchase_suppliers (user_id, need_id, name, price) VALUES (?,?,?,?)",
+      [userId, need2.insertId, '小米', 230]);
+    const needLink = await A.linkNeed({
+      username: U, id: needAppr.body.approval.id, needId: need2.insertId, supplierId: sup2.insertId,
+      now: at('2026-12-03T11:00'), idemKey: 'link-need-1',
+    });
+    ok('关联未下单申请单成功（按报价 230，剩余 10）', needLink.status === 200 &&
+      needLink.body.linked_total === 230 && needLink.body.remaining === 10, JSON.stringify(needLink.body));
+    const built = await db.one(
+      'SELECT * FROM purchase_orders WHERE need_id = ? AND supplier_id = ?', [need2.insertId, sup2.insertId]);
+    ok('补建待下单正式单并标记 special', !!built && built.status === '待下单' &&
+      Number(built.price_paid) === 230 && built.budget_type === 'special' &&
+      Number(built.special_approval_id) === needAppr.body.approval.id, JSON.stringify(built));
+    const needAfter = await db.one(
+      'SELECT status, selected_supplier_id FROM purchase_needs WHERE id = ?', [need2.insertId]);
+    ok('申请单置已定点并选中供应商', needAfter.status === '已定点' &&
+      Number(needAfter.selected_supplier_id) === sup2.insertId, JSON.stringify(needAfter));
+    const replayNeed = await A.linkNeed({
+      username: U, id: needAppr.body.approval.id, needId: need2.insertId, supplierId: sup2.insertId,
+      now: at('2026-12-03T11:01'), idemKey: 'link-need-1',
+    });
+    const needOrders = await db.one(
+      'SELECT COUNT(*) AS c FROM purchase_orders WHERE need_id = ?', [need2.insertId]);
+    ok('申请单关联幂等重放不重复建单', replayNeed.replayed === true && Number(needOrders.c) === 1,
+      JSON.stringify({ replayed: replayNeed.replayed, c: needOrders.c }));
+
+    // 关联失败必须回滚补建单与需求定点状态
+    const failSub = await submit('normal', 100, '2026-12-15T12:00');
+    const failAppr = await approve(failSub.body.approval.id, '2026-12-15T12:05');
+    const need3 = await db.exec(
+      "INSERT INTO purchase_needs (user_id, name, status) VALUES (?,?,?)", [userId, '单测超额申请', '对比中']);
+    const sup3 = await db.exec(
+      "INSERT INTO purchase_suppliers (user_id, need_id, name, price) VALUES (?,?,?,?)",
+      [userId, need3.insertId, '贵店', 500]);
+    const failLink = await err(() => A.linkNeed({
+      username: U, id: failAppr.body.approval.id, needId: need3.insertId, supplierId: sup3.insertId,
+      now: at('2026-12-03T12:00'), idemKey: 'link-need-fail-1',
+    }));
+    ok('申请单报价超批准额 → LINK_EXCEEDS_APPROVED', isErr(failLink, 'LINK_EXCEEDS_APPROVED'),
+      JSON.stringify(failLink));
+    const failOrders = await db.one(
+      'SELECT COUNT(*) AS c FROM purchase_orders WHERE need_id = ?', [need3.insertId]);
+    const need3After = await db.one(
+      'SELECT status, selected_supplier_id FROM purchase_needs WHERE id = ?', [need3.insertId]);
+    ok('关联失败不残留补建单、不回写定点', Number(failOrders.c) === 0 &&
+      need3After.status === '对比中' && need3After.selected_supplier_id == null,
+      JSON.stringify({ failOrders, need3After }));
 
     // ================= 10. 审计失败 → 整笔回滚 =================
     await fresh();

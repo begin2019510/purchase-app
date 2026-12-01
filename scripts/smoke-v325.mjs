@@ -17,11 +17,14 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 <script src="/js/special-budget.js"></script>
 <script>
 localStorage.setItem('auth_token','smoke-token');
-needsList = [{ id:'rec_1', '名称':'测试需求', '分类':'其他', '状态':'已定点', orders:[
+needsList = [{ id:'rec_1', '名称':'测试需求', '分类':'其他', '状态':'已定点', suppliers:[], orders:[
   { id:'rec_11', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':300, '状态':'已下单','特殊预算':'1','特殊审批ID':'rec_9', '下单时间':'2026-12-01 10:00:00' },
   { id:'rec_12', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':200, '状态':'已下单','特殊预算':'','特殊审批ID':'', '下单时间':'2026-07-30 12:00:00' },
-  { id:'rec_13', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':40, '状态':'已到','特殊预算':'','特殊审批ID':'', '极速':'1', '下单时间':'2026-12-01 11:00:00' }
-]}];
+  { id:'rec_13', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':40, '状态':'已到','特殊预算':'','特殊审批ID':'', '极速':'1', '下单时间':'2026-12-01 11:00:00' },
+  { id:'rec_14', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':80, '状态':'已归档','特殊预算':'','特殊审批ID':'', '下单时间':'2026-06-15 09:00:00' }
+]}, { id:'rec_2', '名称':'未下单申请', '分类':'其他', '状态':'对比中', '创建时间':'2026-11-23 09:00', suppliers:[
+  { id:'rec_21', needId:'rec_2', '谁':'小米', '报价':150, '平台':'京东' }
+], orders:[] }];
 openSpecialBudget();
 </script></body></html>`;
 
@@ -202,6 +205,7 @@ async function newPage(isoTime, opts) {
     }
     if (u.pathname === '/api/special-budget/approvals/8/approve') return send(200, { ok: true, approval: Object.assign({}, APPROVALS[0], { status: 'approved', approved_amount: 1200 }), schedules: [], calculation: {}, second_confirmed: true });
     if (u.pathname === '/api/special-budget/approvals/9/link-order') return send(200, { ok: true, approval: APPROVALS[1], link: { id: 92, order_id: 12, linked_amount: 200, status: 'active' }, approved_amount: 500, linked_total: 500, remaining: 0 });
+    if (u.pathname === '/api/special-budget/approvals/9/link-need') return send(200, { ok: true, approval: APPROVALS[1], link: { id: 93, order_id: 21, linked_amount: 150, status: 'active' }, approved_amount: 500, linked_total: 450, remaining: 50 });
     if (u.pathname === '/api/special-budget/approvals/9') return send(200, DETAIL);
     if (u.pathname.startsWith('/api/special-budget/schedules/') && u.pathname.endsWith('/pay')) return send(200, { ok: true, schedule: DETAIL.schedules[0], approval: APPROVALS[1], order: null });
     if (u.pathname.startsWith('/api/special-budget/orders/') && u.pathname.endsWith('/refund')) return send(200, { ok: true, order: {}, approval: APPROVALS[1], refund_amount: 250, cumulative_refund: 250, allocations: [], released_schedules: 0, released_future: true });
@@ -211,7 +215,10 @@ async function newPage(isoTime, opts) {
       { id: 'rec_11', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 300, '状态': '已下单', '特殊预算': '1', '特殊审批ID': 'rec_9', '下单时间': '2026-12-01 10:00:00' },
       { id: 'rec_12', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 200, '状态': '已下单', '特殊预算': '', '特殊审批ID': '', '下单时间': '2026-07-30 12:00:00' },
       { id: 'rec_13', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 40, '状态': '已到', '特殊预算': '', '特殊审批ID': '', '极速': '1', '下单时间': '2026-12-01 11:00:00' },
-    ] }]);
+      { id: 'rec_14', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 80, '状态': '已归档', '特殊预算': '', '特殊审批ID': '', '下单时间': '2026-06-15 09:00:00' },
+    ] }, { id: 'rec_2', '名称': '未下单申请', '分类': '其他', '状态': '对比中', '创建时间': '2026-11-23 09:00', suppliers: [
+      { id: 'rec_21', needId: 'rec_2', '谁': '小米', '报价': 150, '平台': '京东' },
+    ], orders: [] }]);
     if (u.pathname === '/api/items') return send(200, []);
     return send(404, { error: 'not_found' });
   });
@@ -224,7 +231,7 @@ try {
   // ---------- 1. 试运行前：窗口外不能提交 ----------
   let page = await newPage('2026-11-28T10:00:00+08:00');
   await page.waitForSelector('.sb-hero-amount');
-  ok('前端版本 3.2.6', (await page.evaluate(() => (typeof APP_VERSION !== 'undefined' ? APP_VERSION : null))) === '3.2.6');
+  ok('前端版本 3.2.7', (await page.evaluate(() => (typeof APP_VERSION !== 'undefined' ? APP_VERSION : null))) === '3.2.7');
   ok('概览渲染年度剩余 ¥700.00', (await page.textContent('.sb-hero-amount')).includes('¥700.00'));
   await page.locator('.sb-tab', { hasText: '申请' }).click();
   ok('试运行前申请按钮禁用', await page.locator('button', { hasText: '提交申请' }).isDisabled());
@@ -246,9 +253,9 @@ try {
       normalHasEdit: normalCard.includes('保存修改'),
     };
   });
-  // 特殊单 300 排除；普通 200 + 极速 40 仍计一般口径（极速只挡关联，不挡统计）
-  ok('统计口径排除特殊单：orderRows=2', staticChecks.rows === 2, JSON.stringify(staticChecks));
-  ok('需求入账排除特殊单：needSpend=240', staticChecks.needSpend === 240, JSON.stringify(staticChecks));
+  // 特殊单 300 排除；普通 200 + 极速 40 + 已归档 80 仍计一般口径（极速/归档只影响关联，不挡统计）
+  ok('统计口径排除特殊单：orderRows=3', staticChecks.rows === 3, JSON.stringify(staticChecks));
+  ok('需求入账排除特殊单：needSpend=320', staticChecks.needSpend === 320, JSON.stringify(staticChecks));
   ok('采购卡片显示特殊标识', staticChecks.cardHasBadge);
   ok('特殊单锁定金额编辑', staticChecks.cardHasEdit === false);
   ok('特殊单隐藏退货/取消', staticChecks.cardHasRefund === false);
@@ -394,18 +401,42 @@ try {
   await page.waitForSelector('#sbLinkSelect');
   const linkOpts = await page.locator('#sbLinkSelect option').evaluateAll(opts => opts.map(o => o.value));
   ok('关联选择器排除极速免审单', !linkOpts.includes('rec_13') && linkOpts.includes('rec_12'), JSON.stringify(linkOpts));
+  ok('关联选择器包含已归档完成单', linkOpts.includes('rec_14'), JSON.stringify(linkOpts));
+  ok('关联选择器包含未下单申请单（按供应商报价）', linkOpts.includes('need:rec_2:rec_21'), JSON.stringify(linkOpts));
   const linkLabels = await page.locator('#sbLinkSelect option').evaluateAll(opts => opts.map(o => o.textContent));
   ok('关联选择器标注下单日期', linkLabels.some(t => t.includes('2026-07-30')), JSON.stringify(linkLabels));
+  ok('完成单/申请单标签可区分', linkLabels.some(t => t.includes('已归档')) &&
+    linkLabels.some(t => t.includes('申请单（未下单）') && t.includes('小米') && t.includes('¥150.00')), JSON.stringify(linkLabels));
   const linkNote = await page.locator('#sbLinkBox .sb-note').allTextContents();
   ok('关联选择器提示已隐藏极速单', linkNote.some(t => /已隐藏\s*1\s*张极速免审单/.test(t)), JSON.stringify(linkNote));
   ok('隐藏提示列出最近极速单日期', linkNote.some(t => t.includes('最近') && t.includes('2026-12-01')), JSON.stringify(linkNote));
   ok('关联单过旧时提示走普通采购', linkNote.some(t => t.includes('天前') && t.includes('普通采购')), JSON.stringify(linkNote));
   ok('关联选择器提供刷新采购数据', (await page.locator('#sbLinkBox a', { hasText: '刷新采购数据' }).count()) === 1);
+
+  await page.selectOption('#sbLinkSelect', 'need:rec_2:rec_21');
+  await page.locator('#sbDetail button', { hasText: '确认关联' }).click();
+  await page.waitForTimeout(300);
+  const needLink = calls.find(c => c.path === '/api/special-budget/approvals/9/link-need');
+  ok('关联申请单调用 link-need 并传需求/供应商 ID', !!needLink &&
+    JSON.parse(needLink.body).needId === 'rec_2' && JSON.parse(needLink.body).supplierId === 'rec_21' &&
+    (needLink.headers['idempotency-key'] || '').length >= 8, JSON.stringify(needLink && needLink.body));
+
+  await page.locator('#sbDetail button', { hasText: '关联采购单' }).click();
+  await page.waitForSelector('#sbLinkSelect');
   await page.selectOption('#sbLinkSelect', 'rec_12');
   await page.locator('#sbDetail button', { hasText: '确认关联' }).click();
   await page.waitForTimeout(300);
   const link = calls.find(c => c.path === '/api/special-budget/approvals/9/link-order');
   ok('关联采购单传 rec_ 订单 ID', !!link && JSON.parse(link.body).orderId === 'rec_12', JSON.stringify(link && link.body));
+
+  await page.locator('#sbDetail button', { hasText: '关联采购单' }).click();
+  await page.waitForSelector('#sbLinkSelect');
+  await page.selectOption('#sbLinkSelect', 'rec_14');
+  await page.locator('#sbDetail button', { hasText: '确认关联' }).click();
+  await page.waitForTimeout(300);
+  const archLinkCalls = calls.filter(c => c.path === '/api/special-budget/approvals/9/link-order')
+    .map(c => JSON.parse(c.body).orderId);
+  ok('已归档完成单可发起关联', archLinkCalls.includes('rec_14'), JSON.stringify(archLinkCalls));
 
   dialogAnswers = ['250', '测试退款'];
   await page.locator('#sbDetail button', { hasText: '退款' }).click();

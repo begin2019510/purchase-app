@@ -249,6 +249,17 @@ router.route('/special-budget/approvals/:id/link-order')
   }))
   .all(methodNotAllowed('POST'));
 
+router.route('/special-budget/approvals/:id/link-need')
+  .post(handle(async req => {
+    const body = bodyOf(req);
+    const key = idemKeyOf(req, body);
+    return A.linkNeed({
+      username: req.username, id: req.params.id, needId: body.needId, supplierId: body.supplierId,
+      idemKey: key, ip: clientIP(req),
+    });
+  }))
+  .all(methodNotAllowed('POST'));
+
 router.route('/special-budget/approvals/:id/unlink-order')
   .post(handle(async req => {
     const body = bodyOf(req);

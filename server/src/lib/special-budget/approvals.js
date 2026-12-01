@@ -8,6 +8,8 @@
 //  - 审计事件与业务写入同事务，失败即整笔回滚。
 const crypto = require('crypto');
 const db = require('../../db');
+const H = require('../helpers');
+const tx = require('./tx');
 const R = require('./rules');
 const SCH = require('./schedule');
 const T = require('./time');
@@ -548,7 +550,9 @@ async function linkOrder(opts) {
       'SELECT * FROM purchase_orders WHERE id = ? AND user_id = ? FOR UPDATE', [orderId, user.id]);
     const order = orders[0];
     if (!order) throw new BizError('ORDER_NOT_FOUND', '采购单不存在', 404);
-    if (['已归档', '已取消', '已退'].includes(order.status)) {
+    // 已归档的「完成单」允许关联（审批可能发生在采购完成之后，用于事后归集特殊预算），
+    // 仅取消/已退这类作废单不能关联。
+    if (['已取消', '已退'].includes(order.status)) {
       throw new BizError('ORDER_NOT_LINKABLE', `采购单状态为 ${order.status}，不能关联`, 409);
     }
     // 极速免审单不走审批，业务上不可能进特殊预算；选择器同样过滤，这里兜底防直连 API。
@@ -640,6 +644,100 @@ async function linkOrder(opts) {
       resourceId: id,
     };
   });
+}
+
+// ---------------- 关联申请单（按供应商报价补建正式单） ----------------
+// 关联选择器现在会列出「还没有任何采购单」的非免审申请单（对比中/已定点）。
+// 这类申请单没有 orderId 可关联：先按其供应商报价补建一张「待下单」正式单（同时定点该供应商），
+// 再复用 linkOrder 的完整校验与入账逻辑；关联失败则删除补建单并回退需求状态，避免留下孤儿单。
+async function linkNeed(opts) {
+  const o = opts || {};
+  const username = requireUsername(o.username);
+  const id = requireId(o.id);
+  const needId = requireId(o.needId);
+  const supplierId = requireId(o.supplierId);
+  const now = o.now instanceof Date ? o.now : new Date();
+
+  // 先做只读预检：明显不可关联时不要补建子单。
+  const pre = await db.one(
+    'SELECT status, expires_at FROM special_budget_approvals WHERE id = ? AND username = ?',
+    [id, username]);
+  if (!pre) throw new BizError('APPROVAL_NOT_FOUND', '审批单不存在', 404);
+  if (pre.status !== 'approved') {
+    throw new BizError('APPROVAL_NOT_APPROVED', `审批单状态为 ${pre.status}，不能关联采购单`, 409);
+  }
+  if (pre.expires_at && now.getTime() > new Date(pre.expires_at).getTime()) {
+    throw new BizError('APPROVAL_EXPIRED', '审批单已过期', 409);
+  }
+
+  const resolved = await tx.withTransaction(async conn => {
+    const need = await qone(conn,
+      `SELECT n.* FROM purchase_needs n JOIN users u ON u.id = n.user_id
+        WHERE n.id = ? AND u.username = ? FOR UPDATE`, [needId, username]);
+    if (!need) throw new BizError('NEED_NOT_FOUND', '申请单不存在', 404);
+    if (Number(need.is_quick) === 1) {
+      throw new BizError('NEED_QUICK_EXEMPT', '极速免审申请单不能关联特殊预算', 409);
+    }
+    if (['已完成', '已取消'].includes(need.status)) {
+      throw new BizError('NEED_NOT_LINKABLE', `申请单状态为 ${need.status}，不能关联`, 409);
+    }
+    const sup = await qone(conn,
+      'SELECT * FROM purchase_suppliers WHERE id = ? AND need_id = ? AND user_id = ?',
+      [supplierId, needId, need.user_id]);
+    if (!sup) throw new BizError('SUPPLIER_NOT_FOUND', '供应商不存在', 404);
+
+    const formal = await qone(conn,
+      `SELECT * FROM purchase_orders WHERE need_id = ? AND supplier_id = ? AND role = 'formal'
+        ORDER BY id DESC LIMIT 1 FOR UPDATE`, [needId, supplierId]);
+    if (formal && !['已取消', '已退'].includes(formal.status)) {
+      return { orderId: formal.id, created: false, wasDecided: need.status === '已定点' };
+    }
+    const price = R.round2(Number(sup.price) || 0);
+    if (!(price > 0)) {
+      throw new BizError('ORDER_AMOUNT_INVALID', '该供应商报价必须大于 0 才能关联', 400);
+    }
+    const wasDecided = need.status === '已定点';
+    const [ins] = await conn.query(
+      `INSERT INTO purchase_orders (user_id,need_id,supplier_id,role,qty,price_paid,status,installments,installment_amount,
+         installment_start,installment_paid,date_ms,image_ref,note,is_quick,created_at_text)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [need.user_id, needId, supplierId, 'formal', 1, price, '待下单', 0, 0, '', 0, null, '',
+        '特殊预算关联补建', 0, H.bjNow()]);
+    const orderId = ins.insertId;
+    await conn.query(
+      `UPDATE purchase_needs SET status = '已定点', selected_supplier_id = COALESCE(selected_supplier_id, ?),
+         decided_at = COALESCE(decided_at, ?), updated_at = NOW() WHERE id = ?`,
+      [supplierId, H.bjNow(), needId]);
+    return { orderId, created: true, wasDecided };
+  });
+
+  try {
+    return await linkOrder({
+      username, id, orderId: resolved.orderId, idemKey: o.idemKey, ip: o.ip, now,
+    });
+  } catch (e) {
+    if (resolved.created) {
+      // 关联校验失败：撤掉刚补建的单；若该需求已无任何正式单，再把定点状态回退到对比中。
+      try {
+        await tx.withTransaction(async conn => {
+          await conn.query(
+            "DELETE FROM purchase_orders WHERE id = ? AND status = '待下单' AND budget_type = 'general' AND special_approval_id IS NULL",
+            [resolved.orderId]);
+          const cnt = await qone(conn,
+            "SELECT COUNT(*) AS c FROM purchase_orders WHERE need_id = ? AND role = 'formal'", [needId]);
+          if (!Number(cnt && cnt.c) && !resolved.wasDecided) {
+            await conn.query(
+              "UPDATE purchase_needs SET status = '对比中', selected_supplier_id = NULL, decided_at = NULL, updated_at = NOW() WHERE id = ? AND status = '已定点'",
+              [needId]);
+          }
+        });
+      } catch (x) {
+        // 回滚失败也不能掩盖原始错误；孤儿待下单单可在采购页手动删除。
+        console.error('linkNeed cleanup failed:', needId, resolved.orderId, x && x.message);
+      }
+    }
+    throw e;
+  }
 }
 
 // ---------------- 手动解除关联 ----------------
@@ -819,6 +917,7 @@ module.exports = {
   reject,
   cancel,
   linkOrder,
+  linkNeed,
   unlinkOrder,
   expireIfDue,
   getApproval,
