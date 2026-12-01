@@ -224,7 +224,7 @@ try {
   // ---------- 1. 试运行前：窗口外不能提交 ----------
   let page = await newPage('2026-11-28T10:00:00+08:00');
   await page.waitForSelector('.sb-hero-amount');
-  ok('前端版本 3.2.5', (await page.evaluate(() => (typeof APP_VERSION !== 'undefined' ? APP_VERSION : null))) === '3.2.5');
+  ok('前端版本 3.2.6', (await page.evaluate(() => (typeof APP_VERSION !== 'undefined' ? APP_VERSION : null))) === '3.2.6');
   ok('概览渲染年度剩余 ¥700.00', (await page.textContent('.sb-hero-amount')).includes('¥700.00'));
   await page.locator('.sb-tab', { hasText: '申请' }).click();
   ok('试运行前申请按钮禁用', await page.locator('button', { hasText: '提交申请' }).isDisabled());
@@ -398,6 +398,9 @@ try {
   ok('关联选择器标注下单日期', linkLabels.some(t => t.includes('2026-07-30')), JSON.stringify(linkLabels));
   const linkNote = await page.locator('#sbLinkBox .sb-note').allTextContents();
   ok('关联选择器提示已隐藏极速单', linkNote.some(t => /已隐藏\s*1\s*张极速免审单/.test(t)), JSON.stringify(linkNote));
+  ok('隐藏提示列出最近极速单日期', linkNote.some(t => t.includes('最近') && t.includes('2026-12-01')), JSON.stringify(linkNote));
+  ok('关联单过旧时提示走普通采购', linkNote.some(t => t.includes('天前') && t.includes('普通采购')), JSON.stringify(linkNote));
+  ok('关联选择器提供刷新采购数据', (await page.locator('#sbLinkBox a', { hasText: '刷新采购数据' }).count()) === 1);
   await page.selectOption('#sbLinkSelect', 'rec_12');
   await page.locator('#sbDetail button', { hasText: '确认关联' }).click();
   await page.waitForTimeout(300);

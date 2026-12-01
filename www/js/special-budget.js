@@ -728,14 +728,16 @@ function sbLinkPickerInner(a) {
     .reduce(function (sum, l) { return sum + sbNum(l.linked_amount); }, 0);
   var remaining = Math.max(0, sbNum(a.approved_amount) - linked);
   var opts = [];
-  var hiddenQuick = 0;
+  var hiddenQuick = [];
   (needsList || []).forEach(function (n) {
     (n.orders || []).forEach(function (o) {
       var st = o['状态'];
       if (o['特殊预算'] === '1') return;
       // 极速免审不走审批，不可能上特殊预算（与服务端 ORDER_QUICK_EXEMPT 对齐）
       if (o['极速'] === '1' || n['极速'] === '1') {
-        if (['已归档', '已取消', '已退'].indexOf(st) < 0) hiddenQuick++;
+        if (['已归档', '已取消', '已退'].indexOf(st) < 0) {
+          hiddenQuick.push({ name: n['名称'] || '', date: sbOrderDateText(o) });
+        }
         return;
       }
       if (['已归档', '已取消', '已退'].indexOf(st) >= 0) return;
@@ -752,13 +754,36 @@ function sbLinkPickerInner(a) {
     if (!y.date) return -1;
     return x.date < y.date ? 1 : -1;
   });
-  var quickNote = hiddenQuick > 0
-    ? '<div class="sb-note" style="margin-bottom:6px">已隐藏 ' + hiddenQuick + ' 张极速免审单（免审不走审批，不能关联特殊预算）。</div>'
+  hiddenQuick.sort(function (x, y) {
+    if (!x.date) return 1;
+    if (!y.date) return -1;
+    return x.date < y.date ? 1 : -1;
+  });
+  // 把最近隐藏的极速单名称+日期直接列出来，证明看到的是最新数据，而不是旧缓存
+  var recentHidden = hiddenQuick.slice(0, 3).map(function (x) {
+    return x.name + (x.date ? ' · ' + x.date : '');
+  }).join('、');
+  var quickNote = hiddenQuick.length
+    ? '<div class="sb-note" style="margin-bottom:6px">已隐藏 ' + hiddenQuick.length + ' 张极速免审单'
+      + (recentHidden ? '（最近：' + esc(recentHidden) + '）' : '')
+      + '；极速免审不走审批，不能关联特殊预算。</div>'
     : '';
-  if (!opts.length) {
-    return quickNote + '<div class="sb-note">没有可关联的普通采购单（需为非免审的待下单/已下单/已到、金额 &gt; 0 且不超过剩余可关联 ' + sbY(remaining) + '）。近期单若全是免审，这里会是空的。</div>';
+  var refreshNote = '<div class="sb-note" style="margin-bottom:6px;font-size:11px">数据不是最新？'
+    + '<a href="javascript:void(0)" onclick="sbLoadNeedsForLink(' + a.id + ')">刷新采购数据</a></div>';
+  var oldNote = '';
+  if (opts.length && opts[0].date) {
+    var age = Math.floor((Date.now() - Date.parse(opts[0].date + 'T00:00:00+08:00')) / 86400000);
+    if (age >= 30) {
+      oldNote = '<div class="sb-note" style="margin-bottom:6px">可关联订单里最新的是 ' + opts[0].date + '（' + age
+        + ' 天前）。要关联新采购，请先在「采购」页按普通采购下单——极速免审单不能关联。</div>';
+    }
   }
-  return quickNote
+  if (!opts.length) {
+    return refreshNote + quickNote
+      + '<div class="sb-note">没有可关联的普通采购单（需为非免审的待下单/已下单/已到、金额 &gt; 0 且不超过剩余可关联 ' + sbY(remaining) + '）。极速免审单不能关联；如需关联新的采购，请先在「采购」页用普通采购（非极速）下单。</div>'
+      + '<div class="sb-actions"><button type="button" class="sb-btn" onclick="sbClose();switchTab(\'purchase\')">去采购页</button></div>';
+  }
+  return refreshNote + quickNote + oldNote
     + '<div class="sb-field" style="margin-bottom:8px"><label>选择采购单（关联金额必须等于订单总额，按日期新→旧）</label>'
     + '<select id="sbLinkSelect" class="sb-select" style="width:100%">'
     + opts.map(function (x) {
@@ -770,11 +795,18 @@ function sbLinkPickerInner(a) {
 }
 async function sbShowLinkPicker(id) {
   SB.linkPickerFor = id;
-  if (!needsList.length) { try { var r = await loadNeeds(); if (Array.isArray(r)) needsList = r; } catch (e) {} }
-  sbRenderDetail();
+  sbRenderDetail(); // 先用当前数据秒开，再静默换成本次最新的需求/子单
+  try {
+    var r = await loadNeeds();
+    if (Array.isArray(r)) { needsList = r; try { setCachedData('needs', r); } catch (e) {} }
+  } catch (e) {}
+  if (SB.linkPickerFor === id) sbRenderDetail();
 }
 async function sbLoadNeedsForLink(id) {
-  try { var r = await loadNeeds(); if (Array.isArray(r)) needsList = r; } catch (e) {}
+  try {
+    var r = await loadNeeds();
+    if (Array.isArray(r)) { needsList = r; try { setCachedData('needs', r); } catch (e) {} }
+  } catch (e) {}
   sbRenderDetail();
 }
 function sbHideLinkPicker() { SB.linkPickerFor = null; sbRenderDetail(); }

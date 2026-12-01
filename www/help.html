@@ -56,7 +56,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 <div class="container">
   <div class="hero">
     <h1>❓ 帮助文档</h1>
-    <p>个人管家 v3.2.5 使用指南</p>
+    <p>个人管家 v3.2.6 使用指南</p>
   </div>
 
   <div class="toc">
@@ -251,6 +251,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
   <!-- 版本历史 -->
   <div class="section" id="changelog">
     <h2><span class="icon">📋</span> 版本历史</h2>
+    <div class="changelog-item"><div class="changelog-ver">v3.2.6 <span class="changelog-date">2026-12-01</span></div><ul class="changelog-list"><li>特殊预算「关联采购单」会列出最近被隐藏的极速免审单名称与日期，并说明极速单不能关联；打开选择器时总是拉取最新采购数据</li><li>可关联订单都较旧时会提示：先在采购页用普通采购（非极速）下单，再回来关联</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.5 <span class="changelog-date">2026-11-28</span></div><ul class="changelog-list"><li>新增「试运行监控」：审计页顶部集中展示年度/月度/周六上限、对账差异、逾期分期与缺失快照，19 项检查一目了然（仅管理员可见，只读）</li><li>新增切换预检与日对账脚本：切换前只读核对库表、配置、开关与前端版本；试运行期间每天只读生成对账结论</li><li>配套切换检查表、回滚手册、问题清单与 Go/No-Go 文档，为 12-01 试运行做准备</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.4 <span class="changelog-date">2026-11-28</span></div><ul class="changelog-list"><li>特殊预算新增「📒 台账」：年度/月度口径、审批追溯、资金计算公式与审计指纹，数字可逐项核对，支持导出 CSV</li><li>新增「🔍 审计」只读页：月度快照（缺失可补齐）、事件时间线（变更前/后）、配置变更历史；审计页不提供任何金额修改入口</li><li>审批详情中的计算过程改为可读明细，并保留可展开的原始 JSON</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.3 <span class="changelog-date">2026-11-28</span></div><ul class="changelog-list"><li>新增「特殊预算」独立页面（首页右上角 🧾 / 设置 → 特殊预算）：年度额度概览、申请、审批、分期计划、付款/退款/提前还款/改期、年度上限设置</li><li>特殊预算单在采购详情带 🧾 标识并锁定金额编辑；退款与取消必须走特殊预算页，不能从采购单绕过</li><li>特殊预算单不计入一般预算与统计口径；申请窗口、超 800、年度/月度上限、大额二次确认均由服务端校验</li></ul></div>
@@ -297,7 +298,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 
   <div style="text-align:center;margin-top:20px">
     <a href="/" class="back-btn">🏠 返回主页</a>
-    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.5 · 2026</p>
+    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.6 · 2026</p>
     <p style="font-size:12px;margin-top:8px"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖ICP备2026035353号</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=34012202341289" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖公网安备34012202341289号</a></p>
   </div>
 </div>
