@@ -276,9 +276,13 @@ async function addYearConfig(year, cap) {
 
     const s21 = await db.one('SELECT id FROM special_budget_schedules WHERE approval_id = ? AND year = 2029 ORDER BY seq LIMIT 1', [aidL]);
     r = await req('POST', `/api/special-budget/schedules/${s21.id}/prepay`, { key: 'http-prepay-1', body: {} });
+    // 提前还款计入「当前」北京时间年月（路由不可注入 now）；写死 11 月会在跨月后误报。
+    const bjNow = new Date(Date.now() + 8 * 3600000);
+    const bjYear = bjNow.getUTCFullYear();
+    const bjMonth = bjNow.getUTCMonth() + 1;
     ok('提前还款 → 200：释放 2029、当年计入 paid', r.status === 200 &&
       r.data.released.year === 2029 && r.data.paid.status === 'paid' &&
-      r.data.paid.year === 2026 && r.data.paid.month === 11, JSON.stringify(r.data));
+      r.data.paid.year === bjYear && r.data.paid.month === bjMonth, JSON.stringify(r.data));
   } catch (e) {
     console.error('FAIL', e && e.stack || e);
     process.exitCode = 1;

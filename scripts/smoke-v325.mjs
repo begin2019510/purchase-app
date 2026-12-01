@@ -19,7 +19,8 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 localStorage.setItem('auth_token','smoke-token');
 needsList = [{ id:'rec_1', '名称':'测试需求', '分类':'其他', '状态':'已定点', orders:[
   { id:'rec_11', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':300, '状态':'已下单','特殊预算':'1','特殊审批ID':'rec_9' },
-  { id:'rec_12', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':200, '状态':'已下单','特殊预算':'','特殊审批ID':'' }
+  { id:'rec_12', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':200, '状态':'已下单','特殊预算':'','特殊审批ID':'' },
+  { id:'rec_13', needId:'rec_1', role:'formal', supplierId:'rec_2', '数量':1, '实付':40, '状态':'已到','特殊预算':'','特殊审批ID':'', '极速':'1' }
 ]}];
 openSpecialBudget();
 </script></body></html>`;
@@ -209,6 +210,7 @@ async function newPage(isoTime, opts) {
     if (u.pathname === '/api/needs') return send(200, [{ id: 'rec_1', '名称': '测试需求', '分类': '其他', '状态': '已定点', suppliers: [], orders: [
       { id: 'rec_11', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 300, '状态': '已下单', '特殊预算': '1', '特殊审批ID': 'rec_9' },
       { id: 'rec_12', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 200, '状态': '已下单', '特殊预算': '', '特殊审批ID': '' },
+      { id: 'rec_13', needId: 'rec_1', role: 'formal', supplierId: 'rec_2', '数量': 1, '实付': 40, '状态': '已到', '特殊预算': '', '特殊审批ID': '', '极速': '1' },
     ] }]);
     if (u.pathname === '/api/items') return send(200, []);
     return send(404, { error: 'not_found' });
@@ -244,8 +246,9 @@ try {
       normalHasEdit: normalCard.includes('保存修改'),
     };
   });
-  ok('统计口径排除特殊单：orderRows=1', staticChecks.rows === 1, JSON.stringify(staticChecks));
-  ok('需求入账排除特殊单：needSpend=200', staticChecks.needSpend === 200, JSON.stringify(staticChecks));
+  // 特殊单 300 排除；普通 200 + 极速 40 仍计一般口径（极速只挡关联，不挡统计）
+  ok('统计口径排除特殊单：orderRows=2', staticChecks.rows === 2, JSON.stringify(staticChecks));
+  ok('需求入账排除特殊单：needSpend=240', staticChecks.needSpend === 240, JSON.stringify(staticChecks));
   ok('采购卡片显示特殊标识', staticChecks.cardHasBadge);
   ok('特殊单锁定金额编辑', staticChecks.cardHasEdit === false);
   ok('特殊单隐藏退货/取消', staticChecks.cardHasRefund === false);
@@ -389,6 +392,8 @@ try {
 
   await page.locator('#sbDetail button', { hasText: '关联采购单' }).click();
   await page.waitForSelector('#sbLinkSelect');
+  const linkOpts = await page.locator('#sbLinkSelect option').evaluateAll(opts => opts.map(o => o.value));
+  ok('关联选择器排除极速免审单', !linkOpts.includes('rec_13') && linkOpts.includes('rec_12'), JSON.stringify(linkOpts));
   await page.selectOption('#sbLinkSelect', 'rec_12');
   await page.locator('#sbDetail button', { hasText: '确认关联' }).click();
   await page.waitForTimeout(300);
