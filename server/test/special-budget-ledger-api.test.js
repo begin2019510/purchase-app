@@ -199,12 +199,16 @@ async function mkOrder(uid, needId, price) {
     // ---------------- 3. 快照 ----------------
     r = await req('GET', '/api/special-budget/snapshots?year=2026');
     ok('快照列表 200 / 只读', r.status === 200 && r.data.ok === true && r.data.readonly === true);
-    ok('试运行前不把 12 月列为已到期快照', Array.isArray(r.data.expected_months) &&
-      r.data.expected_months.indexOf(12) < 0 && r.data.snapshots.length === 0,
-      JSON.stringify({ e: r.data.expected_months, m: r.data.missing_months, s: r.data.snapshots }));
+    // expected 只含「已到期」月份（≤ 当前北京时间月）；跨月后 12 月不再是未来月，不能写死。
+    const bjSnapNow = new Date(Date.now() + 8 * 3600000);
+    const bjSnapMonth = bjSnapNow.getUTCMonth() + 1;
+    ok('未到期月份不列入 expected 快照', Array.isArray(r.data.expected_months) &&
+      r.data.expected_months.every(m => m <= bjSnapMonth) && r.data.snapshots.length === 0,
+      JSON.stringify({ e: r.data.expected_months, m: r.data.missing_months, s: r.data.snapshots, bj: bjSnapMonth }));
     r = await req('POST', '/api/special-budget/snapshots', { user: ADMIN, body: { year: 2026, month: 12 } });
     ok('快照缺幂等键 → 400', r.status === 400 && r.data.error === 'IDEMPOTENCY_KEY_REQUIRED', JSON.stringify(r.data));
-    r = await req('POST', '/api/special-budget/snapshots', { user: ADMIN, key: key('snap'), body: { year: 2026, month: 12 } });
+    // 用恒为未来的年份验 FUTURE_PERIOD，避免 12 月进入当月后断言失效。
+    r = await req('POST', '/api/special-budget/snapshots', { user: ADMIN, key: key('snap'), body: { year: 2030, month: 6 } });
     ok('未来月份快照 → 400 FUTURE_PERIOD', r.status === 400 && r.data.error === 'FUTURE_PERIOD', JSON.stringify(r.data));
 
     const snapKey = 'ledger-snap-nov-1';

@@ -346,13 +346,13 @@ async function count(table) {
     const need = await db.exec(
       "INSERT INTO purchase_needs (user_id, name, status) VALUES (?,?,?)", [userId, '单测关联采购', '已定点']);
     const needId = need.insertId;
-    async function addOrder(uid, price, status) {
+    async function addOrder(uid, price, status, isQuick) {
       const r = await db.exec(
         `INSERT INTO purchase_orders
            (user_id, need_id, role, qty, price_paid, status, installments, installment_paid,
             is_quick, budget_type)
-         VALUES (?,?, 'main', 1, ?, ?, 1, 0, 0, 'general')`,
-        [uid, needId, price, status || '已到']);
+         VALUES (?,?, 'main', 1, ?, ?, 1, 0, ?, 'general')`,
+        [uid, needId, price, status || '已到', isQuick ? 1 : 0]);
       return r.insertId;
     }
     const oA = await addOrder(userId, 300);
@@ -361,6 +361,7 @@ async function count(table) {
     const oD = await addOrder(userId, 50);
     const oArch = await addOrder(userId, 50, '已归档');
     const oOther = await addOrder(user2Id, 50);
+    const oQuick = await addOrder(userId, 40, '已到', true);
 
     const nsub = await submit('normal', 300, '2026-12-01T10:00');
     const napp = await approve(nsub.body.approval.id, '2026-12-01T10:05');
@@ -391,6 +392,11 @@ async function count(table) {
       username: U, id: napp.body.approval.id, orderId: oArch, now: at('2026-12-02T10:04'),
     }));
     ok('已归档单 → ORDER_NOT_LINKABLE', isErr(archived, 'ORDER_NOT_LINKABLE'), JSON.stringify(archived));
+    const quick = await err(() => A.linkOrder({
+      username: U, id: napp.body.approval.id, orderId: oQuick, now: at('2026-12-02T10:06'),
+    }));
+    ok('极速免审单 → ORDER_QUICK_EXEMPT 409',
+      isErr(quick, 'ORDER_QUICK_EXEMPT') && quick.status === 409, JSON.stringify(quick));
     const others = await err(() => A.linkOrder({
       username: U, id: napp.body.approval.id, orderId: oOther, now: at('2026-12-02T10:05'),
     }));

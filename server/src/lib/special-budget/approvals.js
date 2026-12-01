@@ -551,6 +551,10 @@ async function linkOrder(opts) {
     if (['已归档', '已取消', '已退'].includes(order.status)) {
       throw new BizError('ORDER_NOT_LINKABLE', `采购单状态为 ${order.status}，不能关联`, 409);
     }
+    // 极速免审单不走审批，业务上不可能进特殊预算；选择器同样过滤，这里兜底防直连 API。
+    if (Number(order.is_quick) === 1) {
+      throw new BizError('ORDER_QUICK_EXEMPT', '极速免审采购单不能关联特殊预算', 409);
+    }
     if (order.budget_type !== 'general' || order.special_approval_id != null) {
       throw new BizError('ORDER_ALREADY_SPECIAL', '采购单已属于特殊预算', 409);
     }

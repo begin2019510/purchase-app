@@ -51,6 +51,7 @@ var SB_ERR = {
   ORDER_ALREADY_SPECIAL: '采购单已属于特殊预算',
   ORDER_ALREADY_LINKED: '采购单已被其它特殊审批占用',
   ORDER_NOT_LINKABLE: '采购单当前状态不能关联',
+  ORDER_QUICK_EXEMPT: '极速免审采购单不能关联特殊预算',
   LINK_NOT_FOUND: '生效关联不存在，请刷新',
   ORDER_HAS_PAID_SCHEDULE: '该采购单仍有已付未退分期，不能解除关联',
   APPROVAL_HAS_UNBOUND_PAID: '该审批单仍有未绑定的已付未退分期，请先按审批单退清后再解除关联',
@@ -720,6 +721,8 @@ function sbLinkPickerInner(a) {
     (n.orders || []).forEach(function (o) {
       var st = o['状态'];
       if (o['特殊预算'] === '1') return;
+      // 极速免审不走审批，不可能上特殊预算（与服务端 ORDER_QUICK_EXEMPT 对齐）
+      if (o['极速'] === '1' || n['极速'] === '1') return;
       if (['已归档', '已取消', '已退'].indexOf(st) >= 0) return;
       var amt = sbRound2(sbNum(o['实付']) * sbNum(o['数量'] || 1));
       if (!(amt > 0)) return;
@@ -727,7 +730,7 @@ function sbLinkPickerInner(a) {
       opts.push({ id: o.id, need: n, order: o, amount: amt });
     });
   });
-  if (!opts.length) return '<div class="sb-note">没有可关联的普通采购单（需为待下单/已下单/已到、金额 &gt; 0 且不超过剩余可关联 ' + sbY(remaining) + '）。</div>';
+  if (!opts.length) return '<div class="sb-note">没有可关联的普通采购单（需为非免审的待下单/已下单/已到、金额 &gt; 0 且不超过剩余可关联 ' + sbY(remaining) + '）。</div>';
   return '<div class="sb-field" style="margin-bottom:8px"><label>选择采购单（关联金额必须等于订单总额）</label>'
     + '<select id="sbLinkSelect" class="sb-select" style="width:100%">'
     + opts.map(function (x) {
