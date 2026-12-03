@@ -368,6 +368,47 @@ function getDirectPurchaseSpend(month) {
   }, 0);
 }
 
+// 特殊净现金缓存：YYYY-MM → pay−refund（现金口径，与后端 summary.monthly_cash 一致）
+// 特殊预算是月总预算的子预算，getBudgetPool 必须扣它，否则月底「剩余」虚高。
+var specialCashByMonth = window.specialCashByMonth || {};
+App.specialCashByMonth = specialCashByMonth;
+
+function getSpecialNetCash(month) {
+  if (!month) return 0;
+  var v = specialCashByMonth[month];
+  return Number(v) || 0;
+}
+App.api.getSpecialNetCash = getSpecialNetCash;
+App.api.setSpecialNetCash = function (month, cash) {
+  if (!month) return;
+  specialCashByMonth[month] = Number(cash) || 0;
+  window.specialCashByMonth = specialCashByMonth;
+};
+
+// 后台拉取某月特殊净现金（loadAll / 特殊页刷新时调用）
+async function prefetchSpecialCash(month) {
+  if (!month || !/^\d{4}-\d{2}$/.test(month)) return 0;
+  try {
+    var y = month.slice(0, 4), m = month.slice(5, 7);
+    var token = typeof getPin === 'function' ? getPin() : '';
+    var headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+    var url = API_BASE + '/api/special-budget/summary?year=' + y + '&month=' + m;
+    var r = await fetch(url, { headers: headers, cache: 'no-store' });
+    if (r.status === 401 && typeof refreshAccessToken === 'function') {
+      var nt = await refreshAccessToken();
+      if (nt) r = await fetch(url, { headers: { 'Authorization': 'Bearer ' + nt }, cache: 'no-store' });
+    }
+    if (!r.ok) return getSpecialNetCash(month);
+    var j = await r.json();
+    if (j && j.ok && j.summary) {
+      App.api.setSpecialNetCash(month, j.summary.monthly_cash);
+      return getSpecialNetCash(month);
+    }
+  } catch (e) { /* 特殊预算未开或网络失败：保持 0/缓存 */ }
+  return getSpecialNetCash(month);
+}
+App.api.prefetchSpecialCash = prefetchSpecialCash;
+
 // 共享预算池计算（修复：分期扣减使用getMonthInstallmentTotal处理跨月）
 function getBudgetPool(month) {
   var totalBudget = getBudgetNum(month);
@@ -384,8 +425,10 @@ function getBudgetPool(month) {
       return true;
     })
     .reduce(function(s, e) { return s + Number(e['金额'] || 0); }, 0);
-  var remaining = available - directPurchaseSpend - expenseSpend;
-  var totalSpend = directPurchaseSpend + expenseSpend;
+  // 特殊净现金（pay−refund）：子预算计入月总，与一般采购/记账同池只扣一次
+  var specialSpend = getSpecialNetCash(month);
+  var remaining = available - directPurchaseSpend - expenseSpend - specialSpend;
+  var totalSpend = directPurchaseSpend + expenseSpend + specialSpend;
   return {
     totalBudget: totalBudget,
     fixedDeduction: fixedDeduction,
@@ -394,6 +437,7 @@ function getBudgetPool(month) {
     totalDeduction: totalDeduction,
     available: available,
     expenseSpend: expenseSpend,
+    specialSpend: specialSpend,
     totalSpend: totalSpend,
     remaining: remaining
   };

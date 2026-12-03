@@ -135,20 +135,20 @@ async function seedPending(opts) {
     r = await req('POST', `/api/special-budget/approvals/${largeId}/approve`, {
       key: 'http-large-appr-2', body: { secondConfirm: true },
     });
-    ok('大额二次确认 → 200 + 1 期计划', r.status === 200 && r.data.second_confirmed === true &&
-      r.data.schedules.length === 1, JSON.stringify(r.data));
+    ok('大额二次确认 → 200 + 单期无排期', r.status === 200 && r.data.second_confirmed === true &&
+      r.data.schedules.length === 0, JSON.stringify(r.data));
     const rp = await req('POST', `/api/special-budget/approvals/${largeId}/approve`, {
       key: 'http-large-appr-2', body: { secondConfirm: true },
     });
     ok('批准幂等重放同一响应', rp.status === 200 && rp.data.ok === true &&
-      rp.data.schedules.length === 1, JSON.stringify(rp.data));
+      rp.data.schedules.length === 0, JSON.stringify(rp.data));
     const cnt = await db.one('SELECT COUNT(*) AS c FROM special_budget_schedules WHERE approval_id = ?', [largeId]);
-    ok('重放不新增计划行', Number(cnt.c) === 1, `实际 ${cnt.c}`);
+    ok('重放不新增计划行', Number(cnt.c) === 0, `实际 ${cnt.c}`);
 
     // body.idempotencyKey 兜底
     r = await req('GET', `/api/special-budget/approvals/${largeId}`);
-    ok('GET 详情 → 200 含审批/计划/计算', r.status === 200 && r.data.approval.id === largeId &&
-      r.data.schedules.length === 1 && r.data.calculation, JSON.stringify(r.data.approval));
+    ok('GET 详情 → 200 含审批/计算（单期批准无排期）', r.status === 200 && r.data.approval.id === largeId &&
+      r.data.schedules.length === 0 && r.data.calculation, JSON.stringify(r.data.approval));
     r = await req('GET', `/api/special-budget/approvals/${largeId}`, { user: 'sb_http_other' });
     ok('他人查看 → 404', r.status === 404 && r.data.error === 'APPROVAL_NOT_FOUND', JSON.stringify(r.data));
     r = await req('GET', `/api/special-budget/audit/${largeId}`);
@@ -208,8 +208,8 @@ async function seedPending(opts) {
     r = await req('POST', `/api/special-budget/approvals/${p1}/approve`, {
       key: 'http-p1-appr', body: { approvedAmount: 300 },
     });
-    ok('种子普通 300 批准 → 200', r.status === 200 && r.data.approval.status === 'approved' &&
-      r.data.schedules.length === 1, JSON.stringify(r.data));
+    ok('种子普通 300 批准 → 200（无排期）', r.status === 200 && r.data.approval.status === 'approved' &&
+      r.data.schedules.length === 0, JSON.stringify(r.data));
 
     const p2 = await seedPending({ amount: 100, purpose: '待驳回' });
     seeded.push(p2);

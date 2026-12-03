@@ -1,7 +1,8 @@
 'use strict';
 // 特殊预算 v3.2.4：台账 / 月度快照 / 审计时间线 / 对账口径 / CSV 导出
 // 只读优先：台账、时间线、导出均为 GET；唯一写入是「生成月度快照」这一派生动作。
-// 金额口径与 summary.js 保持一致：年度占用 = 计划总额 - 已释放 - 已退款。
+// 金额口径与 summary.js 保持一致（v3.2.8）：
+// 年度占用 = 多期排期(总额−已释放−已退款) + 单期在批授权 + 单期已结清实付。
 const crypto = require('crypto');
 const db = require('../../db');
 const R = require('./rules');
@@ -21,6 +22,7 @@ const EVENT_LABEL = {
   expire: '过期',
   link: '关联采购单',
   unlink: '解除关联',
+  adjust: '调整承诺',
   pay: '付款',
   refund: '退款',
   release: '释放分期',
@@ -118,11 +120,12 @@ function formulaList(summary, monthlyNet, paid, refunded) {
     {
       key: 'annual_committed',
       label: '年度已占用',
-      formula: '计划总额 − 已释放 − 已退款',
+      formula: '多期排期(总额−已释放−已退款) + 单期在批授权 + 单期已结清实付',
       values: {
         schedule_total: n(summary.schedule_total),
         annual_released: n(summary.annual_released),
         annual_refunded: n(summary.annual_refunded),
+        annual_committed: n(summary.annual_committed),
       },
       result: n(summary.annual_committed),
     },
@@ -279,7 +282,13 @@ async function getLedger(username, opts) {
   const schedulePaid = curYearRow ? curYearRow.paid_amount : 0;
   const scheduleRefunded = curYearRow ? curYearRow.refunded_amount : 0;
   const scheduleReleased = curYearRow ? curYearRow.released_amount : 0;
-  const scheduleCommitted = n(Math.max(0, scheduleTotal - scheduleReleased - scheduleRefunded));
+  // 年度占用与 summary/committedForYear 混合口径一致（多期排期 + 单期在批 + 单期已结清实付）。
+  // self 口径只算本人（否则会把他人占用串进本台账）；年度剩余始终是全局池剩余
+  //（上限共享，剩多少看全局），使用率 = 本人占用 / 全局上限。
+  // committedForYear 走 conn.query 返回 [rows]；db.query 已解包，套一层适配。
+  const scheduleCommitted = self
+    ? n(await A.committedForYear({ query: (sql, params) => db.query(sql, params).then(rows => [rows]) }, year, user))
+    : n(summaryOut.summary.annual_committed);
 
   const selected = monthly[month - 1];
   const approvals = traceRows.map(approvalTraceView);
@@ -290,15 +299,15 @@ async function getLedger(username, opts) {
     annual_refunded: scheduleRefunded,
     annual_released: scheduleReleased,
     annual_committed: scheduleCommitted,
-    annual_remaining: n(summaryOut.summary.annual_cap - scheduleCommitted),
+    annual_remaining: n(summaryOut.summary.annual_remaining),
   };
   const summaryForFormula = Object.assign({}, summaryOut.summary, {
+    schedule_committed_override: scheduleCommitted,
     schedule_total: scheduleTotal,
     annual_paid: schedulePaid,
     annual_refunded: scheduleRefunded,
     annual_released: scheduleReleased,
     annual_committed: scheduleCommitted,
-    annual_remaining: annual.annual_remaining,
   });
   const formulas = formulaList(summaryForFormula, selected.net_cash, selected.paid_amount, selected.refunded_amount);
   const fingerprint = hashOf({ year, month, scope, annual, monthly, approvals: approvals.map(a => ({

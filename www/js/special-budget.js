@@ -243,6 +243,11 @@ async function sbLoad(focusId) {
   ]);
   var wres = results[0], cres = results[1], lres = results[2];
   SB.data = sres.ok ? sres.data : null;
+  // 写入月总预算池缓存：特殊页刷新后 getBudgetPool 立即看到最新净现金
+  if (SB.data && SB.data.summary && App.api && App.api.setSpecialNetCash) {
+    var ym = (SB.data.year || '') + '-' + String(SB.data.month || '').padStart(2, '0');
+    if (/^\d{4}-\d{2}$/.test(ym)) App.api.setSpecialNetCash(ym, SB.data.summary.monthly_cash);
+  }
   // whoami 优先；旧后端没有该接口时回退 summary 内嵌字段。
   SB.isAdmin = wres.ok ? !!(wres.data && wres.data.is_admin)
     : !!(sres.ok && sres.data && sres.data.is_admin);
@@ -313,14 +318,15 @@ function sbRenderOverview() {
   h += '<div class="sb-grid">'
     + sbMetric('本月常规 800', sbY(s.monthly_regular_available), '已批 ' + sbY(s.monthly_regular_approved) + ' / 上限 ' + sbY(s.monthly_regular_cap))
     + sbMetric('本月分期应还', sbY(s.monthly_installment_due), (d.month) + ' 月待付/逾期计划')
-    + sbMetric('本月特殊现金流', sbY(s.monthly_cash), '已付 − 已退（' + d.month + ' 月）')
+    + sbMetric('本月特殊现金流', sbY(s.monthly_cash), '已付 − 已退 · 已计入本月总预算（' + d.month + ' 月）')
     + sbMetric('待审批', String(s.approvals.pending) + ' 单', '已批准 ' + s.approvals.approved + ' 单')
     + sbMetric('周六追加已批', sbY(s.monthly_additional_approved), '不占月度 800')
     + sbMetric('未来年度承诺', future, '含提前还款/分期跨年')
     + '</div>';
   h += trial;
   h += '<div class="sb-section-title">计算口径</div><div class="sb-card">'
-    + '<div class="sb-note">年度已占用 = 计划总额 − 已释放 − 已退款（含未付款的计划期）。</div>'
+    + '<div class="sb-note">年度已占用 = 多期排期(总额−释放−退款) + 单期在批授权 + 单期已结清实付。</div>'
+    + '<div class="sb-note" style="margin-top:4px">本月特殊现金流（已付−已退）已计入月总预算剩余，与一般采购/记账同池只扣一次。</div>'
     + '<div class="sb-note" style="margin-top:4px">月度常规可用 = max(0, 800 − 本月已批普通申请)。大额、周六追加不占月度 800。</div>'
     + '<div class="sb-note" style="margin-top:4px">申请窗口：普通=每月 1/15；周六追加=每周六且当月 800 已全部批完；大额=1/15 或周六。</div>'
     + '<div class="sb-note" style="margin-top:4px">规则版本：' + esc((c && c.rule_version) || '—') + '（全局额度，所有账号共用）</div>'
@@ -648,7 +654,8 @@ function sbRenderDetail() {
             // 未绑定已付分期无法归属到本单：解除后订单回一般报表会与特殊预算现金重复计入（服务端 APPROVAL_HAS_UNBOUND_PAID 409）。
             st = '生效 <button type="button" class="sb-sched-btn" disabled title="该审批单仍有未绑定的已付未退分期">解除</button>';
           } else {
-            st = '生效 <button type="button" class="sb-sched-btn" onclick="sbUnlinkOrder(' + a.id + ',' + oid + ')">解除</button>';
+            st = '生效 <button type="button" class="sb-sched-btn" onclick="sbAdjustLink(' + a.id + ',' + oid + ',' + sbNum(l.linked_amount) + ')">下调</button>'
+              + ' <button type="button" class="sb-sched-btn" onclick="sbUnlinkOrder(' + a.id + ',' + oid + ')">解除</button>';
           }
           return '<tr><td>' + esc(sbOrderLabel(l.order_id)) + '</td><td class="n">' + sbY(l.linked_amount) + '</td><td>' + st + '</td><td>' + esc(l.linked_at || '') + '</td></tr>';
         }).join('') + '</tbody></table>';
@@ -893,6 +900,33 @@ async function sbUnlinkOrder(approvalId, orderId) {
   }, sbNewKey('unlink'));
   if (!r.ok) { toast(sbErrMsg(r)); return; }
   toast('已解除关联，采购单恢复一般预算');
+  await sbAfterWrite(approvalId);
+}
+// 承诺随实付下调（v3.2.8）：金额修正一律 adjust，refund 只留给真退货。
+async function sbAdjustLink(approvalId, orderId, linkedAmount) {
+  var amtStr = prompt(
+    '下调关联承诺（当前 ' + sbY(linkedAmount) + '，只能下调不能上调）\n'
+    + '例：批 240 / 关联 230 / 实花 220 → 这里填 220（会下调 10 并释放未承诺额度）',
+    String(linkedAmount));
+  if (amtStr === null) return;
+  var amount = sbRound2(Number(amtStr));
+  if (!(amount > 0) || amount >= linkedAmount - 0.005) {
+    toast('新金额须为 0 且小于当前关联金额 ' + sbY(linkedAmount));
+    return;
+  }
+  var reason = prompt('下调原因（必填，如：实付少于报价）', '实付少于报价');
+  if (reason === null) return;
+  if (!String(reason).trim()) { toast('下调原因必填'); return; }
+  if (!confirm('将「' + sbOrderLabel(orderId) + '」承诺 ' + sbY(linkedAmount) + ' → ' + sbY(amount)
+    + '，差额 ' + sbY(linkedAmount - amount) + ' 释放回未承诺额度？\n'
+    + '（审计会记 adjust 事件；真退货请走退款）')) return;
+  var r = await sbApi('POST', '/approvals/' + approvalId + '/adjust', {
+    orderId: 'rec_' + String(orderId).replace(/^rec_/, ''),
+    amount: amount,
+    reason: String(reason).trim(),
+  }, sbNewKey('adjust'));
+  if (!r.ok) { toast(sbErrMsg(r)); return; }
+  toast('承诺已下调至 ' + sbY(amount) + (r.data.released > 0 ? '，释放 ' + sbY(r.data.released) : ''));
   await sbAfterWrite(approvalId);
 }
 

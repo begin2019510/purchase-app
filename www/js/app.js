@@ -461,7 +461,11 @@ async function loadAll(){
     await Promise.allSettled([
       loadBudgetFromServer().catch(function(err){_log("budget error: "+err.message);return null}),
       loadTodos().catch(function(err){_log("todo err: "+err.message);return null}),
-      (typeof loadProjects==='function'?loadProjects():Promise.resolve()).catch(function(e){_log("projects err: "+e.message)})
+      (typeof loadProjects==='function'?loadProjects():Promise.resolve()).catch(function(e){_log("projects err: "+e.message)}),
+      // 特殊净现金：进月总预算池（getBudgetPool 同步读缓存，这里异步预取）
+      (App.api && App.api.prefetchSpecialCash
+        ? App.api.prefetchSpecialCash((typeof getThisMonth==='function'?getThisMonth():'')).catch(function(){return null})
+        : Promise.resolve())
     ]);
     // 次要数据有变化才补一帧渲染（无变化零打扰）
     if(_snap()!==postCritical){try{switchTab(currentTab)}catch(ex){}}

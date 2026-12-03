@@ -171,10 +171,11 @@ function migrateApply() {
     const stamp = Date.now();
     const a = await db.exec(
       `INSERT INTO special_budget_approvals
-         (approval_no, username, type, purpose, requested_amount, approved_amount, status, rule_version, applied_at, approved_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+         (approval_no, username, type, purpose, requested_amount, approved_amount, status, rule_version,
+          applied_at, approved_at, installments, first_year, first_month)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [`SB${stamp}A`, USER, 'normal', '单测正常申请', 300, 300, 'approved', '2026-v1',
-        '2026-12-01 10:00:00', '2026-12-01 10:05:00']);
+        '2026-12-01 10:00:00', '2026-12-01 10:05:00', 2, 2026, 12]);
     approvalId = a.insertId;
     await db.exec(
       `INSERT INTO special_budget_approvals

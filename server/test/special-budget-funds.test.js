@@ -169,7 +169,9 @@ async function orderMonth(year, month, special) {
     ok('已付再付（按单）→ NO_PAYABLE_SCHEDULE 409', isErr(againPay, 'NO_PAYABLE_SCHEDULE') && againPay.status === 409,
       JSON.stringify(againPay));
     const againSched = await err(() => F.paySchedule({ username: U, scheduleId: p1.body.schedule.id, idemKey: key('p'), now: at('2026-12-06T10:00') }));
-    ok('已付再付（按期）→ SCHEDULE_NOT_PAYABLE 409', isErr(againSched, 'SCHEDULE_NOT_PAYABLE') && againSched.status === 409,
+    // 全额付清后 maybeClose → closed：再付报 APPROVAL_NOT_APPROVED（不是 SCHEDULE_NOT_PAYABLE）。
+    ok('已付再付（按期）→ APPROVAL_NOT_APPROVED 409',
+      isErr(againSched, 'APPROVAL_NOT_APPROVED') && againSched.status === 409,
       JSON.stringify(againSched));
 
     const rec1 = await F.reconcile({ year: 2026, month: 12 });
@@ -208,17 +210,19 @@ async function orderMonth(year, month, special) {
     ok('部分退款后关联仍 active 且 linked_amount 缩至 200',
       linkAfterPartial && linkAfterPartial.status === 'active' && Number(linkAfterPartial.linked_amount) === 200,
       JSON.stringify(linkAfterPartial));
+    // 全额付清后 maybeClose → closed：不能再关联（额度已结清释放，不是 LINK_EXCEEDS_*）。
     const needCap250 = await mkNeed(uid, '额度外关联250');
     const oidCap250 = await mkOrder(uid, needCap250, 250);
     const capFail = await err(() => linkAt(aidA, oidCap250, '2026-12-21T10:00'));
-    ok('部分退款后剩余额度 100，关联 250 → LINK_EXCEEDS_APPROVED 409',
-      isErr(capFail, 'LINK_EXCEEDS_APPROVED') && capFail.status === 409, JSON.stringify(capFail));
-    // P2-6：额度虽剩 100，但唯一分期已付、无任何待付分期 → 关联后永远付不出去。
+    ok('结清后再关联 → APPROVAL_NOT_APPROVED 409',
+      isErr(capFail, 'APPROVAL_NOT_APPROVED') && capFail.status === 409, JSON.stringify(capFail));
     const needCap100 = await mkNeed(uid, '额度内但无待付');
     const oidCap100 = await mkOrder(uid, needCap100, 100);
     const capOk = await err(() => linkAt(aidA, oidCap100, '2026-12-21T10:01'));
-    ok('剩余额度 100 但无待付分期 → LINK_EXCEEDS_PAYABLE 409',
-      isErr(capOk, 'LINK_EXCEEDS_PAYABLE') && capOk.status === 409, JSON.stringify(capOk));
+    ok('结清后小额关联同样拒绝',
+      isErr(capOk, 'APPROVAL_NOT_APPROVED') && capOk.status === 409, JSON.stringify(capOk));
+    const stA = await db.one('SELECT status FROM special_budget_approvals WHERE id = ?', [aidA]);
+    ok('全额付清后审批自动结清 closed', stA && stA.status === 'closed', JSON.stringify(stA));
     // 正向：有待付分期时可正常关联（额度与待付都够）。large 必须 >800，900/2 期 = 450。
     const subPay = await submitAt('large', 900, '2027-03-01T10:00', { installments: 2 });
     const aidPay = subPay.body.approval.id;
@@ -457,6 +461,10 @@ async function orderMonth(year, month, special) {
 
     const sub26 = await submitAt('normal', 100, '2026-12-01T10:00');
     await approveAt(sub26.body.approval.id, '2026-12-01T10:05');
+    // 单期批准不生成排期；先关联承诺才有可改期的排期。
+    const need26 = await mkNeed(uid, '2026跨年改期');
+    const oid26 = await mkOrder(uid, need26, 100);
+    await linkAt(sub26.body.approval.id, oid26, '2026-12-02T10:00');
     const s26 = await schedBySeq(sub26.body.approval.id, 1);
     const cross26 = await err(() => F.rescheduleSchedule({
       username: U, scheduleId: s26.id, year: 2027, month: 1, reason: '2026 跨年',
@@ -468,6 +476,10 @@ async function orderMonth(year, month, special) {
     await fresh();
     const subE1 = await submitAt('normal', 199, '2026-12-01T10:00');
     await approveAt(subE1.body.approval.id, '2026-12-01T10:05');
+    // 单期无排期：先关联承诺，过期后才有可走付款路径的排期行。
+    const needE1 = await mkNeed(uid, '过期付款单');
+    const oidE1 = await mkOrder(uid, needE1, 199);
+    await linkAt(subE1.body.approval.id, oidE1, '2026-12-02T10:00');
     const subE2 = await submitAt('large', 801, '2026-12-15T10:00');
     await approveAt(subE2.body.approval.id, '2026-12-15T10:05', { secondConfirm: true });
     ok('两单批准后占用 = 上限 1000', await committed(2026) === 1000, String(await committed(2026)));
@@ -540,6 +552,10 @@ async function orderMonth(year, month, special) {
     const subPP = await submitAt('normal', 300, '2026-12-01T10:00');
     const aidPP = subPP.body.approval.id;
     await approveAt(aidPP, '2026-12-01T10:05');
+    // 单期排期来自承诺：先关联再付款，才能在付款路径上触发过期判定。
+    const needPP1 = await mkNeed(uid, '付款路径过期单');
+    const oidPP1 = await mkOrder(uid, needPP1, 300);
+    await linkAt(aidPP, oidPP1, '2026-12-02T10:00');
     const schPP = await schedBySeq(aidPP, 1);
     const payPP = await err(() => F.paySchedule({
       username: U, scheduleId: schPP.id, idemKey: key('p'), now: at('2027-01-02T10:00'),
@@ -826,10 +842,11 @@ async function orderMonth(year, month, special) {
     ok('按单部分退款后关联仍 active 且额度 900',
       rfP21a.status === 200 && linkP21 && linkP21.status === 'active' &&
       Number(linkP21.linked_amount) === 900, JSON.stringify({ r: rfP21a.body, l: linkP21 }));
-    // 结清剩余未绑定 700 → 结算释放关联；退款额 = 实际 800（100+700），不是订单总额 1000。
-    const rfP21b = await F.refundUnbound({
-      username: U, approvalId: aidP21, amount: 700, reason: '结清未绑定',
-      idemKey: key('r'), now: at('2027-08-22T10:00'),
+    // 付款已自动绑到订单（1000 ≥ 800）：结清走按单退款 700 → settleIdle 释放关联；
+    // 退款额 = 实际 800（100+700），不是订单总额 1000。
+    const rfP21b = await F.refundOrder({
+      username: U, orderId: oidP21, amount: 700, reason: '结清剩余按单退款',
+      releaseFuture: true, idemKey: key('r'), now: at('2027-08-22T10:00'),
     });
     const ordP21 = await db.one(
       'SELECT status, refund_amount, budget_type, special_approval_id FROM purchase_orders WHERE id = ?',
@@ -838,7 +855,8 @@ async function orderMonth(year, month, special) {
       "SELECT status FROM special_budget_links WHERE approval_id = ? AND order_id = ?",
       [aidP21, oidP21]);
     ok('结清后释放关联并恢复 general',
-      rfP21b.status === 200 && rfP21b.body.released_links.length === 1 &&
+      rfP21b.status === 200 && Array.isArray(rfP21b.body.released_links) &&
+      rfP21b.body.released_links.length === 1 &&
       linkP21b.status === 'released' && ordP21.budget_type === 'general' &&
       ordP21.special_approval_id == null, JSON.stringify({ r: rfP21b.body, o: ordP21, l: linkP21b }));
     ok('结清退款额按实际 800 而非订单总额 1000',

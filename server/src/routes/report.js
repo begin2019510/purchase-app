@@ -97,14 +97,35 @@ function range(period, now) {
 
 async function computeForUser(u, period) {
   // 数据源=子采购单（唯一记账单元）；金额=price_paid×qty；口径 ACTIVE_BUY 在代码里再滤一遍
-  const [pRecs, eRecs] = await Promise.all([
+  // 特殊预算单从一般采购排除，但按现金口径（pay−refund 事件，按发生时刻）计入月总。
+  const [pRecs, eRecs, specialCashEvents] = await Promise.all([
     db.query(
       `SELECT o.*, o.price_paid AS price, n.name, n.category
        FROM purchase_orders o JOIN purchase_needs n ON n.id = o.need_id
        WHERE o.user_id = ? AND o.budget_type <> 'special'`, [u.id]),
     db.query('SELECT * FROM expenses WHERE user_id = ?', [u.id]),
+    db.query(
+      `SELECT e.event_type, e.amount, e.at
+         FROM special_budget_events e
+         JOIN special_budget_approvals a ON a.id = e.approval_id
+        WHERE a.username = ? AND e.event_type IN ('pay', 'refund')`,
+      [u.username]),
   ]);
   const instEvents = installmentEvents(pRecs);
+  function specialCashIn(start, end) {
+    let cash = 0, n = 0;
+    for (const ev of specialCashEvents) {
+      const raw = String(ev.at == null ? '' : ev.at);
+      const at = ev.at instanceof Date ? ev.at.getTime()
+        : Date.parse(raw.includes('T') || /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw)
+          ? raw : raw.replace(' ', 'T') + '+08:00');
+      if (!Number.isFinite(at) || at < start || at >= end) continue;
+      const amt = Number(ev.amount) || 0;
+      cash += ev.event_type === 'pay' ? amt : -amt;
+      n += 1;
+    }
+    return { cash: Math.round(cash * 100) / 100, n };
+  }
   function aggregate(start, end) {
     let buy = 0, exp = 0, count = 0;
     const byCat = {}, days = {};
@@ -124,6 +145,13 @@ async function computeForUser(u, period) {
       buy += ev.amount; count++;
       byCat[ev.cat] = (byCat[ev.cat] || 0) + ev.amount;
     }
+    // 特殊净现金并入「采购/总支出」（子预算，不是平行钱包）
+    const sc = specialCashIn(start, end);
+    if (sc.n > 0 && Math.abs(sc.cash) > 0.004) {
+      buy += sc.cash;
+      count += sc.n;
+      byCat['特殊预算'] = (byCat['特殊预算'] || 0) + sc.cash;
+    }
     for (const e of eRecs) {
       if ((e.type || '支出') !== '支出') continue;
       const note = String(e.note || '');
@@ -140,7 +168,7 @@ async function computeForUser(u, period) {
     }
     let topDay = null;
     for (const kv of Object.entries(days)) if (!topDay || kv[1] > topDay[1]) topDay = kv;
-    return { buy, exp, total: buy + exp, count, topCats: Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 3), topDay };
+    return { buy, exp, total: buy + exp, count, specialCash: sc.cash, topCats: Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 3), topDay };
   }
 
   const R = range(period, Date.now());

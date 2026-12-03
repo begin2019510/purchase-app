@@ -134,7 +134,8 @@ async function collect(conn, opts) {
          FROM special_budget_events e
          JOIN special_budget_schedules sc ON sc.id = e.schedule_id
          JOIN special_budget_approvals a ON a.id = e.approval_id
-        WHERE e.event_type = 'refund' AND a.type = 'normal' AND a.status = 'approved'
+        WHERE e.event_type = 'refund' AND a.type = 'normal'
+          AND a.status IN ('approved', 'closed')
           AND a.applied_at >= ? AND a.applied_at < ?
           AND YEAR(e.at) = YEAR(a.applied_at) AND MONTH(e.at) = MONTH(a.applied_at)
         GROUP BY MONTH(a.applied_at)`, [yearStart, yearEnd]),
@@ -166,7 +167,7 @@ async function collect(conn, opts) {
       `SELECT COUNT(*) AS count
          FROM special_budget_approvals a
          LEFT JOIN special_budget_links l ON l.approval_id = a.id AND l.status = 'active'
-        WHERE a.status = 'approved' AND a.applied_at >= ? AND a.applied_at < ?
+        WHERE a.status IN ('approved', 'closed') AND a.applied_at >= ? AND a.applied_at < ?
           AND a.approved_at IS NOT NULL AND a.approved_at < ? AND l.id IS NULL
           AND EXISTS (SELECT 1 FROM special_budget_schedules s
                        WHERE s.approval_id = a.id
@@ -283,7 +284,25 @@ async function collect(conn, opts) {
   const paid = n(scheduleAgg.paid);
   const refunded = n(scheduleAgg.refunded);
   const released = n(scheduleAgg.released);
-  const committed = n(Math.max(0, total - released - refunded));
+  // 年度占用与 summary/A.committedForYear 同口径（v3.2.8 混合）：
+  // 多期排期(总额−已释放−已退款) + 单期在批授权 + 单期已结清实付
+  const hybridRow = await qone(conn,
+    `SELECT
+       COALESCE((SELECT SUM(s.amount) - SUM(CASE WHEN s.status='released' THEN s.amount ELSE 0 END)
+                        - SUM(COALESCE(s.refund_amount,0))
+                 FROM special_budget_schedules s
+                 JOIN special_budget_approvals a ON a.id = s.approval_id
+                 WHERE s.year = ? AND COALESCE(a.installments,1) > 1), 0)
+     + COALESCE((SELECT SUM(approved_amount) FROM special_budget_approvals
+                  WHERE status='approved' AND COALESCE(installments,1)<=1 AND first_year=?), 0)
+     + COALESCE((SELECT SUM(s.amount - COALESCE(s.refund_amount,0))
+                 FROM special_budget_schedules s
+                 JOIN special_budget_approvals a ON a.id = s.approval_id
+                 WHERE s.year=? AND COALESCE(a.installments,1)<=1
+                   AND a.status IN ('closed','expired')
+                   AND s.paid_at IS NOT NULL AND s.status<>'released'), 0) AS committed`,
+    [year, year, year]);
+  const committed = n(Math.max(0, hybridRow && hybridRow.committed));
   const remaining = n(cap - committed);
   const saturdayCap = n(cap * Number(config.saturday_rate));
 
@@ -310,7 +329,8 @@ async function collect(conn, opts) {
     approvalCount += Number(a.count) || 0;
     if (a.status === 'pending') pendingCount += Number(a.count) || 0;
     if (a.status === 'approved') approvedCount += Number(a.count) || 0;
-    if (a.status !== 'approved') continue;
+    // closed 仍占当月 800/周六名额（与 summary/monthAgg 同口径）
+    if (a.status !== 'approved' && a.status !== 'closed') continue;
     if (a.type === 'normal') {
       regularApproved[a.m] = n((regularApproved[a.m] || 0) + (Number(a.amount) || 0));
     } else if (a.type === 'additional') {

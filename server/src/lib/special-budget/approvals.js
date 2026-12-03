@@ -1,8 +1,10 @@
 'use strict';
-// 特殊预算 v3.2.1：申请 / 批准 / 驳回 / 取消 / 关联采购单
+// 特殊预算 v3.2.8 一体化：申请 / 批准 / 驳回 / 取消 / 关联 / 承诺调整
 // 关键约束：
 //  - 年度上限是全局额度（不按用户各算各的），审批聚合不带 username 过滤；username 只用于归属与操作权限。
-//  - 审批通过才占用年度额度，并立即生成分期/单期计划（status=planned）。
+//  - 审批通过只占额度（授权），不生成付款账单；付款排期金额取自承诺（Σ关联），关联时创建/同步。
+//  - 大额多期（installments>1）保留真·时间分期：批准时按期生成计划。
+//  - 承诺可随实付下调（adjust 事件）；refund 只留给真退货。
 //  - 所有写入在事务内完成；审批并发按年度配置行 FOR UPDATE 串行，防止超额。
 //  - 大额必须同账号二次确认；配置修改同样。
 //  - 审计事件与业务写入同事务，失败即整笔回滚。
@@ -144,14 +146,178 @@ async function configsForYears(conn, years) {
   return Array.from(latest.values());
 }
 
-// 年度已占用 = 计划总额 - 已释放 - 已退款（与只读汇总口径一致）
-async function committedForYear(conn, year) {
-  const r = await qone(conn,
-    `SELECT COALESCE(SUM(amount), 0) AS total,
-            COALESCE(SUM(CASE WHEN status = 'released' THEN amount ELSE 0 END), 0) AS released,
-            COALESCE(SUM(refund_amount), 0) AS refunded
-       FROM special_budget_schedules WHERE year = ?`, [year]);
-  return R.round2(Math.max(0, Number(r.total) - Number(r.released) - Number(r.refunded)));
+// 年度已占用（一体化口径，v3.2.8）：
+//  - 单期审批（installments<=1）仍 approved：占全额授权（first_year），不看排期金额；
+//  - 单期已结清/已过期：只占已付未退（钱已出门，未承诺部分已在 close/expire 时 release）；
+//  - 多期大额：仍按排期按年占用（SUM − 已释放 − 已退款），真·时间分期。
+// 禁止把「仍 approved 的单期授权」与「其排期金额」相加，否则双计。
+// username 可选：台账 self 口径只算本人占用；审批闸门仍传空 = 全局（年度上限共享）。
+async function committedForYear(conn, year, username) {
+  const uw = username ? ' AND a.username = ?' : '';
+  const uwA = username ? ' AND username = ?' : '';
+  const p = username ? [username] : [];
+  const multi = await qone(conn,
+    `SELECT COALESCE(SUM(s.amount), 0) AS total,
+            COALESCE(SUM(CASE WHEN s.status = 'released' THEN s.amount ELSE 0 END), 0) AS released,
+            COALESCE(SUM(s.refund_amount), 0) AS refunded
+       FROM special_budget_schedules s
+       JOIN special_budget_approvals a ON a.id = s.approval_id
+      WHERE s.year = ? AND COALESCE(a.installments, 1) > 1${uw}`, [year].concat(p));
+  const singleActive = await qone(conn,
+    `SELECT COALESCE(SUM(approved_amount), 0) AS s
+       FROM special_budget_approvals
+      WHERE status = 'approved' AND COALESCE(installments, 1) <= 1
+        AND first_year = ?${uwA}`, [year].concat(p));
+  const singleSettled = await qone(conn,
+    `SELECT COALESCE(SUM(s.amount - COALESCE(s.refund_amount, 0)), 0) AS s
+       FROM special_budget_schedules s
+       JOIN special_budget_approvals a ON a.id = s.approval_id
+      WHERE s.year = ? AND COALESCE(a.installments, 1) <= 1
+        AND a.status IN ('closed', 'expired')
+        AND s.paid_at IS NOT NULL AND s.status <> 'released'${uw}`, [year].concat(p));
+  const multiOcc = Math.max(0, Number(multi.total) - Number(multi.released) - Number(multi.refunded));
+  return R.round2(multiOcc + Number(singleActive.s) + Number(singleSettled.s));
+}
+
+function nextScheduleSeq(conn, approvalId) {
+  return qone(conn,
+    'SELECT COALESCE(MAX(seq), 0) AS m FROM special_budget_schedules WHERE approval_id = ?',
+    [approvalId]).then(r => Number(r && r.m) + 1);
+}
+
+async function releaseUnpaidSchedule(conn, sched, opts) {
+  const o = opts || {};
+  if (!sched || !['planned', 'overdue'].includes(sched.status)) return null;
+  await conn.query("UPDATE special_budget_schedules SET status = 'released' WHERE id = ?", [sched.id]);
+  const updated = await qone(conn, 'SELECT * FROM special_budget_schedules WHERE id = ?', [sched.id]);
+  await audit.appendEvent(conn, {
+    approvalId: sched.approval_id,
+    orderId: sched.order_id == null ? null : sched.order_id,
+    scheduleId: sched.id,
+    eventType: 'release',
+    amount: R.round2(sched.amount),
+    actor: o.actor || 'system:link-sync',
+    at: o.now instanceof Date ? o.now : new Date(),
+    ip: o.ip,
+    reason: o.reason || '承诺变更，释放待付排期',
+    before: scheduleView(sched),
+    after: scheduleView(updated),
+    ruleVersion: o.ruleVersion || null,
+  });
+  return updated;
+}
+
+// 单期：付款排期金额 = Σ active 关联（承诺）。关联/解除/调整后调用，保证排期与承诺收敛。
+async function syncCommitmentSchedules(conn, appr, opts) {
+  const o = opts || {};
+  if (!appr || Number(appr.installments || 1) > 1) return [];
+  const links = await qall(conn,
+    "SELECT * FROM special_budget_links WHERE approval_id = ? AND status = 'active' ORDER BY id",
+    [appr.id]);
+  const unpaid = await qall(conn,
+    `SELECT * FROM special_budget_schedules
+      WHERE approval_id = ? AND status IN ('planned', 'overdue') ORDER BY seq FOR UPDATE`,
+    [appr.id]);
+  const now = o.now instanceof Date ? o.now : new Date();
+  const out = [];
+
+  if (!links.length) {
+    for (const s of unpaid) {
+      const rel = await releaseUnpaidSchedule(conn, s, {
+        now, ip: o.ip, actor: o.actor, ruleVersion: appr.rule_version,
+        reason: '关联已全部解除，释放待付排期',
+      });
+      if (rel) out.push(rel);
+    }
+    return out;
+  }
+
+  // 多单：每张活关联对应一条待付排期（必挂订单）；单单：一条排期绑定该单。
+  const byOrder = new Map();
+  for (const l of links) byOrder.set(Number(l.order_id), R.round2(l.linked_amount));
+
+  const unpaidByOrder = new Map();
+  const unbound = [];
+  for (const s of unpaid) {
+    if (s.order_id != null) unpaidByOrder.set(Number(s.order_id), s);
+    else unbound.push(s);
+  }
+
+  // 释放已无对应关联的待付排期
+  for (const [oid, s] of unpaidByOrder) {
+    if (!byOrder.has(oid)) {
+      const rel = await releaseUnpaidSchedule(conn, s, {
+        now, ip: o.ip, actor: o.actor, ruleVersion: appr.rule_version,
+        reason: '关联已解除，释放对应待付排期',
+      });
+      if (rel) out.push(rel);
+      unpaidByOrder.delete(oid);
+    }
+  }
+
+  // 遗留无主排期（旧模型批准时生成、order_id 为空）：单关联时改绑，多关联时按承诺改额后由后续绑定消化
+  if (unbound.length && byOrder.size === 1) {
+    const only = unbound[0];
+    const [oid, amt] = Array.from(byOrder.entries())[0];
+    await conn.query(
+      'UPDATE special_budget_schedules SET amount = ?, order_id = ?, due_date = ?, year = ?, month = ? WHERE id = ?',
+      [amt, oid, T.monthEndDate(Number(appr.first_year) || new Date().getFullYear(),
+        Number(appr.first_month) || (R.beijingParts(now).month)),
+      Number(appr.first_year) || R.beijingParts(now).year,
+      Number(appr.first_month) || R.beijingParts(now).month,
+      only.id]);
+    const upd = await qone(conn, 'SELECT * FROM special_budget_schedules WHERE id = ?', [only.id]);
+    unpaidByOrder.set(oid, upd);
+    out.push(upd);
+    for (const extra of unbound.slice(1)) {
+      const rel = await releaseUnpaidSchedule(conn, extra, {
+        now, ip: o.ip, actor: o.actor, ruleVersion: appr.rule_version,
+        reason: '承诺已由单条排期覆盖，释放多余待付排期',
+      });
+      if (rel) out.push(rel);
+    }
+  } else if (unbound.length && byOrder.size !== 1) {
+    // 多单却只有无主排期：改为按各单建排期，旧无主排期先释放
+    for (const s of unbound) {
+      const rel = await releaseUnpaidSchedule(conn, s, {
+        now, ip: o.ip, actor: o.actor, ruleVersion: appr.rule_version,
+        reason: '多单拆付改为按单排期，释放无主待付排期',
+      });
+      if (rel) out.push(rel);
+    }
+  }
+
+  const bj = R.beijingParts(now);
+  const fy = Number(appr.first_year) || bj.year;
+  const fm = Number(appr.first_month) || bj.month;
+  const due = T.monthEndDate(fy, fm);
+
+  for (const [oid, amt] of byOrder) {
+    const existing = unpaidByOrder.get(oid);
+    if (existing) {
+      if (Math.abs(Number(existing.amount) - amt) > 0.005) {
+        await conn.query('UPDATE special_budget_schedules SET amount = ? WHERE id = ?', [amt, existing.id]);
+        const upd = await qone(conn, 'SELECT * FROM special_budget_schedules WHERE id = ?', [existing.id]);
+        out.push(upd);
+      }
+    } else {
+      // 该单已有已付排期则不再新建待付（避免重复收钱）
+      const paid = await qone(conn,
+        `SELECT id FROM special_budget_schedules
+          WHERE approval_id = ? AND order_id = ? AND paid_at IS NOT NULL LIMIT 1`,
+        [appr.id, oid]);
+      if (paid) continue;
+      const seq = await nextScheduleSeq(conn, appr.id);
+      const [ins] = await conn.query(
+        `INSERT INTO special_budget_schedules
+           (approval_id, seq, due_date, year, month, amount, status, order_id)
+         VALUES (?,?,?,?,?,?, 'planned', ?)`,
+        [appr.id, seq, due, fy, fm, amt, oid]);
+      const created = await qone(conn, 'SELECT * FROM special_budget_schedules WHERE id = ?', [Number(ins.insertId)]);
+      out.push(created);
+    }
+  }
+  return out;
 }
 
 // 某月已批普通 / 某日已批周六追加（全局额度，不含当前审批）
@@ -159,22 +325,26 @@ async function monthAgg(conn, year, month, dateStr, excludeId) {
   const b = T.monthBounds(year, month);
   const ex = excludeId ? ' AND id <> ?' : '';
   const p1 = [b.start, b.end].concat(excludeId ? [excludeId] : []);
+  // closed（结清）仍占当月 800/周六名额，与 summary 同口径；同月退款恢复。
   const normal = await qone(conn,
     `SELECT COALESCE(SUM(approved_amount), 0) AS s FROM special_budget_approvals
-      WHERE type = 'normal' AND status = 'approved' AND applied_at >= ? AND applied_at < ?${ex}`, p1);
+      WHERE type = 'normal' AND status IN ('approved', 'closed')
+        AND applied_at >= ? AND applied_at < ?${ex}`, p1);
   const dayStart = `${dateStr} 00:00:00`;
   const dayEnd = `${T.nextDate(dateStr)} 00:00:00`;
   const p2 = [dayStart, dayEnd].concat(excludeId ? [excludeId] : []);
   const sat = await qone(conn,
     `SELECT COALESCE(SUM(approved_amount), 0) AS s FROM special_budget_approvals
-      WHERE type = 'additional' AND status = 'approved' AND applied_at >= ? AND applied_at < ?${ex}`, p2);
+      WHERE type = 'additional' AND status IN ('approved', 'closed')
+        AND applied_at >= ? AND applied_at < ?${ex}`, p2);
   // 同月退款恢复当月 800；跨月/跨年退款不恢复原月、不结转（§3.6）。
   const sameMonthRefund = await qone(conn,
     `SELECT COALESCE(SUM(e.amount), 0) AS s
        FROM special_budget_events e
        JOIN special_budget_schedules sc ON sc.id = e.schedule_id
        JOIN special_budget_approvals a ON a.id = e.approval_id
-      WHERE e.event_type = 'refund' AND a.type = 'normal' AND a.status = 'approved'
+      WHERE e.event_type = 'refund' AND a.type = 'normal'
+        AND a.status IN ('approved', 'closed')
         AND a.applied_at >= ? AND a.applied_at < ?
         AND e.at >= ? AND e.at < ?`,
     [b.start, b.end, b.start, b.end]);
@@ -436,7 +606,10 @@ async function approve(opts) {
       [reviewedAmount, T.bjDateTime(now), config.rule_version, installments, bj.year, bj.month,
         type === 'large' ? username : null, type === 'large' ? T.bjDateTime(now) : null, id]);
 
-    if (plan) {
+    // 一体化：批准只占额度，不生成付款账单。
+    // 单期（installments<=1）排期在关联时按承诺（Σ关联）创建；
+    // 仅大额多期（installments>1）保留真·时间分期，批准时按期生成。
+    if (plan && installments > 1) {
       for (const e of plan.entries) {
         await conn.query(
           `INSERT INTO special_budget_schedules
@@ -444,12 +617,6 @@ async function approve(opts) {
            VALUES (?,?,?,?,?,?, 'planned')`,
           [id, e.seq, e.due_date, e.year, e.month, e.amount]);
       }
-    } else {
-      await conn.query(
-        `INSERT INTO special_budget_schedules
-           (approval_id, seq, due_date, year, month, amount, status)
-         VALUES (?, 1, ?, ?, ?, ?, 'planned')`,
-        [id, T.monthEndDate(bj.year, bj.month), bj.year, bj.month, reviewedAmount]);
     }
 
     const updated = await approvalRow(conn, id);
@@ -589,24 +756,23 @@ async function linkOrder(opts) {
       });
     }
 
-    // 关联必须有对应的待付分期，否则新单停在 special 却永远付不出去
-    // （payOrder 会 NO_PAYABLE_SCHEDULE）。remaining_payable 与剩余可关联额取小。
-    const payable = await qone(conn,
-      `SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS c
-         FROM special_budget_schedules
-        WHERE approval_id = ? AND status IN ('planned', 'overdue')`,
-      [id]);
-    const payableTotal = R.round2(payable && payable.s);
-    const payableCount = Number(payable && payable.c) || 0;
-    // 已知限制（P3，第八轮）：本校验是审批单总额级，不做订单↔分期的精确匹配。
-    // 单张订单小于某个待付分期时无法用该单绑定付款，但既有的「不绑定付款」路径
-    // 仍可完成付款（order_id 保持 NULL），因此不在此硬拦，详见 README 已知限制。
-    if (payableCount === 0 || linkedAmount > payableTotal + 0.005) {
-      throw new BizError('LINK_EXCEEDS_PAYABLE',
-        payableCount === 0
-          ? '该审批已无待付分期，关联后无法付款'
-          : `该审批剩余待付分期仅 ${payableTotal}，关联金额 ${linkedAmount} 超出`,
-        409, { payable_total: payableTotal, payable_count: payableCount, order_total: orderTotal });
+    // 多期（installments>1）保留时间分期：关联金额不得超过剩余待付。
+    // 单期：关联即创建/同步付款排期（金额=Σ承诺），不再因「尚无排期」拒绝关联。
+    if (Number(appr.installments || 1) > 1) {
+      const payable = await qone(conn,
+        `SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS c
+           FROM special_budget_schedules
+          WHERE approval_id = ? AND status IN ('planned', 'overdue')`,
+        [id]);
+      const payableTotal = R.round2(payable && payable.s);
+      const payableCount = Number(payable && payable.c) || 0;
+      if (payableCount === 0 || linkedAmount > payableTotal + 0.005) {
+        throw new BizError('LINK_EXCEEDS_PAYABLE',
+          payableCount === 0
+            ? '该审批已无待付分期，关联后无法付款'
+            : `该审批剩余待付分期仅 ${payableTotal}，关联金额 ${linkedAmount} 超出`,
+          409, { payable_total: payableTotal, payable_count: payableCount, order_total: orderTotal });
+      }
     }
 
     await conn.query(
@@ -617,6 +783,10 @@ async function linkOrder(opts) {
     await conn.query(
       "UPDATE purchase_orders SET budget_type = 'special', special_approval_id = ? WHERE id = ?",
       [id, orderId]);
+    // 单期：付款排期金额收敛为承诺（Σ active 关联），并绑定订单。
+    const synced = await syncCommitmentSchedules(conn, appr, {
+      now, ip: o.ip, actor: username, ruleVersion: appr.rule_version,
+    });
     const newOrder = await qone(conn, 'SELECT * FROM purchase_orders WHERE id = ?', [orderId]);
     const link = await qone(conn,
       'SELECT * FROM special_budget_links WHERE approval_id = ? AND order_id = ?', [id, orderId]);
@@ -628,15 +798,18 @@ async function linkOrder(opts) {
         link: linkView(link),
         order: { id: orderId, budget_type: newOrder.budget_type, special_approval_id: Number(newOrder.special_approval_id) },
         remaining_after: R.round2(remaining - linkedAmount),
+        schedules: synced.map(scheduleView),
       },
       ruleVersion: appr.rule_version,
     });
+    const schedulesNow = await schedulesOf(conn, id);
     return {
       status: 200,
       body: {
         ok: true,
         approval: approvalView(appr),
         link: linkView(link),
+        schedules: schedulesNow.map(scheduleView),
         approved_amount: approved,
         linked_total: R.round2(used + linkedAmount),
         remaining: R.round2(remaining - linkedAmount),
@@ -755,8 +928,9 @@ async function unlinkOrder(opts) {
   return idem.run({ username, scope: 'approval.unlink', key: o.idemKey, requestHash }, async conn => {
     const appr = await lockApproval(conn, id, username);
     if (!appr) throw new BizError('APPROVAL_NOT_FOUND', '审批单不存在', 404);
-    // approved=正常解除；expired=过期后兜底清理（自动清理可能因锁竞争漏掉）。
-    if (!['approved', 'expired'].includes(appr.status)) {
+    // approved=正常解除；expired=过期后兜底清理；closed=结清后仍可能有活关联
+// （已付未退会由下方 ORDER_HAS_PAID_SCHEDULE 拦住，不会把付款变孤儿）。
+    if (!['approved', 'expired', 'closed'].includes(appr.status)) {
       throw new BizError('APPROVAL_NOT_APPROVED', `审批单状态为 ${appr.status}，不能解除关联`, 409);
     }
     const link = await qone(conn,
@@ -796,6 +970,10 @@ async function unlinkOrder(opts) {
         "UPDATE purchase_orders SET budget_type = 'general', special_approval_id = NULL WHERE id = ?",
         [orderId]);
     }
+    // 单期：解除后同步释放/收敛该单待付排期（金额=Σ剩余承诺）
+    const afterUnlink = await syncCommitmentSchedules(conn, appr, {
+      now, ip: o.ip, actor: username, ruleVersion: appr.rule_version,
+    });
     await audit.appendEvent(conn, {
       approvalId: id, orderId, eventType: 'unlink', amount: R.round2(link.linked_amount),
       actor: username, at: now, ip: o.ip, reason,
@@ -809,6 +987,7 @@ async function unlinkOrder(opts) {
       after: {
         link: { id: Number(link.id), status: 'released' },
         order: order ? { id: orderId, budget_type: 'general', special_approval_id: null } : null,
+        schedules: afterUnlink.map(scheduleView),
       },
       ruleVersion: appr.rule_version,
     });
@@ -825,6 +1004,104 @@ async function unlinkOrder(opts) {
           budget_type: newOrder.budget_type,
           special_approval_id: newOrder.special_approval_id == null ? null : Number(newOrder.special_approval_id),
         } : null,
+        schedules: (await schedulesOf(conn, id)).map(scheduleView),
+      },
+      resourceId: Number(link.id),
+    };
+  });
+}
+
+// ---------------- 承诺调整（金额修正走 adjust，不走 refund） ----------------
+// 下调某张已关联订单的承诺：link.linked_amount 与单期待付排期同步；不能低于该单已付未退。
+async function adjust(opts) {
+  const o = opts || {};
+  const username = requireUsername(o.username);
+  const id = requireId(o.id);
+  const orderId = requireId(o.orderId);
+  const now = o.now instanceof Date ? o.now : new Date();
+  const newAmount = assertAmount(o.amount, '调整后承诺金额');
+  const reason = o.reason == null || String(o.reason).trim() === ''
+    ? '承诺随实付下调'
+    : String(o.reason).trim().slice(0, 500);
+  const requestHash = idem.hash({ id, orderId, amount: newAmount, reason });
+
+  return idem.run({ username, scope: 'approval.adjust', key: o.idemKey, requestHash }, async conn => {
+    const appr = await lockApproval(conn, id, username);
+    if (!appr) throw new BizError('APPROVAL_NOT_FOUND', '审批单不存在', 404);
+    if (appr.status !== 'approved') {
+      throw new BizError('APPROVAL_NOT_APPROVED', `审批单状态为 ${appr.status}，不能调整承诺`, 409);
+    }
+    if (Number(appr.installments || 1) > 1) {
+      throw new BizError('ADJUST_MULTI_UNSUPPORTED', '多期时间分期不支持按单调整承诺', 409);
+    }
+    const link = await qone(conn,
+      `SELECT * FROM special_budget_links
+        WHERE approval_id = ? AND order_id = ? AND status = 'active' FOR UPDATE`,
+      [id, orderId]);
+    if (!link) throw new BizError('LINK_NOT_FOUND', '生效关联不存在', 404);
+
+    const oldAmount = R.round2(link.linked_amount);
+    if (newAmount > oldAmount + 0.005) {
+      throw new BizError('ADJUST_ONLY_DECREASE',
+        `承诺只能下调：当前 ${oldAmount}，不能调到 ${newAmount}`, 409);
+    }
+
+    // 已付未退是现金底线，承诺不得低于已花的钱（假退款/超额退的另一面）
+    const paidAgg = await qone(conn,
+      `SELECT COALESCE(SUM(amount - COALESCE(refund_amount, 0)), 0) AS paid
+         FROM special_budget_schedules
+        WHERE approval_id = ? AND order_id = ? AND paid_at IS NOT NULL`,
+      [id, orderId]);
+    const paidNet = R.round2(paidAgg && paidAgg.paid);
+    if (newAmount + 0.005 < paidNet) {
+      throw new BizError('ADJUST_BELOW_PAID',
+        `调整后承诺 ${newAmount} 不能低于该单已付未退 ${paidNet}`, 409, {
+          paid_net: paidNet, new_amount: newAmount,
+        });
+    }
+
+    // 多关联时下调后不得超过批准总额（总额本已 ≤ 批准，下调只会更松；仍兜底）
+    const sum = await qone(conn,
+      "SELECT COALESCE(SUM(linked_amount), 0) AS s FROM special_budget_links WHERE approval_id = ? AND status = 'active' AND id <> ?",
+      [id, link.id]);
+    const others = R.round2(sum.s);
+    const approved = R.round2(appr.approved_amount);
+    if (others + newAmount > approved + 0.005) {
+      throw new BizError('LINK_EXCEEDS_APPROVED',
+        `调整后合计 ${R.round2(others + newAmount)} 超出批准 ${approved}`, 409);
+    }
+
+    await conn.query(
+      "UPDATE special_budget_links SET linked_amount = ? WHERE id = ?",
+      [newAmount, link.id]);
+    const synced = await syncCommitmentSchedules(conn, appr, {
+      now, ip: o.ip, actor: username, ruleVersion: appr.rule_version,
+    });
+    const newLink = await qone(conn, 'SELECT * FROM special_budget_links WHERE id = ?', [link.id]);
+    const schedules = await schedulesOf(conn, id);
+    await audit.appendEvent(conn, {
+      approvalId: id, orderId, eventType: 'adjust', amount: newAmount,
+      actor: username, at: now, ip: o.ip, reason,
+      before: { link: linkView(link), linked_amount: oldAmount },
+      after: {
+        link: linkView(newLink),
+        linked_amount: newAmount,
+        delta: R.round2(newAmount - oldAmount),
+        schedules: schedules.map(scheduleView),
+        synced: synced.map(scheduleView),
+      },
+      ruleVersion: appr.rule_version,
+    });
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        approval: approvalView(appr),
+        link: linkView(newLink),
+        schedules: schedules.map(scheduleView),
+        delta: R.round2(newAmount - oldAmount),
+        linked_total: R.round2(others + newAmount),
+        remaining: R.round2(approved - others - newAmount),
       },
       resourceId: Number(link.id),
     };
@@ -919,6 +1196,7 @@ module.exports = {
   linkOrder,
   linkNeed,
   unlinkOrder,
+  adjust,
   expireIfDue,
   getApproval,
   listApprovals,

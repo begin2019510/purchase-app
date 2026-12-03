@@ -231,7 +231,7 @@ try {
   // ---------- 1. 试运行前：窗口外不能提交 ----------
   let page = await newPage('2026-11-28T10:00:00+08:00');
   await page.waitForSelector('.sb-hero-amount');
-  ok('前端版本 3.2.7', (await page.evaluate(() => (typeof APP_VERSION !== 'undefined' ? APP_VERSION : null))) === '3.2.7');
+  ok('前端版本 3.2.8', (await page.evaluate(() => (typeof APP_VERSION !== 'undefined' ? APP_VERSION : null))) === '3.2.8');
   ok('概览渲染年度剩余 ¥700.00', (await page.textContent('.sb-hero-amount')).includes('¥700.00'));
   await page.locator('.sb-tab', { hasText: '申请' }).click();
   ok('试运行前申请按钮禁用', await page.locator('button', { hasText: '提交申请' }).isDisabled());

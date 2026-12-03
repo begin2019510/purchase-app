@@ -115,10 +115,8 @@ async function count(table) {
     const appr = await approve(id, '2026-12-01T10:05', { idemKey: 'idem-appr-1' });
     ok('批准 300 → 200 approved', appr.status === 200 && appr.body.approval.status === 'approved' &&
       appr.body.approval.approved_amount === 300, JSON.stringify(appr.body));
-    ok('批准即生成 1 期计划（2026-12-31 / 300 / planned）',
-      appr.body.schedules.length === 1 && appr.body.schedules[0].due_date === '2026-12-31' &&
-      appr.body.schedules[0].amount === 300 && appr.body.schedules[0].status === 'planned',
-      JSON.stringify(appr.body.schedules));
+    ok('单期批准不生成账单（排期来自关联承诺）',
+      appr.body.schedules.length === 0, JSON.stringify(appr.body.schedules));
     ok('普通类型无需二次确认', appr.body.second_confirmed === false);
     ok('年度占用 = 300', await committed(2026) === 300, String(await committed(2026)));
 
@@ -126,7 +124,7 @@ async function count(table) {
     ok('重复批准 → NOT_PENDING 409', isErr(again, 'NOT_PENDING') && again.status === 409, JSON.stringify(again));
 
     const detail = await A.getApproval(U, id);
-    ok('详情归属正确且含计划/计算', detail.approval.id === id && detail.schedules.length === 1 &&
+    ok('详情归属正确且含计算（批准时尚无排期）', detail.approval.id === id && detail.schedules.length === 0 &&
       detail.calculation && detail.calculation.annual_cap === 1000, JSON.stringify(detail.calculation));
     const otherGet = await err(() => A.getApproval(U2, id));
     ok('他人查看 → 404', isErr(otherGet, 'APPROVAL_NOT_FOUND') && otherGet.status === 404);
@@ -149,8 +147,8 @@ async function count(table) {
     ok('单笔 >800 普通 → LARGE_REQUIRED', isErr(big0, 'LARGE_REQUIRED'), JSON.stringify(big0));
     let a = await submit('normal', 500, '2026-12-01T10:00');
     let ap = await approve(a.body.approval.id, '2026-12-01T10:05', { approvedAmount: 400 });
-    ok('部分批准：申请 500 批准 400', ap.body.approval.approved_amount === 400 &&
-      ap.body.schedules[0].amount === 400, JSON.stringify(ap.body.schedules));
+    ok('部分批准：申请 500 批准 400（无排期）', ap.body.approval.approved_amount === 400 &&
+      ap.body.schedules.length === 0, JSON.stringify(ap.body.schedules));
     let b = await submit('normal', 400, '2026-12-01T10:10');
     await approve(b.body.approval.id, '2026-12-01T10:15');
     ok('本月常规累计 800', await committed(2026) === 800, String(await committed(2026)));
@@ -206,8 +204,8 @@ async function count(table) {
       await count('special_budget_schedules') === 0 &&
       (await A.getApproval(U, l1.body.approval.id)).approval.status === 'pending');
     const l1ok = await approve(l1.body.approval.id, '2026-12-15T10:06', { secondConfirm: true });
-    ok('大额 900 二次确认后批准', l1ok.status === 200 && l1ok.body.second_confirmed === true &&
-      l1ok.body.approval.second_confirmed_by === U && l1ok.body.schedules.length === 1,
+    ok('大额 900 二次确认后批准（单期无排期）', l1ok.status === 200 && l1ok.body.second_confirmed === true &&
+      l1ok.body.approval.second_confirmed_by === U && l1ok.body.schedules.length === 0,
       JSON.stringify(l1ok.body.approval));
     ok('大额占用年度 900', await committed(2026) === 900, String(await committed(2026)));
 
@@ -258,8 +256,8 @@ async function count(table) {
     ok('并发 6000+6000（上限 10000）只成功一笔', okCount === 1, JSON.stringify(results.map(r => r.status)));
     ok('另一笔 ANNUAL_EXCEEDED', fail && fail.reason && fail.reason.code === 'ANNUAL_EXCEEDED',
       fail && fail.reason && fail.reason.message);
-    ok('年度占用 6000，计划只有 1 条', await committed(2030) === 6000 &&
-      await count('special_budget_schedules') === 1, String(await committed(2030)));
+    ok('年度占用 6000，单期批准无排期', await committed(2030) === 6000 &&
+      await count('special_budget_schedules') === 0, String(await committed(2030)));
 
     // ================= 8. 配置修改：二次确认/理由/下限/版本/审计/历史只读 =================
     await fresh();

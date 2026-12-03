@@ -1,12 +1,12 @@
 'use strict';
-// 特殊预算 v3.2.2：付款 / 退款 / 分期付款 / 提前还款 / 改期 / 年段释放 / 对账
+// 特殊预算 v3.2.8 资金层：付款 / 退款 / 提前还款 / 改期 / 过期释放 / 结清 / 对账
 //
-// 资金口径：
-//  - 年度占用来自 special_budget_schedules：SUM(amount) - 已释放 - 已退款；
-//  - 付款只改 schedule（paid_at），并可选回写订单 paid_at；
-//  - 退款只能退已付金额，按原付款年度释放；未到期分期可整段释放；
-//  - 同月退款恢复当月 800（由 events 统计），跨月/跨年退款不恢复原月、只释放原付款年度；
-//  - 改期必须二次确认，旧计划释放 + 新计划占用，全程留事件；
+// 资金口径（一体化）：
+//  - 年度占用见 A.committedForYear 混合口径（单期授权 + 多期排期 + 已结清实付）；
+//  - 单期付款排期金额=承诺（Σ关联）；付款必挂订单（多单拆付罕见路径可不绑）；
+//  - 付款后若已无待付排期 → 自动结清（closed）并 release 未承诺额度；
+//  - 过期时除释放待付排期外，还 release 授权中未承诺部分；
+//  - 退款只能退已付金额；金额修正走 approvals.adjust，refund 只留真退货；
 //  - 所有写入同一事务，写审计失败则整笔回滚。
 const db = require('../../db');
 const R = require('./rules');
@@ -211,10 +211,38 @@ async function applyApprovedExpiry(conn, appr, now, ip) {
     });
   }
 
+  // 授权中未承诺部分（含从未关联的纯授权、或关联额 < 批准额）：过期必须一并 release，
+  // 否则 Σ授权 − Σ释放 收不敛（单期占用已从 approved 切到 paid=0，不释放会虚占额度）。
+  const approvedAmt = R.round2(appr.approved_amount == null ? appr.requested_amount : appr.approved_amount);
+  const releasedViaSched = R.round2(released.reduce((s, x) => s + Number(x.amount || 0), 0));
+  const paidNetExpiry = R.round2(scheds
+    .filter(s => s.paid_at)
+    .reduce((s, x) => s + Number(x.amount || 0) - Number(x.refund_amount || 0), 0));
+  const uncommitted = R.round2(Math.max(0, approvedAmt - paidNetExpiry - releasedViaSched));
+  if (uncommitted > 0.005) {
+    await audit.appendEvent(conn, {
+      approvalId: appr.id,
+      eventType: 'release',
+      amount: uncommitted,
+      actor: 'system:expire',
+      at: now,
+      ip,
+      reason: '审批失效，释放未承诺额度（授权 − 已付 − 已释放排期）',
+      before: A.approvalView(appr),
+      after: {
+        status: 'expired',
+        uncommitted_release: uncommitted,
+        released_schedules_total: releasedViaSched,
+        paid_net: paidNetExpiry,
+      },
+      ruleVersion: appr.rule_version,
+    });
+  }
+
   await audit.appendEvent(conn, {
     approvalId: appr.id,
     eventType: 'expire',
-    amount: R.round2(appr.approved_amount == null ? appr.requested_amount : appr.approved_amount),
+    amount: approvedAmt,
     actor: 'system:expire',
     at: now,
     ip,
@@ -223,6 +251,52 @@ async function applyApprovedExpiry(conn, appr, now, ip) {
     after: {
       status: 'expired', released_schedules: released.map(A.scheduleView),
       released_links: links.map(A.linkView), restored_orders: restoredOrders,
+      uncommitted_release: uncommitted,
+    },
+    ruleVersion: appr.rule_version,
+  });
+  return true;
+}
+
+// 结清：已无待付排期且已有实付 → status=closed，并 release 未承诺额度（授权 − 已付净额）。
+// 从未关联、从未付款的审批不结清，留给过期路径释放。
+async function maybeCloseApproval(conn, appr, now, ip) {
+  if (!appr || appr.status !== 'approved') return false;
+  const pending = await qone(conn,
+    `SELECT COUNT(*) AS c FROM special_budget_schedules
+      WHERE approval_id = ? AND status IN ('planned', 'overdue')`, [appr.id]);
+  if (Number(pending && pending.c) > 0) return false;
+
+  const paidAgg = await qone(conn,
+    `SELECT COALESCE(SUM(amount), 0) AS paid,
+            COALESCE(SUM(COALESCE(refund_amount, 0)), 0) AS refunded
+       FROM special_budget_schedules
+      WHERE approval_id = ? AND paid_at IS NOT NULL`, [appr.id]);
+  const paid = R.round2(paidAgg && paidAgg.paid);
+  if (paid <= 0.005) return false;
+
+  const approved = R.round2(appr.approved_amount == null ? 0 : appr.approved_amount);
+  const paidNet = R.round2(paid - R.round2(paidAgg.refunded || 0));
+  const uncommitted = R.round2(Math.max(0, approved - paidNet));
+
+  await conn.query("UPDATE special_budget_approvals SET status = 'closed' WHERE id = ?", [appr.id]);
+  const updated = await qone(conn, 'SELECT * FROM special_budget_approvals WHERE id = ?', [appr.id]);
+  await audit.appendEvent(conn, {
+    approvalId: appr.id,
+    eventType: 'release',
+    amount: uncommitted,
+    actor: 'system:settle',
+    at: now,
+    ip,
+    reason: uncommitted > 0.005
+      ? `结清，释放未承诺额度 ${uncommitted}`
+      : '结清，无未承诺额度',
+    before: A.approvalView(appr),
+    after: {
+      approval: A.approvalView(updated),
+      paid_net: paidNet,
+      released: uncommitted,
+      approved_amount: approved,
     },
     ruleVersion: appr.rule_version,
   });
@@ -350,30 +424,63 @@ async function paySchedule(opts) {
     let sched = await qone(conn, 'SELECT * FROM special_budget_schedules WHERE id = ? FOR UPDATE', [scheduleId]);
     if (!sched) throw new BizError('SCHEDULE_NOT_FOUND', '分期不存在', 404);
 
+    await markOverdue(conn, appr.id, now, o.ip);
+    sched = await qone(conn, 'SELECT * FROM special_budget_schedules WHERE id = ? FOR UPDATE', [scheduleId]);
+    // 先校验审批/排期可付（含 expired → APPROVAL_EXPIRED），再解析订单：
+    // 过期会释放关联并恢复订单 general，若先查订单会误报 ORDER_NOT_LINKED。
+    await assertPayable(conn, appr, sched, now, o.ip);
+
+    // 必挂订单：优先排期自带 order_id；否则唯一活关联自动绑上（且订单余额足够）。
+    // 多单关联且未指定订单 → 允许不绑（多单拆付罕见路径）。
+    let effectiveOrderId = orderId;
+    if (effectiveOrderId == null && sched.order_id != null) {
+      effectiveOrderId = Number(sched.order_id);
+    }
+    if (effectiveOrderId == null) {
+      const links = await qall(conn,
+        "SELECT order_id FROM special_budget_links WHERE approval_id = ? AND status = 'active'",
+        [appr.id]);
+      if (links.length === 1) {
+        const only = await qone(conn,
+          'SELECT price_paid, qty FROM purchase_orders WHERE id = ?', [links[0].order_id]);
+        const orderTotal = R.round2((Number(only && only.price_paid) || 0) * (Number(only && only.qty) || 1));
+        const paidOnOrder = await qone(conn,
+          `SELECT COALESCE(SUM(amount - COALESCE(refund_amount,0)), 0) AS s
+             FROM special_budget_schedules
+            WHERE approval_id = ? AND order_id = ? AND paid_at IS NOT NULL`, [appr.id, links[0].order_id]);
+        // 余额不够本期待付 → 不自动绑，走未绑定付款（多单拆付/单小单大罕见路径）。
+        if (orderTotal - Number(paidOnOrder && paidOnOrder.s) >= Number(sched.amount) - 0.005) {
+          effectiveOrderId = Number(links[0].order_id);
+        }
+      }
+    }
+
     let order = null;
-    if (orderId != null) {
+    if (effectiveOrderId != null) {
       const user = await lockUser(conn, username);
       if (!user) throw new BizError('USER_NOT_FOUND', '用户不存在', 404);
-      order = await lockOrder(conn, orderId, user.id);
+      order = await lockOrder(conn, effectiveOrderId, user.id);
       if (!order) throw new BizError('ORDER_NOT_FOUND', '采购单不存在', 404);
       if (Number(order.special_approval_id) !== Number(appr.id) || order.budget_type !== 'special') {
         throw new BizError('ORDER_NOT_LINKED', '采购单未关联该审批单', 409);
       }
     }
 
-    await markOverdue(conn, appr.id, now, o.ip);
-    sched = await qone(conn, 'SELECT * FROM special_budget_schedules WHERE id = ? FOR UPDATE', [scheduleId]);
-    await assertPayable(conn, appr, sched, now, o.ip);
     const paid = await doPay(conn, appr, sched, {
       now, ip: o.ip, actor: username, orderId: order ? order.id : null,
     });
+    const closed = await maybeCloseApproval(conn, appr, now, o.ip);
+    const apprAfter = closed
+      ? await qone(conn, 'SELECT * FROM special_budget_approvals WHERE id = ?', [appr.id])
+      : appr;
     const newOrder = order ? await qone(conn, 'SELECT * FROM purchase_orders WHERE id = ?', [order.id]) : null;
     return {
       status: 200,
       body: {
         ok: true,
         schedule: A.scheduleView(paid),
-        approval: A.approvalView(appr),
+        approval: A.approvalView(apprAfter),
+        closed,
         order: newOrder ? orderView(newOrder) : null,
       },
       resourceId: Number(sched.id),
@@ -435,18 +542,146 @@ async function payOrder(opts) {
     const paid = await doPay(conn, appr, sched, {
       now, ip: o.ip, actor: username, orderId: order.id,
     });
+    const closed = await maybeCloseApproval(conn, appr, now, o.ip);
+    const apprAfter = closed
+      ? await qone(conn, 'SELECT * FROM special_budget_approvals WHERE id = ?', [appr.id])
+      : appr;
     const newOrder = await qone(conn, 'SELECT * FROM purchase_orders WHERE id = ?', [order.id]);
     return {
       status: 200,
       body: {
         ok: true,
         schedule: A.scheduleView(paid),
-        approval: A.approvalView(appr),
+        approval: A.approvalView(apprAfter),
+        closed,
         order: orderView(newOrder),
       },
       resourceId: Number(paid.id),
     };
   });
+}
+
+
+// 退款后若已无任何待付/未退分期：审批单不再有资金占用，必须解除全部生效关联并把
+// 关联订单恢复一般预算——否则订单永久停在 special（不能按单退款、不能重新关联、
+// 不能走普通退/取消、不能删除）。退款额按实际归属写入，不能一律写订单总额。
+// refundOrder / refundUnbound 共用：按单全额退到结清、未绑定付款退到结清都要走这里。
+async function settleIdleApproval(conn, appr, now, opts) {
+  const o = opts || {};
+  const username = o.actor;
+  const ip = o.ip;
+  const allScheds = await schedulesOf(conn, appr.id);
+  const live = allScheds.filter(s =>
+    ['planned', 'overdue'].includes(s.status) ||
+    (s.paid_at != null && Number(s.refund_amount || 0) < Number(s.amount) - 0.005));
+  const releasedLinks = [];
+  const restoredOrders = [];
+  if (live.length > 0) {
+    return { settled: false, released_links: releasedLinks, restored_orders: restoredOrders, allScheds, live };
+  }
+
+  const activeLinks = await qall(conn,
+    "SELECT * FROM special_budget_links WHERE approval_id = ? AND status = 'active' ORDER BY id FOR UPDATE",
+    [appr.id]);
+
+  // 实际退款归属：按单已付已退 + 未绑定已退按生效关联金额占比分摊，
+  // 写入订单的 refund_amount 只能是实际退掉的钱，不能一律写订单总额
+  //（否则只付了 333 的单会被记成「已退 1000」）。
+  const boundRefund = new Map();
+  let unboundRefunded = 0;
+  for (const s of allScheds) {
+    const r = R.round2(Number(s.refund_amount || 0));
+    if (r <= 0) continue;
+    if (s.order_id == null) unboundRefunded = R.round2(unboundRefunded + r);
+    else boundRefund.set(Number(s.order_id), R.round2((boundRefund.get(Number(s.order_id)) || 0) + r));
+  }
+  // 份额按订单实际总额（price_paid×qty）占比，不用当前 linked_amount：
+  // 部分退款已把 linked_amount 调低，再按它分摊会让多单归属偏离真实比例。
+  const shareBase = new Map();
+  let totalShareBase = 0;
+  for (const link of activeLinks) {
+    const row = await qone(conn,
+      'SELECT qty, price_paid FROM purchase_orders WHERE id = ?', [link.order_id]);
+    const t = row ? R.round2((Number(row.price_paid) || 0) * (Number(row.qty) || 1)) : 0;
+    const base = t > 0.005 ? t : R.round2(Number(link.linked_amount || 0));
+    shareBase.set(Number(link.id), base);
+    totalShareBase = R.round2(totalShareBase + base);
+  }
+  for (const link of activeLinks) {
+    const order = await qone(conn,
+      `SELECT id, status, qty, price_paid, budget_type, special_approval_id, refund_amount
+         FROM purchase_orders WHERE id = ? FOR UPDATE`,
+      [link.order_id]);
+    const orderTotal = order ? R.round2((Number(order.price_paid) || 0) * (Number(order.qty) || 1)) : null;
+    const share = totalShareBase > 0.005 ? (shareBase.get(Number(link.id)) || 0) / totalShareBase : 0;
+    const attributed = orderTotal == null ? 0 : Math.min(orderTotal, R.round2(
+      (boundRefund.get(Number(link.order_id)) || 0) + R.round2(unboundRefunded * share)));
+    const existingRefund = order ? R.round2(order.refund_amount || 0) : 0;
+    const newRefundAmount = R.round2(Math.max(existingRefund, attributed));
+    // 审批单结清=这笔特殊采购已整体退款/释放。只把订单改回 general 会让它按
+    // 「已下单/已到/已归档」重新计入一般采购支出（report 只排除 special），
+    // 与特殊预算已冲减的金额重复。恢复 general 的同时必须按退款结果置为已退。
+    // 若订单已因按单部分退款进入「已退」但退款额低于实际归属，也要补记。
+    const markRefunded = !!order && ['已下单', '已到', '已归档'].includes(order.status);
+    const topUpRefund = !!order && !markRefunded && order.status === '已退'
+      && newRefundAmount > existingRefund + 0.005;
+    await conn.query(
+      "UPDATE special_budget_links SET status = 'released', released_at = ? WHERE id = ?",
+      [T.bjDateTime(now), link.id]);
+    if (markRefunded) {
+      await conn.query(
+        `UPDATE purchase_orders
+            SET budget_type = 'general', special_approval_id = NULL,
+                status = '已退', refunded_at = ?, refund_amount = ?
+          WHERE id = ?`,
+        [T.bjDateTime(now), newRefundAmount, link.order_id]);
+    } else if (topUpRefund) {
+      await conn.query(
+        `UPDATE purchase_orders
+            SET budget_type = 'general', special_approval_id = NULL,
+                refunded_at = ?, refund_amount = ?
+          WHERE id = ?`,
+        [T.bjDateTime(now), newRefundAmount, link.order_id]);
+    } else {
+      await conn.query(
+        "UPDATE purchase_orders SET budget_type = 'general', special_approval_id = NULL WHERE id = ?",
+        [link.order_id]);
+    }
+    const orderAfter = order ? {
+      id: Number(order.id),
+      budget_type: 'general',
+      special_approval_id: null,
+      status: markRefunded ? '已退' : order.status,
+      refund_amount: (markRefunded || topUpRefund) ? newRefundAmount : existingRefund,
+      refunded_at: (markRefunded || topUpRefund) ? T.bjDateTime(now) : T.bjDateTime(order.refunded_at),
+    } : null;
+    await audit.appendEvent(conn, {
+      approvalId: appr.id, orderId: link.order_id, eventType: 'unlink',
+      amount: R.round2(link.linked_amount), actor: username, at: now, ip,
+      reason: markRefunded
+        ? '退款后审批单已结清，解除关联、恢复一般预算并标记订单已退'
+        : '退款后审批单已结清，解除关联并恢复一般预算',
+      before: {
+        link: A.linkView(link),
+        order: order ? {
+          id: Number(order.id), status: order.status, budget_type: order.budget_type,
+          refund_amount: R.round2(order.refund_amount || 0),
+          special_approval_id: order.special_approval_id == null ? null : Number(order.special_approval_id),
+        } : null,
+      },
+      after: {
+        link: { id: Number(link.id), status: 'released' },
+        order: orderAfter,
+      },
+      ruleVersion: appr.rule_version,
+    });
+    const newLink = await qone(conn, 'SELECT * FROM special_budget_links WHERE id = ?', [link.id]);
+    releasedLinks.push(A.linkView(newLink));
+    restoredOrders.push(orderAfter || {
+      order_id: Number(link.order_id), budget_type: 'general', special_approval_id: null,
+    });
+  }
+  return { settled: true, released_links: releasedLinks, restored_orders: restoredOrders, allScheds, live };
 }
 
 // ---------------- 退款 ----------------
@@ -581,6 +816,10 @@ async function refundOrder(opts) {
       }
     }
 
+    // 全额按单退款已释放本单关联；若审批单已无任何待付/未退分期（含释放的未来分期），
+    // 走与 refundUnbound 相同的结清：解除剩余生效关联、恢复订单 general、退款额按实际归属。
+    const settle = await settleIdleApproval(conn, appr, now, { actor: username, ip: o.ip });
+
     const newOrder = await qone(conn, 'SELECT * FROM purchase_orders WHERE id = ?', [order.id]);
     return {
       status: 200,
@@ -601,6 +840,9 @@ async function refundOrder(opts) {
           ? { order_id: Number(order.id), status: newOrder ? newOrder.status : '已退',
               budget_type: 'general', special_approval_id: null }
           : null,
+        released_links: settle.released_links,
+        restored_orders: settle.restored_orders,
+        settled: settle.settled,
       },
       resourceId: Number(order.id),
     };
@@ -669,121 +911,19 @@ async function refundUnbound(opts) {
       throw new BizError('REFUND_ALLOCATION_FAILED', '退款分摊失败，请重试', 500, { unallocated: left });
     }
 
-    // 生效关联 = 关联采购单仍占用本审批单额度。若退款后已无任何待付/未退分期，
-    // 审批单不再有资金占用：必须解除生效关联并把订单恢复一般预算，
-    // 否则订单会永久停在 special（不能按单退款、不能重新关联、不能走普通退/取消、不能删除）。
-    const activeLinks = await qall(conn,
-      "SELECT * FROM special_budget_links WHERE approval_id = ? AND status = 'active' ORDER BY id FOR UPDATE",
-      [appr.id]);
-    const allScheds = await schedulesOf(conn, appr.id);
-    const live = allScheds.filter(s =>
-      ['planned', 'overdue'].includes(s.status) ||
-      (s.paid_at != null && Number(s.refund_amount || 0) < Number(s.amount) - 0.005));
-    const releasedLinks = [];
-    const restoredOrders = [];
-    if (live.length === 0) {
-      // 实际退款归属：按单已付已退 + 未绑定已退按生效关联金额占比分摊，
-      // 写入订单的 refund_amount 只能是实际退掉的钱，不能一律写订单总额
-      //（否则只付了 333 的单会被记成「已退 1000」）。
-      const boundRefund = new Map();
-      let unboundRefunded = 0;
-      for (const s of allScheds) {
-        const r = R.round2(Number(s.refund_amount || 0));
-        if (r <= 0) continue;
-        if (s.order_id == null) unboundRefunded = R.round2(unboundRefunded + r);
-        else boundRefund.set(Number(s.order_id), R.round2((boundRefund.get(Number(s.order_id)) || 0) + r));
-      }
-      // 份额按订单实际总额（price_paid×qty）占比，不用当前 linked_amount：
-      // 部分退款已把 linked_amount 调低，再按它分摊会让多单归属偏离真实比例。
-      const shareBase = new Map();
-      let totalShareBase = 0;
-      for (const link of activeLinks) {
-        const row = await qone(conn,
-          'SELECT qty, price_paid FROM purchase_orders WHERE id = ?', [link.order_id]);
-        const t = row ? R.round2((Number(row.price_paid) || 0) * (Number(row.qty) || 1)) : 0;
-        const base = t > 0.005 ? t : R.round2(Number(link.linked_amount || 0));
-        shareBase.set(Number(link.id), base);
-        totalShareBase = R.round2(totalShareBase + base);
-      }
-      for (const link of activeLinks) {
-        const order = await qone(conn,
-          `SELECT id, status, qty, price_paid, budget_type, special_approval_id, refund_amount
-             FROM purchase_orders WHERE id = ? FOR UPDATE`,
-          [link.order_id]);
-        const orderTotal = order ? R.round2((Number(order.price_paid) || 0) * (Number(order.qty) || 1)) : null;
-        const share = totalShareBase > 0.005 ? (shareBase.get(Number(link.id)) || 0) / totalShareBase : 0;
-        const attributed = orderTotal == null ? 0 : Math.min(orderTotal, R.round2(
-          (boundRefund.get(Number(link.order_id)) || 0) + R.round2(unboundRefunded * share)));
-        const existingRefund = order ? R.round2(order.refund_amount || 0) : 0;
-        const newRefundAmount = R.round2(Math.max(existingRefund, attributed));
-        // 审批单结清=这笔特殊采购已整体退款/释放。只把订单改回 general 会让它按
-        // 「已下单/已到/已归档」重新计入一般采购支出（report 只排除 special），
-        // 与特殊预算已冲减的金额重复。恢复 general 的同时必须按退款结果置为已退。
-        // 若订单已因按单部分退款进入「已退」但退款额低于实际归属，也要补记。
-        const markRefunded = !!order && ['已下单', '已到', '已归档'].includes(order.status);
-        const topUpRefund = !!order && !markRefunded && order.status === '已退'
-          && newRefundAmount > existingRefund + 0.005;
-        await conn.query(
-          "UPDATE special_budget_links SET status = 'released', released_at = ? WHERE id = ?",
-          [T.bjDateTime(now), link.id]);
-        if (markRefunded) {
-          await conn.query(
-            `UPDATE purchase_orders
-                SET budget_type = 'general', special_approval_id = NULL,
-                    status = '已退', refunded_at = ?, refund_amount = ?
-              WHERE id = ?`,
-            [T.bjDateTime(now), newRefundAmount, link.order_id]);
-        } else if (topUpRefund) {
-          await conn.query(
-            `UPDATE purchase_orders
-                SET budget_type = 'general', special_approval_id = NULL,
-                    refunded_at = ?, refund_amount = ?
-              WHERE id = ?`,
-            [T.bjDateTime(now), newRefundAmount, link.order_id]);
-        } else {
-          await conn.query(
-            "UPDATE purchase_orders SET budget_type = 'general', special_approval_id = NULL WHERE id = ?",
-            [link.order_id]);
-        }
-        const orderAfter = order ? {
-          id: Number(order.id),
-          budget_type: 'general',
-          special_approval_id: null,
-          status: markRefunded ? '已退' : order.status,
-          refund_amount: (markRefunded || topUpRefund) ? newRefundAmount : existingRefund,
-          refunded_at: (markRefunded || topUpRefund) ? T.bjDateTime(now) : T.bjDateTime(order.refunded_at),
-        } : null;
-        await audit.appendEvent(conn, {
-          approvalId: appr.id, orderId: link.order_id, eventType: 'unlink',
-          amount: R.round2(link.linked_amount), actor: username, at: now, ip: o.ip,
-          reason: markRefunded
-            ? '退款后审批单已结清，解除关联、恢复一般预算并标记订单已退'
-            : '退款后审批单已结清，解除关联并恢复一般预算',
-          before: {
-            link: A.linkView(link),
-            order: order ? {
-              id: Number(order.id), status: order.status, budget_type: order.budget_type,
-              refund_amount: R.round2(order.refund_amount || 0),
-              special_approval_id: order.special_approval_id == null ? null : Number(order.special_approval_id),
-            } : null,
-          },
-          after: {
-            link: { id: Number(link.id), status: 'released' },
-            order: orderAfter,
-          },
-          ruleVersion: appr.rule_version,
-        });
-        const newLink = await qone(conn, 'SELECT * FROM special_budget_links WHERE id = ?', [link.id]);
-        releasedLinks.push(A.linkView(newLink));
-        restoredOrders.push(orderAfter || {
-          order_id: Number(link.order_id), budget_type: 'general', special_approval_id: null,
-        });
-      }
-    }
-
+    // 结清 / 仍有占用：与 refundOrder 共用 settleIdleApproval。
     // 仍有生效关联时不能释放后续分期（后续分期可能正是这些订单的付款计划），
     // 但必须返回明确标记，避免前端把「未释放」误报成成功释放。
     // 只有待付分期确实还存在时才报 blocked——未来分期早已被 refundOrder 释放完时不应误报。
+    const settle = await settleIdleApproval(conn, appr, now, { actor: username, ip: o.ip });
+    const allScheds = settle.allScheds;
+    const live = settle.live;
+    const activeLinks = settle.settled ? [] : await qall(conn,
+      "SELECT * FROM special_budget_links WHERE approval_id = ? AND status = 'active' ORDER BY id FOR UPDATE",
+      [appr.id]);
+    const releasedLinks = settle.released_links;
+    const restoredOrders = settle.restored_orders;
+
     let released = [];
     let releaseBlocked = false;
     const pendingScheds = allScheds.filter(s => ['planned', 'overdue'].includes(s.status));

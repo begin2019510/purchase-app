@@ -133,6 +133,8 @@ function runCli(script, args) {
     ok('只读标记', m.readonly === true && m.scope === 'global');
 
     // ---------------- 2. 超年度上限 → FAIL ----------------
+    // 混合口径下单期 closed 只计已付；多期 planned 计入 multi。临时改 installments>1 使注入的 2000 生效。
+    await db.exec('UPDATE special_budget_approvals SET installments = 2 WHERE id = ?', [aid]);
     await db.exec(
       `INSERT INTO special_budget_schedules
          (approval_id, order_id, seq, due_date, year, month, amount, status)
@@ -143,6 +145,7 @@ function runCli(script, args) {
       chk.status === 'fail' && m.verdict === 'FAIL', JSON.stringify({ chk, v: m.verdict }));
     ok('超限差异 = 1300', chk.difference === 1300, String(chk.difference));
     await db.exec('DELETE FROM special_budget_schedules WHERE approval_id = ? AND seq = 99', [aid]);
+    await db.exec('UPDATE special_budget_approvals SET installments = 1 WHERE id = ?', [aid]);
 
     // ---------------- 3. 已付分期缺审计事件 → 对账/审计 FAIL ----------------
     await db.exec(

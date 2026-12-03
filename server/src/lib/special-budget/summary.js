@@ -37,9 +37,11 @@ async function getSummary(year, month) {
         WHERE applied_at >= ? AND applied_at < ?`,
       [bounds.start, bounds.end]),
     db.query(
-      `SELECT amount, status, paid_at, refunded_at, refund_amount
-         FROM special_budget_schedules
-        WHERE year = ?`,
+      `SELECT s.amount, s.status, s.paid_at, s.refunded_at, s.refund_amount, s.year,
+              COALESCE(a.installments, 1) AS installments, a.status AS approval_status, a.first_year
+         FROM special_budget_schedules s
+         JOIN special_budget_approvals a ON a.id = s.approval_id
+        WHERE s.year = ?`,
       [year]),
     db.one(
       `SELECT COALESCE(SUM(amount), 0) AS paid
@@ -66,11 +68,13 @@ async function getSummary(year, month) {
   let monthlyAdditionalApproved = 0;
   let pendingApprovals = 0;
   let approvedApprovals = 0;
+  // 月度 800/周六是「当月已批」准入闸：closed（已结清）仍占当月名额，
+  // 只有同月退款恢复；expired/rejected/cancelled 不占。
   for (const a of approvals) {
     const amount = Number(a.approved_amount) || 0;
     if (a.status === 'approved') approvedApprovals += 1;
     if (a.status === 'pending') pendingApprovals += 1;
-    if (a.status !== 'approved') continue;
+    if (a.status !== 'approved' && a.status !== 'closed') continue;
     if (a.type === 'normal') monthlyRegularApproved += amount;
     else if (a.type === 'additional') monthlyAdditionalApproved += amount;
   }
@@ -82,26 +86,44 @@ async function getSummary(year, month) {
        FROM special_budget_events e
        JOIN special_budget_schedules sc ON sc.id = e.schedule_id
        JOIN special_budget_approvals a ON a.id = e.approval_id
-      WHERE e.event_type = 'refund' AND a.type = 'normal' AND a.status = 'approved'
+      WHERE e.event_type = 'refund' AND a.type = 'normal'
+        AND a.status IN ('approved', 'closed')
         AND a.applied_at >= ? AND a.applied_at < ?
         AND e.at >= ? AND e.at < ?`,
     [bounds.start, bounds.end, bounds.start, bounds.end]);
   monthlyRegularApproved = R.round2(Math.max(0, monthlyRegularApproved - (Number(sameMonthRefund && sameMonthRefund.s) || 0)));
 
-  // 年度口径：分期计划按“所属年”占用；已释放/已退款不再占用。
-  // committed = 计划总额 - 已释放 - 已退款；已付款但未退款仍占用。
-  let scheduleTotal = 0;
-  let annualPaid = 0;
-  let annualRefunded = 0;
-  let annualReleased = 0;
+  // 年度占用（v3.2.8 混合口径，与 A.committedForYear 一致）：
+  //  - 多期排期：SUM − 已释放 − 已退款（按排期所属年）
+  //  - 单期仍 approved：占授权 first_year 全额（不看排期金额）
+  //  - 单期 closed/expired：只占已付未退
+  let multiTotal = 0, multiReleased = 0, multiRefunded = 0;
+  let singleSettledPaid = 0;
+  let annualPaid = 0, annualRefunded = 0, annualReleased = 0;
   for (const s of schedules) {
     const amount = Number(s.amount) || 0;
     const refund = Number(s.refund_amount) || 0;
-    scheduleTotal += amount;
+    const multi = Number(s.installments || 1) > 1;
+    const aStatus = s.approval_status;
     annualRefunded += refund;
     if (s.status === 'released') annualReleased += amount;
     if (s.paid_at) annualPaid += amount;
+    if (multi) {
+      multiTotal += amount;
+      if (s.status === 'released') multiReleased += amount;
+      multiRefunded += refund;
+    } else if (aStatus === 'closed' || aStatus === 'expired') {
+      if (s.paid_at && s.status !== 'released') singleSettledPaid += amount - refund;
+    }
   }
+
+  const singleActiveRow = await db.one(
+    `SELECT COALESCE(SUM(approved_amount), 0) AS s
+       FROM special_budget_approvals
+      WHERE status = 'approved' AND COALESCE(installments, 1) <= 1
+        AND first_year = ?`,
+    [year]);
+  const singleActive = Number(singleActiveRow && singleActiveRow.s) || 0;
 
   const dueRow = await db.one(
     `SELECT COALESCE(SUM(amount), 0) AS due
@@ -110,7 +132,8 @@ async function getSummary(year, month) {
     [year, month]);
 
   const annualCap = R.round2(config.annual_cap);
-  const annualCommitted = R.round2(Math.max(0, scheduleTotal - annualReleased - annualRefunded));
+  const multiOcc = Math.max(0, multiTotal - multiReleased - multiRefunded);
+  const annualCommitted = R.round2(multiOcc + singleActive + singleSettledPaid);
   const annualRemaining = R.round2(annualCap - annualCommitted);
   const monthlyCap = R.round2(config.monthly_regular_cap);
   const monthlyRegularAvailable = R.round2(Math.max(0, monthlyCap - monthlyRegularApproved));
@@ -141,7 +164,7 @@ async function getSummary(year, month) {
     calculation: {
       rule_version: config.rule_version,
       scope: 'global',
-      annual_committed: '计划总额 - 已释放 - 已退款',
+      annual_committed: '多期排期(总额−已释放−已退款) + 单期在批授权 + 单期已结清实付',
       annual_remaining: '年度上限 - 年度已占用',
       monthly_regular_available: 'max(0, 月度常规上限 - 本月普通申请已批金额)',
       note: '大额采购与周六追加不占月度常规 800；周六追加另受年度上限×10% 的单日上限约束',

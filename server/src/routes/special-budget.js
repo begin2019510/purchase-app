@@ -271,6 +271,18 @@ router.route('/special-budget/approvals/:id/unlink-order')
   }))
   .all(methodNotAllowed('POST'));
 
+// 承诺随实付下调（v3.2.8）：金额修正一律 adjust，refund 只留真退货
+router.route('/special-budget/approvals/:id/adjust')
+  .post(handle(async req => {
+    const body = bodyOf(req);
+    const key = idemKeyOf(req, body);
+    return A.adjust({
+      username: req.username, id: req.params.id, orderId: body.orderId,
+      amount: body.amount, reason: body.reason, idemKey: key, ip: clientIP(req),
+    });
+  }))
+  .all(methodNotAllowed('POST'));
+
 // ---------------- 付款 / 退款（v3.2.2） ----------------
 router.route('/special-budget/orders/:orderId/pay')
   .post(handle(async req => {
