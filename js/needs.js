@@ -58,6 +58,268 @@ function needSpend(n) {
     return s + (Number(o['实付']) || 0) * (Number(o['数量']) || 1);
   }, 0);
 }
+
+// ===== 虚拟商品聚合与月度审计（v3.2.9）=====
+// 采购页把 API/云服务/会员/软件等小额虚拟采购收进一个文件夹，按子单逐笔按月审计。
+// 口径与 needSpend 完全一致：仅 ACTIVE_BUY 且非特殊预算的「实付 × 数量」计入合计。
+const VIRTUAL_CATEGORIES = ['API', '云服务', '会员', '软件'];
+// 这些平台名只是「购买渠道」，不能当服务商；遇到时往供应商名/需求名里找
+const VIRTUAL_GENERIC_PLATFORMS = [
+  '', '其他', 'other', '京东', '淘宝', '天猫', '拼多多', '抖音', '超市',
+  '线下', '实体店', '官方', '官网', '待定', '暂无', '未知',
+];
+// 已知虚拟服务商：既是识别依据，也是分组/筛选的规范名
+const VIRTUAL_VENDOR_ALIASES = [
+  { name: 'MiMo', keys: ['mimo', 'xiaomimimo', '小米mimo', '小米 mimo'] },
+  { name: 'DeepSeek', keys: ['deepseek', '深度求索'] },
+  { name: '阿里云', keys: ['阿里云', 'aliyun', 'alibaba cloud', '阿里千问', '通义千问', 'qwen'] },
+  { name: '腾讯云', keys: ['腾讯云', 'tencentcloud', 'qcloud'] },
+  { name: 'OpenAI', keys: ['openai', 'chatgpt'] },
+  { name: 'Anthropic', keys: ['anthropic', 'claude'] },
+  { name: 'Gemini', keys: ['gemini', 'google ai', '谷歌ai'] },
+  { name: 'AWS', keys: ['aws', 'amazon web services', '亚马逊云'] },
+  { name: '夸克', keys: ['夸克', 'quark'] },
+  { name: '硅基流动', keys: ['硅基流动', 'siliconflow', 'silicon flow'] },
+  { name: 'OpenRouter', keys: ['openrouter'] },
+  { name: '智谱', keys: ['智谱', 'zhipu', 'glm'] },
+  { name: 'Kimi', keys: ['kimi', 'moonshot', '月之暗面'] },
+  { name: '华为云', keys: ['华为云', 'huaweicloud'] },
+  { name: '百度智能云', keys: ['百度智能云', '百度云', 'baidu cloud'] },
+  { name: '火山引擎', keys: ['火山引擎', 'volcengine'] },
+  { name: '讯飞', keys: ['讯飞', 'iflytek'] },
+];
+
+function _vgNorm(v) {
+  return String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, ' ');
+}
+function _vgAscii(ch) { return /[a-z0-9]/.test(ch || ''); }
+// anywhere=false：平台/词组开头匹配；anywhere=true：供应商名里任意位置命中，但 ASCII 词需边界
+function _vgAliasFor(text, anywhere) {
+  const t = _vgNorm(text);
+  if (!t) return '';
+  for (let i = 0; i < VIRTUAL_VENDOR_ALIASES.length; i++) {
+    const item = VIRTUAL_VENDOR_ALIASES[i];
+    for (let j = 0; j < item.keys.length; j++) {
+      const key = _vgNorm(item.keys[j]);
+      if (!key) continue;
+      if (!anywhere) {
+        if (t === key) return item.name;
+        if (t.indexOf(key) === 0) {
+          const after = t.charAt(key.length);
+          // ASCII 别名必须以非字母数字结尾（aws 不能命中 awsome）
+          if (!_vgAscii(key.charAt(key.length - 1)) || !_vgAscii(after)) return item.name;
+        }
+        continue;
+      }
+      let from = 0, hit = -1;
+      while ((hit = t.indexOf(key, from)) >= 0) {
+        const before = hit > 0 ? t.charAt(hit - 1) : '';
+        const after = t.charAt(hit + key.length);
+        if ((!_vgAscii(key.charAt(0)) || !_vgAscii(before))
+          && (!_vgAscii(key.charAt(key.length - 1)) || !_vgAscii(after))) {
+          return item.name;
+        }
+        from = hit + 1;
+      }
+    }
+  }
+  return '';
+}
+function _vgIsVirtualCategory(c) {
+  const t = _vgNorm(c);
+  return VIRTUAL_CATEGORIES.some(function (x) { return _vgNorm(x) === t; });
+}
+function _vgFlag(n) { return !!n && (n['虚拟'] === '1' || n['虚拟'] === 1 || n['虚拟'] === true); }
+function _vgGenericPlatform(p) { return VIRTUAL_GENERIC_PLATFORMS.indexOf(_vgNorm(p)) >= 0; }
+
+// 虚拟需求识别：显式标记 → 分类 → 供应商平台命中 → 供应商名命中。
+// 不扫需求名，避免把「阿里云联名水杯」这类实体采购误折叠。
+function isVirtualNeed(n) {
+  if (!n) return false;
+  if (_vgFlag(n)) return true;
+  if (_vgIsVirtualCategory(n['分类'])) return true;
+  const sups = n.suppliers || [];
+  for (let i = 0; i < sups.length; i++) {
+    if (_vgAliasFor(sups[i] && sups[i]['平台'], false)) return true;
+    if (_vgAliasFor(sups[i] && sups[i]['谁'], true)) return true;
+  }
+  return false;
+}
+
+// 与 needSpend 同口径的单笔金额
+function virtualOrderAmount(o) {
+  if (!o || !isActiveBuy(o['状态']) || isSpecialOrder(o)) return 0;
+  return (Number(o['实付']) || 0) * (Number(o['数量']) || 1);
+}
+
+function _vgSupplierOf(n, o) {
+  const sups = (n && n.suppliers) || [];
+  function byId(id) {
+    if (id == null || id === '') return null;
+    for (let i = 0; i < sups.length; i++) { if (String(sups[i].id) === String(id)) return sups[i]; }
+    return null;
+  }
+  let s = o ? byId(o.supplierId) : null;
+  if (!s && n) {
+    const ids = Array.isArray(n['定点供应商IDs']) ? n['定点供应商IDs'] : [];
+    s = byId(n['定点供应商ID']) || byId(ids[0]) || sups[0] || null;
+  }
+  return s;
+}
+function _vgMeaningfulName(name) {
+  const t = _vgNorm(name);
+  if (!t || t.length > 40) return '';
+  const bad = ['api', 'api充值', '商家', '店铺', '官方', '官方旗舰店', '其他', '未知', '无', '-', '—'];
+  return bad.indexOf(t) >= 0 ? '' : String(name).trim();
+}
+// 服务商规范名：平台 > 供应商名别名 > 需求名别名 > 供应商名 > 其他
+function virtualVendorFor(n, o) {
+  const s = _vgSupplierOf(n, o);
+  const platform = s ? String(s['平台'] || '').trim() : '';
+  if (platform && !_vgGenericPlatform(platform)) return _vgAliasFor(platform, false) || platform;
+  let v = _vgAliasFor(s && s['谁'], true);
+  if (!v) v = _vgAliasFor(n && n['名称'], true);
+  if (!v) v = _vgMeaningfulName(s && s['谁']);
+  return v || '其他';
+}
+
+// 北京时间安全的日期拆分：数字毫秒 / ISO 带时区 / 纯日期字符串
+function virtualDateInfo(v) {
+  const bad = { ym: '未设置日期', md: '', sort: -Infinity };
+  if (v == null || v === '') return bad;
+  function fromMs(ms) {
+    const dt = new Date(ms + 8 * 3600000);
+    if (isNaN(dt.getTime())) return null;
+    return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+  }
+  let parts = null;
+  if (typeof v === 'number' && isFinite(v)) {
+    parts = fromMs(v);
+  } else {
+    const s = String(v).trim();
+    if (!s) return bad;
+    if (/^\d{10,13}$/.test(s)) {
+      parts = fromMs(s.length === 10 ? Number(s) * 1000 : Number(s));
+    } else if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s) && /^\d{4}-/.test(s)) {
+      parts = fromMs(Date.parse(s));
+    } else {
+      // 后端格式是「YYYY-MM-DD HH:mm」的北京时间，直接取日期，避免本地时区二次换算
+      const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ]|$)/.exec(s);
+      if (m) parts = { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
+    }
+  }
+  if (!parts || !parts.y || !parts.m || !parts.d) return bad;
+  const pad = function (x) { return String(x).padStart(2, '0'); };
+  return {
+    ym: parts.y + '-' + pad(parts.m),
+    md: pad(parts.m) + '-' + pad(parts.d),
+    sort: Date.UTC(parts.y, parts.m - 1, parts.d),
+  };
+}
+
+function _vgRowCmp(a, b) {
+  const am = a.ym === '未设置日期', bm = b.ym === '未设置日期';
+  if (am !== bm) return am ? 1 : -1;
+  if (a.ym !== b.ym) return String(b.ym).localeCompare(String(a.ym));
+  if (b.sort !== a.sort) return b.sort - a.sort;
+  return String(a.name).localeCompare(String(b.name))
+    || String(a.orderId).localeCompare(String(b.orderId))
+    || String(a.needId).localeCompare(String(b.needId));
+}
+
+// 每个子单一行（无子单需求给一条合成行），月份取购买日期（东八区）
+function buildVirtualAuditRows(vNeeds) {
+  const rows = [];
+  (vNeeds || []).forEach(function (n) {
+    if (!n) return;
+    const orders = n.orders || [];
+    const base = {
+      needId: String(n.id || ''),
+      name: n['名称'] || '',
+      category: n['分类'] || '',
+      note: n['备注'] || '',
+    };
+    if (!orders.length) {
+      const di = virtualDateInfo(n['创建时间']);
+      rows.push({
+        needId: base.needId, orderId: '',
+        name: base.name, category: base.category, note: base.note,
+        vendor: virtualVendorFor(n, null),
+        amount: 0, counted: false,
+        status: n['状态'] || '', special: false, synthetic: true,
+        ym: di.ym, dateLabel: di.md, sort: di.sort,
+      });
+      return;
+    }
+    orders.forEach(function (o) {
+      if (!o) return;
+      const di = virtualDateInfo(o['日期'] != null ? o['日期'] : (o['创建时间'] || n['创建时间']));
+      const counted = isActiveBuy(o['状态']) && !isSpecialOrder(o);
+      rows.push({
+        needId: base.needId, orderId: String(o.id || ''),
+        name: base.name, category: base.category,
+        note: String(o['备注'] || base.note || ''),
+        vendor: virtualVendorFor(n, o),
+        amount: counted ? virtualOrderAmount(o) : 0,
+        counted: counted,
+        status: o['状态'] || '',
+        special: isSpecialOrder(o),
+        synthetic: false,
+        ym: di.ym, dateLabel: di.md, sort: di.sort,
+      });
+    });
+  });
+  rows.sort(_vgRowCmp);
+  return rows;
+}
+
+// 月度汇总：count/amount 只统计 counted 行；只有未计入行的月份也保留，明细仍可看
+function summarizeVirtualAudit(rows) {
+  const byMonth = {};
+  (rows || []).forEach(function (r) {
+    if (!byMonth[r.ym]) byMonth[r.ym] = { month: r.ym, count: 0, amount: 0, rows: [], vendorMap: {} };
+    const g = byMonth[r.ym];
+    g.rows.push(r);
+    if (!r.counted) return;
+    g.count += 1;
+    g.amount += r.amount;
+    if (!g.vendorMap[r.vendor]) g.vendorMap[r.vendor] = { vendor: r.vendor, count: 0, amount: 0 };
+    g.vendorMap[r.vendor].count += 1;
+    g.vendorMap[r.vendor].amount += r.amount;
+  });
+  const out = Object.keys(byMonth).map(function (k) {
+    const g = byMonth[k];
+    const vendors = Object.keys(g.vendorMap).map(function (v) { return g.vendorMap[v]; });
+    vendors.sort(function (a, b) { return b.amount - a.amount || String(a.vendor).localeCompare(String(b.vendor)); });
+    return { month: g.month, count: g.count, amount: g.amount, rows: g.rows, vendors: vendors };
+  });
+  out.sort(function (a, b) {
+    const am = a.month === '未设置日期', bm = b.month === '未设置日期';
+    if (am !== bm) return am ? 1 : -1;
+    return String(b.month).localeCompare(String(a.month));
+  });
+  return out;
+}
+
+// 服务商筛选选项（含只有未计入行的服务商，金额 0）
+function virtualVendorOptions(rows) {
+  const map = {};
+  (rows || []).forEach(function (r) {
+    if (!map[r.vendor]) map[r.vendor] = { vendor: r.vendor, count: 0, amount: 0, rows: [] };
+    const v = map[r.vendor];
+    v.rows.push(r);
+    if (r.counted) { v.count += 1; v.amount += r.amount; }
+  });
+  return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) {
+    return b.amount - a.amount || b.count - a.count || String(a.vendor).localeCompare(String(b.vendor));
+  });
+}
+function virtualAuditTotal(rows) {
+  return (rows || []).reduce(function (s, r) { return s + (r.counted ? r.amount : 0); }, 0);
+}
+function virtualAuditCount(rows) {
+  return (rows || []).reduce(function (s, r) { return s + (r.counted ? 1 : 0); }, 0);
+}
 // 加权总分（与服务端 weightedTotal 同口径）：未打分维度分子按 0、权重仍进分母
 function supplierWeightedTotal(dims, scores) {
   const d = Array.isArray(dims) && dims.length ? dims : NEED_DEFAULT_DIMS;
@@ -865,4 +1127,9 @@ App.needs = {
   deleteNeed: deleteNeed, needSpend: needSpend, needBudgetText: needBudgetText,
   isActiveBuy: isActiveBuy, supplierWeightedTotal: supplierWeightedTotal, needDims: needDims,
   findNeed: findNeed, needImgSrc: needImgSrc,
+  isVirtualNeed: isVirtualNeed, virtualOrderAmount: virtualOrderAmount,
+  virtualVendorFor: virtualVendorFor, virtualDateInfo: virtualDateInfo,
+  buildVirtualAuditRows: buildVirtualAuditRows, summarizeVirtualAudit: summarizeVirtualAudit,
+  virtualVendorOptions: virtualVendorOptions, virtualAuditTotal: virtualAuditTotal,
+  virtualAuditCount: virtualAuditCount,
 };

@@ -161,10 +161,10 @@ function checkFrontend() {
     const cache = /var CACHE = '([^']+)'/.exec(sw);
     const utils = read('js/utils.js');
     const uv = /APP_VERSION\s*=\s*['"]([^'"]+)['"]/.exec(utils);
-    checksLocal.push({ name: 'index app-version', expected: '3.2.8', actual: mv && mv[1] });
-    checksLocal.push({ name: 'index V', expected: '3.2.8', actual: vv && vv[1] });
-    checksLocal.push({ name: 'js/utils APP_VERSION', expected: '3.2.8', actual: uv && uv[1] });
-    checksLocal.push({ name: 'sw CACHE', expected: 'purchase-cache-v201', actual: cache && cache[1] });
+    checksLocal.push({ name: 'index app-version', expected: '3.2.9', actual: mv && mv[1] });
+    checksLocal.push({ name: 'index V', expected: '3.2.9', actual: vv && vv[1] });
+    checksLocal.push({ name: 'js/utils APP_VERSION', expected: '3.2.9', actual: uv && uv[1] });
+    checksLocal.push({ name: 'sw CACHE', expected: 'purchase-cache-v202', actual: cache && cache[1] });
     try {
       const www = read('www/index.html');
       checksLocal.push({ name: 'www/index 与 index 同步', expected: true, actual: www === index });
@@ -177,7 +177,7 @@ function checkFrontend() {
   }
   const bad = checksLocal.filter(c => String(c.actual) !== String(c.expected));
   if (bad.length) failed('frontend_version', '前端版本/缓存', { diffs: bad });
-  else passed('frontend_version', '前端版本/缓存', { version: '3.2.8', cache: 'purchase-cache-v201' });
+  else passed('frontend_version', '前端版本/缓存', { version: '3.2.9', cache: 'purchase-cache-v202' });
 }
 
 async function checkMonitor() {

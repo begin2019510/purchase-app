@@ -56,7 +56,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 <div class="container">
   <div class="hero">
     <h1>❓ 帮助文档</h1>
-    <p>个人管家 v3.2.8 使用指南</p>
+    <p>个人管家 v3.2.9 使用指南</p>
   </div>
 
   <div class="toc">
@@ -251,6 +251,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
   <!-- 版本历史 -->
   <div class="section" id="changelog">
     <h2><span class="icon">📋</span> 版本历史</h2>
+    <div class="changelog-item"><div class="changelog-ver">v3.2.9 <span class="changelog-date">2026-12-03</span></div><ul class="changelog-list"><li>采购页新增「💾 虚拟商品」文件夹：mimo、DeepSeek、阿里云等小额高频采购聚合在顶部，默认折叠；实体采购按月照常显示</li><li>展开后为紧凑明细表，支持按月审计：每月笔数、合计与各服务商拆分，可按服务商筛选，点整行打开采购详情</li><li>分类为 API/云服务/会员/软件，或供应商命中 DeepSeek/MiMo/阿里云/夸克等的需求会自动归入；小米、京东、拼多多等实体渠道不会被误折叠</li><li>金额口径与采购入账一致：已下单/已到/已归档且非特殊预算才计入；退款、待下单、特殊预算仍显示但标「未计入」、金额 ¥0</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.8 <span class="changelog-date">2026-12-01</span></div><ul class="changelog-list"><li>特殊预算「关联采购单」现在会列出所有非免审的申请单与完成单：还在对比中、尚未下单的申请单按供应商报价直接可选，已归档的完成单也能关联</li><li>关联未下单申请单时，会按所选供应商报价定点该供应商并补建一张待下单采购单；若关联校验失败会自动撤销补建单，不留脏数据</li><li>关联已归档完成单前会提示：其历史金额将从一般预算统计转入特殊预算</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.6 <span class="changelog-date">2026-12-01</span></div><ul class="changelog-list"><li>特殊预算「关联采购单」会列出最近被隐藏的极速免审单名称与日期，并说明极速单不能关联；打开选择器时总是拉取最新采购数据</li><li>可关联订单都较旧时会提示：先在采购页用普通采购（非极速）下单，再回来关联</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.5 <span class="changelog-date">2026-11-28</span></div><ul class="changelog-list"><li>新增「试运行监控」：审计页顶部集中展示年度/月度/周六上限、对账差异、逾期分期与缺失快照，19 项检查一目了然（仅管理员可见，只读）</li><li>新增切换预检与日对账脚本：切换前只读核对库表、配置、开关与前端版本；试运行期间每天只读生成对账结论</li><li>配套切换检查表、回滚手册、问题清单与 Go/No-Go 文档，为 12-01 试运行做准备</li></ul></div>
@@ -299,7 +300,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 
   <div style="text-align:center;margin-top:20px">
     <a href="/" class="back-btn">🏠 返回主页</a>
-    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.8 · 2026</p>
+    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.9 · 2026</p>
     <p style="font-size:12px;margin-top:8px"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖ICP备2026035353号</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=34012202341289" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖公网安备34012202341289号</a></p>
   </div>
 </div>

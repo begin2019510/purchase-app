@@ -19,6 +19,11 @@
 // app.js - App Init, Core Render, Pull-to-Refresh, Events
 let items=[], expenses=[];
 let currentStatusFilter='全部',currentCatFilter='全部';
+// 虚拟商品文件夹（v3.2.9）：服务商筛选 + 折叠状态持久化 + 搜索自动展开去重
+let currentVirtualVendor='全部';
+let virtualFolderOpen=false;
+try{virtualFolderOpen=localStorage.getItem('purchase_virtual_open')==='1'}catch(e){}
+let virtualAutoMatchCount=0;
 let batchMode=false,selectedIds=new Set();
 let currentTab=localStorage.getItem('activeTab')||'purchase';
 let logDateState=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
@@ -540,6 +545,13 @@ function renderPurchase(){
   if(currentStatusFilter!=='全部')f=f.filter(n=>n['状态']===currentStatusFilter);
   if(currentCatFilter!=='全部')f=f.filter(n=>n['分类']===currentCatFilter);
   const sorted=[...f].sort((a,b)=>String(b['创建时间']||'').localeCompare(String(a['创建时间']||'')));
+  // 虚拟采购单独收进顶部文件夹；实体采购仍按月出卡片
+  const virtualNeeds=sorted.filter(isVirtualNeed);
+  const normalNeeds=sorted.filter(n=>!isVirtualNeed(n));
+  // 搜索命中虚拟条目时自动展开一次；手动收起后继续输入不反复弹开
+  const _vgMatches=q?virtualNeeds.length:0;
+  if(q&&_vgMatches>0&&virtualAutoMatchCount===0)virtualFolderOpen=true;
+  virtualAutoMatchCount=_vgMatches;
   const cats=['全部',...new Set(needsList.map(n=>n['分类']).filter(Boolean))];
   const filterEl=document.getElementById('statusChips');
   filterEl.innerHTML=NEED_STATUSES.map(s=>{const active=s===currentStatusFilter;const n=s==='全部'?needsList.length:needsList.filter(x=>x['状态']===s).length;return`<button type="button" class="chip ${active?'active':''}" data-filter-kind="status" data-filter-value="${escAttr(s)}" aria-pressed="${active}">${esc(s)} <span>${n}</span></button>`}).join('')+'<span class="filter-separator" aria-hidden="true"></span>'+cats.map(c=>{const active=c===currentCatFilter;return`<button type="button" class="chip ${active?'active':''}" data-filter-kind="category" data-filter-value="${escAttr(c)}" aria-pressed="${active}">${esc(c)}</button>`}).join('');
@@ -556,9 +568,9 @@ function renderPurchase(){
   const listEl=document.getElementById('list');
   if(batchMode)listEl.classList.add('batch-mode');else listEl.classList.remove('batch-mode');
   if(!sorted.length){listEl.classList.remove('anim-stagger');listEl.dataset.enter='0';listEl.dataset.entered='1';listEl.innerHTML='<div class="empty"><div class="icon">📦</div>暂无采购需求<br>点右下角 + 提交需求</div>';return}
-  // 按创建月分组；分区 ¥ = 组内 ACTIVE_BUY 子单入账合计
-  const groups={};sorted.forEach(n=>{const m=(String(n['创建时间']||'').slice(0,7))||'未设置日期';if(!groups[m])groups[m]=[];groups[m].push(n)});
-  let html='';
+  let html=virtualNeeds.length?renderVirtualFolder(virtualNeeds):'';
+  // 实体采购按创建月分组；分区 ¥ = 组内 ACTIVE_BUY 子单入账合计（虚拟金额在文件夹内按月审计）
+  const groups={};normalNeeds.forEach(n=>{const m=(String(n['创建时间']||'').slice(0,7))||'未设置日期';if(!groups[m])groups[m]=[];groups[m].push(n)});
   for(const[month,list]of Object.entries(groups)){
     const mt=list.reduce((s,n)=>s+needSpend(n),0);
     const dm=month==='未设置日期'?month:month.replace('-','年')+'月';
@@ -614,6 +626,89 @@ function renderPurchaseCard(n){
     +'<span class="top"><span class="name">'+(icons[category]||'📦')+' '+esc(n['名称']||'')+'</span>'+(mainPrice?'<span class="price budget-price">'+esc(mainPrice)+'</span>':'')+'</span>'
     +'<span class="meta">'+meta+'</span>'
     +'</button><div class="actions"><button type="button" onclick="event.stopPropagation();openNeedEdit(\''+escAttr(id)+'\')" title="编辑" aria-label="编辑 '+escAttr(n['名称']||'需求')+'">✏️</button><button type="button" onclick="event.stopPropagation();deleteNeed(\''+escAttr(id)+'\')" title="删除" aria-label="删除 '+escAttr(n['名称']||'需求')+'">🗑️</button></div></article>';
+}
+
+// ===== 虚拟商品文件夹（v3.2.9）=====
+function _vgMonthLabel(month){
+  if(month==='未设置日期')return month;
+  const p=String(month||'').split('-');
+  return p.length===2?(p[0]+'年'+Number(p[1])+'月'):String(month||'');
+}
+function _vgStatusBadge(status){
+  const s=String(status||'').trim();
+  if(!s)return '';
+  const safe=/^[一-龥A-Za-z0-9_-]+$/.test(s)?s:'';
+  return '<span class="badge'+(safe?' badge-'+escAttr(safe):'')+'">'+esc(s)+'</span>';
+}
+function renderVirtualFolder(vNeeds){
+  const rows=buildVirtualAuditRows(vNeeds);
+  const vendors=virtualVendorOptions(rows);
+  if(currentVirtualVendor!=='全部'&&!vendors.some(v=>v.vendor===currentVirtualVendor))currentVirtualVendor='全部';
+  const filteredRows=currentVirtualVendor==='全部'?rows:rows.filter(r=>r.vendor===currentVirtualVendor);
+  const months=summarizeVirtualAudit(filteredRows);
+  const count=virtualAuditCount(rows);
+  const total=virtualAuditTotal(rows);
+  const uncounted=rows.length-count;
+  const activeVendor=vendors.find(v=>v.vendor===currentVirtualVendor)||null;
+  const filterNote=currentVirtualVendor==='全部'?''
+    :'筛选：'+esc(currentVirtualVendor)+' · '+virtualAuditCount(filteredRows)+' 笔 · '+fmtY(virtualAuditTotal(filteredRows));
+
+  const vendorChips=['<button type="button" class="vg-vendor-chip'+(!activeVendor?' active':'')+'" data-vg-vendor="全部" aria-pressed="'+(!activeVendor?'true':'false')+'" onclick="setVirtualVendor(this.dataset.vgVendor)">全部</button>']
+    .concat(vendors.map(v=>'<button type="button" class="vg-vendor-chip'+(activeVendor&&activeVendor.vendor===v.vendor?' active':'')+'" data-vg-vendor="'+escAttr(v.vendor)+'" aria-pressed="'+(activeVendor&&activeVendor.vendor===v.vendor?'true':'false')+'" onclick="setVirtualVendor(this.dataset.vgVendor)">'+esc(v.vendor)+' <span>'+v.count+'</span></button>'))
+    .join('');
+
+  const audit=months.length?months.map(g=>{
+    const vText=g.vendors.length?g.vendors.map(v=>esc(v.vendor)+' '+fmtY(v.amount)).join(' · '):(g.rows.length?'无入账':'—');
+    return '<div class="vg-audit-row">'
+      +'<div class="vg-audit-line"><span class="vg-audit-month">'+esc(_vgMonthLabel(g.month))+'</span><span class="vg-audit-count">'+g.count+' 笔</span><span class="vg-audit-amount">'+fmtY(g.amount)+'</span></div>'
+      +'<div class="vg-audit-vendors">'+vText+'</div>'
+      +'</div>';
+  }).join(''):'<div class="vg-empty">当前筛选无记录</div>';
+
+  const detail=months.map(g=>{
+    const monthRows=g.rows.map(r=>{
+      const tags=(r.special?'<span class="vg-tag vg-tag-special">特殊预算</span>':'')
+        +(r.synthetic?'<span class="vg-tag">未入账</span>':'')
+        +(!r.counted&&!r.synthetic&&!r.special?'<span class="vg-tag">未计入</span>':'');
+      const note=r.note?'<span class="vg-note">'+esc(r.note)+'</span>':'';
+      return '<button type="button" class="vg-row'+(r.counted?'':' vg-row-muted')+'" data-need-id="'+escAttr(r.needId)+'" onclick="openDetailModal(this.dataset.needId)" aria-label="打开 '+escAttr(r.name||'需求')+' 详情">'
+        +'<span class="vg-cell-date">'+esc(r.dateLabel||'—')+'</span>'
+        +'<span class="vg-cell-name"><span class="vg-name">'+esc(r.name||'未命名')+'</span>'+_vgStatusBadge(r.status)+tags+note+'</span>'
+        +'<span class="vg-cell-vendor">'+esc(r.vendor||'其他')+'</span>'
+        +'<span class="vg-cell-amount'+(r.counted?'':' zero')+'">'+fmtY(r.amount)+'</span>'
+        +'</button>';
+    }).join('');
+    return '<div class="vg-month"><div class="vg-month-head"><span>'+esc(_vgMonthLabel(g.month))+'</span><span>'+g.count+' 笔 · '+fmtY(g.amount)+'</span></div>'+monthRows+'</div>';
+  }).join('');
+
+  return '<section class="vg-folder" aria-labelledby="vgFolderTitle">'
+    +'<button type="button" class="vg-folder-head" aria-expanded="'+(virtualFolderOpen?'true':'false')+'" aria-controls="vgFolderBody" onclick="toggleVirtualFolder()">'
+    +'<span class="vg-folder-icon" aria-hidden="true">💾</span>'
+    +'<span class="vg-folder-title" id="vgFolderTitle">虚拟商品</span>'
+    +'<span class="vg-folder-meta"><b>'+count+' 笔</b> · 合计 <span class="vg-folder-total">'+fmtY(total)+'</span>'+(uncounted?'<span class="vg-folder-extra"> · '+uncounted+' 未计入</span>':'')+'</span>'
+    +'<span class="vg-folder-chevron" aria-hidden="true">›</span>'
+    +'</button>'
+    +'<div class="vg-folder-body" id="vgFolderBody"'+(virtualFolderOpen?'':' hidden')+'>'
+    +'<div class="vg-vendor-chips">'+vendorChips+'</div>'
+    +(filterNote?'<div class="vg-filter-note">'+filterNote+'</div>':'')
+    +'<div class="vg-audit"><div class="vg-audit-title"><span>月度审计</span><span>按实付 × 数量</span></div>'+audit+'</div>'
+    +'<div class="vg-table-head" aria-hidden="true"><span>日期</span><span>商品 / 状态</span><span>供应商</span><span class="right">金额</span></div>'
+    +detail
+    +'<div class="vg-footnote">合计口径：已下单/已到/已归档且非特殊预算的「实付 × 数量」；退款、取消、待下单、特殊预算显示 ¥0.00 且不计入。主列表月份合计仅含实体采购。</div>'
+    +'</div></section>';
+}
+function toggleVirtualFolder(){
+  virtualFolderOpen=!virtualFolderOpen;
+  try{localStorage.setItem('purchase_virtual_open',virtualFolderOpen?'1':'0')}catch(e){}
+  const head=document.querySelector('.vg-folder-head');
+  if(head)head.setAttribute('aria-expanded',virtualFolderOpen?'true':'false');
+  const body=document.getElementById('vgFolderBody');
+  if(body)body.hidden=!virtualFolderOpen;
+}
+function setVirtualVendor(vendor){
+  currentVirtualVendor=String(vendor||'全部');
+  render();
+  try{const chip=document.querySelector('.vg-vendor-chip.active');if(chip&&chip.focus)chip.focus({preventScroll:true})}catch(e){}
 }
 function changeLogDate(delta) {
   const parts = logDateState.split('-').map(Number);
