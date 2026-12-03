@@ -164,7 +164,7 @@ function checkFrontend() {
     checksLocal.push({ name: 'index app-version', expected: '3.2.8', actual: mv && mv[1] });
     checksLocal.push({ name: 'index V', expected: '3.2.8', actual: vv && vv[1] });
     checksLocal.push({ name: 'js/utils APP_VERSION', expected: '3.2.8', actual: uv && uv[1] });
-    checksLocal.push({ name: 'sw CACHE', expected: 'purchase-cache-v200', actual: cache && cache[1] });
+    checksLocal.push({ name: 'sw CACHE', expected: 'purchase-cache-v201', actual: cache && cache[1] });
     try {
       const www = read('www/index.html');
       checksLocal.push({ name: 'www/index 与 index 同步', expected: true, actual: www === index });
