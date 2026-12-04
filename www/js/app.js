@@ -988,6 +988,78 @@ function copyAgentLink(){
   legacyCopy(el);
   done();
 }
+
+// ===== 连接工作模式（work-mode MCP）：一次性安装链接 =====
+function openWorkModeLink(){
+  var err = document.getElementById('workModeError');
+  if (err) err.textContent = '';
+  var box = document.getElementById('workModeResult');
+  if (box) box.style.display = 'none';
+  var btn = document.getElementById('workModeBtn');
+  if (btn) btn.style.display = '';
+  var el = document.getElementById('workModeUrl');
+  if (el) el.value = '';
+  document.getElementById('workModeOverlay').classList.add('active');
+}
+function closeWorkModeLink(){
+  var box = document.getElementById('workModeResult');
+  if (box) box.style.display = 'none';
+  var el = document.getElementById('workModeUrl');
+  if (el) el.value = '';
+  document.getElementById('workModeOverlay').classList.remove('active');
+}
+async function createWorkModeLink(){
+  var btn = document.getElementById('workModeBtn');
+  var err = document.getElementById('workModeError');
+  if (err) err.textContent = '';
+  if (btn) { btn.disabled = true; btn.textContent = '生成中…'; }
+  try {
+    var req = function(t){
+      return fetch(API_BASE + '/api/auth?action=work-mode-ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + t },
+        body: '{}',
+      });
+    };
+    var r = await req(getPin());
+    if (r.status === 401) {
+      var nt = await refreshAccessToken();
+      if (nt) r = await req(nt);
+    }
+    var d = await r.json().catch(function(){ return {}; });
+    if (!r.ok || !d || !d.url) throw new Error((d && (d.message || d.error)) || ('HTTP ' + r.status));
+    document.getElementById('workModeUrl').value = d.url;
+    var expTxt = '10 分钟内有效、只能使用一次';
+    if (d.expiresAt) {
+      var dt = new Date(d.expiresAt);
+      if (!isNaN(dt.getTime())) {
+        expTxt = '有效期至 ' + dt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + '（只能使用一次）';
+      }
+    }
+    document.getElementById('workModeExp').textContent = expTxt;
+    document.getElementById('workModeResult').style.display = '';
+    if (btn) btn.style.display = 'none';
+    copyWorkModeLink();
+  } catch (e) {
+    if (err) err.textContent = '生成失败：' + (e && e.message ? e.message : '请稍后重试');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '生成安装链接'; }
+  }
+}
+function copyWorkModeLink(){
+  var el = document.getElementById('workModeUrl');
+  if (!el || !el.value) return;
+  var done = function(){ toast('工作模式安装链接已复制，请立即发给 agent'); };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(el.value).then(done).catch(function(){ legacyCopy(el); done(); });
+      return;
+    }
+  } catch (e) { /* fall through */ }
+  legacyCopy(el);
+  done();
+}
+
 function legacyCopy(el){
   try { el.focus(); el.select(); document.execCommand('copy'); } catch (e) { /* ignore */ }
 }
@@ -1065,6 +1137,7 @@ function settingsAction(action){
     case 'specialBudget': openSpecialBudget(); break;
     case 'claude': openClaudeChat(); break;
     case 'agent': openAgentLink(); break;
+    case 'workMode': openWorkModeLink(); break;
     case 'changePassword': openChangePassword(); break;
     case 'darkMode': toggleDarkMode(); break;
     case 'background': toggleBgPicker(); break;
