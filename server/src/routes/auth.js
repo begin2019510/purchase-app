@@ -43,6 +43,37 @@ function safeEqual(a, b) {
   const bb = Buffer.from(String(b || ''));
   return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
 }
+// ===== work-mode-mcp 内部口（改密联动 / App 发安装链接）=====
+// 密钥边界：只读 server.env 的 WORK_*，不读 work 侧 .env；失败不阻断主流程。
+async function workMcpFetch(pathname, body, timeoutMs = 3000) {
+  const base = String(cfg.WORK_MCP_BASE || 'http://127.0.0.1:3110').replace(/\/+$/, '');
+  const token = cfg.WORK_INTERNAL_TOKEN || '';
+  if (!token) throw new Error('WORK_INTERNAL_TOKEN 未配置');
+  const res = await fetch(base + pathname, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Work-Internal': token },
+    body: JSON.stringify(body || {}),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+  return data;
+}
+
+async function revokeWorkModeUser(username) {
+  if (!cfg.WORK_INTERNAL_TOKEN) {
+    console.error('work-mode revoke skipped: WORK_INTERNAL_TOKEN empty');
+    return null;
+  }
+  try {
+    return await workMcpFetch('/internal/revoke-user', { username });
+  } catch (e) {
+    // 改密/删用户本身必须成功；work 不可达只记日志，可手动 revoke-user 兜底
+    console.error('work-mode revoke-user failed:', username, e.message);
+    return null;
+  }
+}
+
 async function issueTokens(userId, username) {
   const token = createJWT({ username }, cfg.JWT_SECRET, 24);
   const refreshToken = crypto.randomUUID();
@@ -201,6 +232,8 @@ router.all('/auth', async (req, res, next) => {
       await db.exec('DELETE FROM login_fails WHERE ip = ?', [ip]);
       const t = await issueTokens(user.id, user.username);
       await H.logOp(user.username, 'change_password', '修改密码', ip);
+      // 对齐「改密后 MCP 立即失效」：同步吊销 work-mode 绑定该用户 OAuth client（失败不阻断）
+      await revokeWorkModeUser(user.username);
       return res.json({ ok: true, token: t.token, refreshToken: t.refreshToken, username: user.username });
     }
 
@@ -242,6 +275,28 @@ router.all('/auth', async (req, res, next) => {
       const t = await issueTokens(row.user_id, row.username);
       await H.logOp(row.username, 'agent_install', '通过一次性安装链接授权 Agent', ip);
       return res.json({ ok: true, token: t.token, refreshToken: t.refreshToken, username: row.username });
+    }
+
+    // ===== work-mode（工作模式 MCP）一次性安装链接 =====
+    // 登录用户生成 → purchase-server 调 work-mode /internal/link（票据绑 username）
+    // 外部 agent 打开 https://work.121212121.top/agent#t=… 完成 OAuth；改密/删用户会 revoke-user
+    if (action === 'work-mode-ticket') {
+      const payload = req.user || {};
+      if (!payload.username) return res.status(401).json({ error: '未登录' });
+      const user = await getUser(payload.username);
+      if (!user) return res.status(401).json({ error: '账号不存在' });
+      if (!cfg.WORK_INTERNAL_TOKEN) {
+        return res.status(503).json({ error: 'work_mcp_unavailable', message: '工作模式未配置（WORK_INTERNAL_TOKEN）' });
+      }
+      let out;
+      try {
+        out = await workMcpFetch('/internal/link', { note: 'app-settings', username: user.username });
+      } catch (e) {
+        return res.status(502).json({ error: 'work_mcp_unavailable', message: '工作模式服务不可达：' + e.message });
+      }
+      if (!out || !out.url) return res.status(502).json({ error: 'work_mcp_unavailable', message: '未返回安装链接' });
+      await H.logOp(user.username, 'work_mode_ticket', '生成工作模式 MCP 安装链接', ip);
+      return res.json({ ok: true, url: out.url, expiresAt: out.expiresAt || null });
     }
 
     if (action === 'refresh') {
@@ -383,6 +438,8 @@ router.all('/auth', async (req, res, next) => {
       // 数据库提交成功后再删磁盘图片目录；失败只记录，不回滚数据
       try { require('../lib/images').deleteUserDir(username); } catch (e) {}
       await H.logOp(req.user.username, 'delete_user', '删除用户: ' + username, ip);
+      // 删用户后同步吊销其 work-mode OAuth client（失败只日志）
+      await revokeWorkModeUser(username);
       return res.json({ ok: true, message: `用户 ${username} 及其数据已全部删除` });
     }
 

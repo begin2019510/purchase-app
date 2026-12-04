@@ -56,4 +56,7 @@ module.exports = {
   CLOUDCLI_JWT_SECRET: srvEnv.CLOUDCLI_JWT_SECRET || '',
   CLOUDCLI_USER: srvEnv.CLOUDCLI_USER || 'zltdlb',
   CLOUDCLI_USER_ID: Number(srvEnv.CLOUDCLI_USER_ID || 1),
+  // work-mode-mcp 内部口（仅 127.0.0.1 + 专用 token；与 SERVICE_TOKEN 分键）
+  WORK_MCP_BASE: process.env.WORK_MCP_BASE || srvEnv.WORK_MCP_BASE || 'http://127.0.0.1:3110',
+  WORK_INTERNAL_TOKEN: srvEnv.WORK_INTERNAL_TOKEN || '',
 };
