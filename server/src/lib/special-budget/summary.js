@@ -30,7 +30,7 @@ async function getSummary(year, month) {
 
   const bounds = monthBounds(year, month);
 
-  const [approvals, schedules, cashRow, refundRow, futureRows] = await Promise.all([
+  const [approvals, schedules, cashRow, refundRow, futureRows, cashEvents] = await Promise.all([
     db.query(
       `SELECT type, status, requested_amount, approved_amount, applied_at, approved_at
          FROM special_budget_approvals
@@ -62,6 +62,13 @@ async function getSummary(year, month) {
         WHERE year > ? AND status IN ('planned', 'overdue')
         GROUP BY year ORDER BY year`,
       [year]),
+    // 日级特批现金事件：前端区间小结/年报按发生时刻切窗，与 report.js 同口径
+    db.query(
+      `SELECT event_type, amount, at
+         FROM special_budget_events
+        WHERE event_type IN ('pay','refund') AND at >= ? AND at < ?
+        ORDER BY at`,
+      [bounds.start, bounds.end]),
   ]);
 
   let monthlyRegularApproved = 0;
@@ -158,6 +165,12 @@ async function getSummary(year, month) {
       monthly_additional_approved: R.round2(monthlyAdditionalApproved),
       monthly_installment_due: R.round2(Number(dueRow && dueRow.due) || 0),
       monthly_cash: monthlyCash,
+      // 日级 pay−refund 事件（按 at 落在当月）；与 monthly_cash 同源，供区间切窗
+      cash_events: (cashEvents || []).map(e => ({
+        event_type: e.event_type,
+        amount: R.round2(Number(e.amount) || 0),
+        at: e.at instanceof Date ? e.at.toISOString() : String(e.at || ''),
+      })),
       future_commitments: (futureRows || []).map(r => ({ year: Number(r.year), amount: R.round2(r.amount) })),
       approvals: { pending: pendingApprovals, approved: approvedApprovals },
     },

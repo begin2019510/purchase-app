@@ -328,9 +328,13 @@ function openReportModal(period){
   html+='<div class="report-hero-num" style="margin-top:4px">¥'+Number(d.total||0).toLocaleString('zh-CN')+'</div>';
   html+='<div style="margin-top:8px;font-size:14px;font-weight:700;color:'+deltaColor+'">较'+esc(d.prevLabel||'')+' '+esc(d.deltaText||'')+'</div>';
   html+='</div>';
-  html+='<div class="report-cells" style="margin:14px 0">';
+  var specialCell = Number(d.special||0);
+  html+='<div class="report-cells" style="margin:14px 0'+(specialCell?';grid-template-columns:repeat(4,1fr)':'')+'">';
   html+='<div class="report-cell"><div style="font-size:11px;color:var(--muted)">采购</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">¥'+Number(d.buy||0).toLocaleString('zh-CN')+'</div></div>';
   html+='<div class="report-cell"><div style="font-size:11px;color:var(--muted)">记账</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">¥'+Number(d.exp||0).toLocaleString('zh-CN')+'</div></div>';
+  if(specialCell){
+    html+='<div class="report-cell"><div style="font-size:11px;color:var(--muted)">特批</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">¥'+specialCell.toLocaleString('zh-CN')+'</div></div>';
+  }
   html+='<div class="report-cell"><div style="font-size:11px;color:var(--muted)">笔数</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">'+Number(d.count||0)+'</div></div>';
   html+='</div>';
   if(d.topDay){
@@ -343,8 +347,15 @@ function openReportModal(period){
   if(d.budget&&d.budget.total>0){
     var pct=Math.min(Number(d.budget.pct||0),100);
     var bc=pct>90?'var(--red)':pct>70?'var(--orange)':'var(--green)';
+    var b=d.budget;
+    var bSub='可用池 ¥'+Number(b.available||0).toLocaleString('zh-CN')
+      +' · 一般已用 ¥'+Number(b.generalUsed||0).toLocaleString('zh-CN');
+    if(Number(b.fixed||0)>0)bSub+=' · 扣固定 ¥'+Number(b.fixed).toLocaleString('zh-CN');
+    if(Number(b.installment||0)>0)bSub+=' · 扣分期 ¥'+Number(b.installment).toLocaleString('zh-CN');
+    if(Number(b.special||0)>0)bSub+=' · 特批 ¥'+Number(b.special).toLocaleString('zh-CN');
     html+='<div style="background:var(--card);border-radius:14px;padding:14px;box-shadow:var(--shadow-1);margin-bottom:12px">';
-    html+='<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px"><span style="color:var(--muted)">预算 ¥'+Number(d.budget.total).toLocaleString('zh-CN')+'</span><span style="font-weight:700;color:'+bc+'">已用 '+d.budget.pct+'%</span></div>';
+    html+='<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span style="color:var(--muted)">一般预算 ¥'+Number(b.total).toLocaleString('zh-CN')+'</span><span style="font-weight:700;color:'+bc+'">一般已用 '+d.budget.pct+'%</span></div>';
+    html+='<div style="font-size:11px;color:var(--muted);margin-bottom:8px">'+bSub+'</div>';
     html+='<div style="height:8px;background:rgba(120,120,128,.14);border-radius:4px;overflow:hidden"><div style="width:'+pct+'%;height:100%;background:'+bc+';border-radius:4px"></div></div>';
     html+='</div>';
   }
@@ -467,9 +478,12 @@ async function loadAll(){
       loadBudgetFromServer().catch(function(err){_log("budget error: "+err.message);return null}),
       loadTodos().catch(function(err){_log("todo err: "+err.message);return null}),
       (typeof loadProjects==='function'?loadProjects():Promise.resolve()).catch(function(e){_log("projects err: "+e.message)}),
-      // 特殊净现金：进月总预算池（getBudgetPool 同步读缓存，这里异步预取）
+      // 特殊净现金：只进合计展示（getBudgetPool 同步读缓存）；当月 + 本年已过月份供仪表盘/区间
       (App.api && App.api.prefetchSpecialCash
         ? App.api.prefetchSpecialCash((typeof getThisMonth==='function'?getThisMonth():'')).catch(function(){return null})
+        : Promise.resolve()),
+      (App.api && App.api.prefetchSpecialCashYear
+        ? App.api.prefetchSpecialCashYear((typeof getThisMonth==='function'?getThisMonth():'').slice(0,4)).catch(function(){return null})
         : Promise.resolve())
     ]);
     // 次要数据有变化才补一帧渲染（无变化零打扰）

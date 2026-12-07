@@ -283,8 +283,20 @@ async function saveRecurringData() {
     });
   } catch (e) { console.error('saveRecurring error:', e); }
 }
-function getFixedExpenseTotal() {
-  return (_recurringData.items || []).filter(i => i.active).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+// 固定扣减 = max(周期性 active 合计, 当月 [固定] 流水合计)。
+// 只用周期项时，孤儿 [固定] 记账会从预算身份里消失；只用流水时，本月尚未生成的周期项又会被漏扣。
+function getFixedExpenseTotal(month) {
+  var recurring = (_recurringData.items || []).filter(i => i.active).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  var m = month || (typeof getThisMonth === 'function' ? getThisMonth() : '');
+  if (!m) return recurring;
+  var notes = 0;
+  (expenses || []).forEach(function (e) {
+    if (e['类型'] !== '支出') return;
+    if (String(e['备注'] || '').indexOf('[固定]') < 0) return;
+    try { if (getMonth(e['日期']) !== m) return; } catch (err) { return; }
+    notes += Number(e['金额']) || 0;
+  });
+  return Math.max(recurring, notes);
 }
 
 
@@ -369,9 +381,12 @@ function getDirectPurchaseSpend(month) {
 }
 
 // 特殊净现金缓存：YYYY-MM → pay−refund（现金口径，与后端 summary.monthly_cash 一致）
-// 特殊预算是月总预算的子预算，getBudgetPool 必须扣它，否则月底「剩余」虚高。
+// 特殊=特批预算：计入「合计」，但不与一般预算混扣——不进一般剩余、不进周额度。
 var specialCashByMonth = window.specialCashByMonth || {};
 App.specialCashByMonth = specialCashByMonth;
+// 日级特批事件缓存：YYYY-MM → [{event_type, amount, at}]（与 report.js specialCashIn 同源）
+var specialCashEventsByMonth = window.specialCashEventsByMonth || {};
+App.specialCashEventsByMonth = specialCashEventsByMonth;
 
 function getSpecialNetCash(month) {
   if (!month) return 0;
@@ -384,6 +399,66 @@ App.api.setSpecialNetCash = function (month, cash) {
   specialCashByMonth[month] = Number(cash) || 0;
   window.specialCashByMonth = specialCashByMonth;
 };
+App.api.setSpecialCashEvents = function (month, events) {
+  if (!month) return;
+  specialCashEventsByMonth[month] = Array.isArray(events) ? events : [];
+  window.specialCashEventsByMonth = specialCashEventsByMonth;
+};
+
+// 解析 summary.cash_events 的 at（MySQL datetime / ISO）→ epoch ms（按 +08:00）
+function parseSpecialEventAt(raw) {
+  var s = String(raw == null ? '' : raw);
+  if (!s) return NaN;
+  if (s.indexOf('T') >= 0 || /[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+    var t1 = Date.parse(s);
+    return Number.isFinite(t1) ? t1 : NaN;
+  }
+  var t2 = Date.parse(s.replace(' ', 'T') + '+08:00');
+  return Number.isFinite(t2) ? t2 : NaN;
+}
+
+// 区间特批净现金：优先日级事件；否则仅统计完整落在区间内的月份月度缓存。
+function getSpecialCashInRange(startMs, endMs) {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return { cash: 0, n: 0, dayLevel: false };
+  }
+  var months = {};
+  var cur = new Date(startMs);
+  while (cur.getTime() < endMs) {
+    var ym = cur.getUTCFullYear() + '-' + String(cur.getUTCMonth() + 1).padStart(2, '0');
+    months[ym] = true;
+    cur = new Date(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() + 1, 1));
+  }
+  var cash = 0, n = 0, dayLevel = false;
+  Object.keys(months).forEach(function (ym) {
+    var evs = specialCashEventsByMonth[ym];
+    if (Array.isArray(evs) && evs.length) {
+      dayLevel = true;
+      evs.forEach(function (ev) {
+        var at = parseSpecialEventAt(ev && ev.at);
+        if (!Number.isFinite(at) || at < startMs || at >= endMs) return;
+        var amt = Number(ev.amount) || 0;
+        cash += (ev.event_type === 'refund') ? -amt : amt;
+        n += 1;
+      });
+    }
+  });
+  if (dayLevel) return { cash: Math.round(cash * 100) / 100, n: n, dayLevel: true };
+  // 降级：只加「整月完全落在区间」的月度净现金（部分月无法精确切分）
+  cash = 0; n = 0;
+  Object.keys(months).forEach(function (ym) {
+    var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+    if (!y || !m) return;
+    var mStart = Date.UTC(y, m - 1, 1) - 8 * 3600000;
+    var mEnd = Date.UTC(y, m, 1) - 8 * 3600000;
+    if (mStart >= startMs && mEnd <= endMs) {
+      var v = getSpecialNetCash(ym);
+      if (v) { cash += v; n += 1; }
+    }
+  });
+  return { cash: Math.round(cash * 100) / 100, n: n, dayLevel: false };
+}
+App.api.getSpecialCashInRange = getSpecialCashInRange;
 
 // 后台拉取某月特殊净现金（loadAll / 特殊页刷新时调用）
 async function prefetchSpecialCash(month) {
@@ -402,6 +477,9 @@ async function prefetchSpecialCash(month) {
     var j = await r.json();
     if (j && j.ok && j.summary) {
       App.api.setSpecialNetCash(month, j.summary.monthly_cash);
+      if (Array.isArray(j.summary.cash_events)) {
+        App.api.setSpecialCashEvents(month, j.summary.cash_events);
+      }
       return getSpecialNetCash(month);
     }
   } catch (e) { /* 特殊预算未开或网络失败：保持 0/缓存 */ }
@@ -409,10 +487,31 @@ async function prefetchSpecialCash(month) {
 }
 App.api.prefetchSpecialCash = prefetchSpecialCash;
 
+// 预取某年 1..cur 月特批现金（仪表盘「今年支出」用）
+async function prefetchSpecialCashYear(year) {
+  var y = String(year || '').slice(0, 4);
+  if (!/^\d{4}$/.test(y)) return;
+  var nowM = typeof getThisMonth === 'function' ? getThisMonth() : '';
+  var curM = 12;
+  if (nowM && nowM.slice(0, 4) === y) curM = Number(nowM.slice(5, 7)) || 12;
+  var jobs = [];
+  for (var m = 1; m <= curM; m++) {
+    jobs.push(prefetchSpecialCash(y + '-' + String(m).padStart(2, '0')));
+  }
+  await Promise.allSettled(jobs);
+}
+App.api.prefetchSpecialCashYear = prefetchSpecialCashYear;
+
 // 共享预算池计算（修复：分期扣减使用getMonthInstallmentTotal处理跨月）
+// 口径（v3.2.10）：
+//   设置的月预算 = 一般预算。固定/一般分期先扣 → 可用池。
+//   一般剩余 = 可用池 − 一般采购 − 一般记账（不扣特殊）。
+//   特殊净现金（大额特批等实付）单独成行，只进合计，不进一般剩余/周额度。
+//   orderRows 已排除特殊单：一般分期只走 installmentDeduction，大额特批分期只走 specialSpend，不双扣。
+//   合计剩余 = 一般剩余 − 特殊；合计已用 = 一般已用 + 特殊。
 function getBudgetPool(month) {
   var totalBudget = getBudgetNum(month);
-  var fixedDeduction = getFixedExpenseTotal();
+  var fixedDeduction = getFixedExpenseTotal(month);
   var installmentDeduction = typeof getMonthInstallmentTotal === "function" ? getMonthInstallmentTotal(month) : 0;
   var directPurchaseSpend = getDirectPurchaseSpend(month);
   var totalDeduction = fixedDeduction + installmentDeduction;
@@ -425,10 +524,11 @@ function getBudgetPool(month) {
       return true;
     })
     .reduce(function(s, e) { return s + Number(e['金额'] || 0); }, 0);
-  // 特殊净现金（pay−refund）：子预算计入月总，与一般采购/记账同池只扣一次
   var specialSpend = getSpecialNetCash(month);
-  var remaining = available - directPurchaseSpend - expenseSpend - specialSpend;
-  var totalSpend = directPurchaseSpend + expenseSpend + specialSpend;
+  var generalUsed = directPurchaseSpend + expenseSpend;
+  var generalRemaining = available - generalUsed;
+  var totalRemaining = generalRemaining - specialSpend;
+  var totalSpend = generalUsed + specialSpend;
   return {
     totalBudget: totalBudget,
     fixedDeduction: fixedDeduction,
@@ -438,8 +538,11 @@ function getBudgetPool(month) {
     available: available,
     expenseSpend: expenseSpend,
     specialSpend: specialSpend,
+    generalUsed: generalUsed,
+    generalRemaining: generalRemaining,
+    totalRemaining: totalRemaining,
     totalSpend: totalSpend,
-    remaining: remaining
+    remaining: generalRemaining
   };
 }
 
@@ -466,7 +569,7 @@ function getWeekSpending(month, weekIndex) {
 }
 
 // 动态周预算：从当前周视角计算，所有当前+未来周共享同一额度
-// 口径必须与 getBudgetPool().remaining 一致：剩余池 = 可用池 − 固定 − 分期 − 采购 − 记账。
+// 口径 = 一般剩余（pool.remaining）：可用池 − 一般采购 − 一般记账；特殊不进周额度。
 function getDynamicWeekBudget(month, weekIndex) {
   var pool = getBudgetPool(month);
   if (pool.available <= 0) return 0;
@@ -482,20 +585,21 @@ function getDynamicWeekBudget(month, weekIndex) {
   var currentWeek = month === thisMonth ? getWeekForDate(today, month) : 0;
   if (currentWeek < 0) currentWeek = 0;
 
-  // Past weeks: show original equal share
+  // 过去的周：保持原始均分，仅作历史展示，不计入当前剩余池。
   if (weekIndex < currentWeek) {
     return pool.available / totalWeeks;
   }
 
-  // 当前+未来周：平分「剩余池」（已扣固定/分期/采购/记账）。
-  // 本周已花的钱加回额度，使「额度−本周支出」= 本周剩余，且各周剩余之和 = 总剩余。
+  // 当前+未来周：平分「一般剩余池」（已扣固定/分期/采购/记账，不含特殊）。
+  // 每个当前/未来周都加回该周已分摊的记账支出：剩余池已经扣过这笔钱，
+  // 若只给当前周加回，未来周的分摊/预记支出会被重复扣一次，
+  // 导致未来周剩余之和小于总剩余。加回后「额度−本周支出」= 剩余池/剩余周数，
+  // 当前+未来各周剩余之和 = 统计页一般剩余。
   var remainingWeeks = totalWeeks - currentWeek;
   if (remainingWeeks <= 0) return 0;
   var poolLeft = Math.max(pool.remaining, 0);
   if (poolLeft <= 0) return 0;
-  var quota = poolLeft / remainingWeeks;
-  if (weekIndex === currentWeek) quota += getWeekSpending(month, currentWeek);
-  return quota;
+  return poolLeft / remainingWeeks + getWeekSpending(month, weekIndex);
 }
 App.api.getWeekSpending = getWeekSpending;
 App.api.getDynamicWeekBudget = getDynamicWeekBudget;

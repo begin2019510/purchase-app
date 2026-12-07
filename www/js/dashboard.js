@@ -117,6 +117,8 @@
   }
 
   // inputs: { monthSpend, prevMonthSpend, buy, exp, fixed, totalBudget, available, yearSpend, yearCount }
+  // 月/年「支出」= 现金账单口径：一般采（直购+月供）+ 一般记 + 特批净现金（与月报 total 对齐）
+  // 预算使用率 = 一般已用 / 可用池（不含特批、不含 [固定] 镜像）
   function computeKpis(inputs) {
     var i = inputs || {};
     var monthSpend = Number(i.monthSpend) || 0;
@@ -126,16 +128,19 @@
     var available = Number(i.available) || 0;
     var buy = Number(i.buy) || 0;
     var exp = Number(i.exp) || 0;
+    // 使用率只看一般预算（采购+记账）；特殊特批单独成行，不混进一般使用率
+    var special = Number(i.special) || 0;
+    var used = buy + exp;
     var budgetSet = totalBudget > 0;
     var usagePct = 0;
     var usageLevel = 'green';
     if (budgetSet && available > 0) {
-      usagePct = Math.min((buy + exp) / available * 100, 100);
+      usagePct = Math.min(used / available * 100, 100);
       usageLevel = usagePct > 90 ? 'red' : usagePct > 70 ? 'orange' : 'green';
     } else if (budgetSet && available <= 0) {
       // 预算全被固定/分期扣光：已用视为 100%
-      usagePct = (buy + exp) > 0 ? 100 : 0;
-      usageLevel = (buy + exp) > 0 ? 'red' : 'green';
+      usagePct = used > 0 ? 100 : 0;
+      usageLevel = used > 0 ? 'red' : 'green';
     }
     return {
       monthSpend: monthSpend,
@@ -146,6 +151,8 @@
       yearCount: Number(i.yearCount) || 0,
       buy: buy,
       exp: exp,
+      special: special,
+      generalUsed: used,
       fixed: Number(i.fixed) || 0,
       totalBudget: totalBudget,
       available: available,
@@ -153,6 +160,12 @@
       usageLevel: usageLevel,
       budgetSet: budgetSet
     };
+  }
+
+  // 现金支出 = pool.totalSpend + 一般分期月供（与月报 total = 采(直购+月供)+记+特批 对齐）
+  function cashSpendOf(pool) {
+    if (!pool) return 0;
+    return (Number(pool.totalSpend) || 0) + (Number(pool.installmentDeduction) || 0);
   }
 
   // 从全局数据组装 KPI（浏览器侧）
@@ -164,16 +177,41 @@
     var poolCur = typeof getBudgetPool === 'function' ? getBudgetPool(thisMonth) : null;
     var poolPrev = (prevM && typeof getBudgetPool === 'function') ? getBudgetPool(prevM) : null;
     var yearEvents = filterRange(allEvents(), '今年');
+    // 年现金：pivot 采购含直购+月供；排除 [固定]（固定已在预算扣减，不进 totalSpend）；再加特批
     var yearSpend = 0, yearCount = 0;
-    yearEvents.forEach(function (ev) { yearSpend += Number(ev.amount) || 0; yearCount += 1; });
+    yearEvents.forEach(function (ev) {
+      if (ev && ev.source === '固定') return;
+      yearSpend += Number(ev.amount) || 0;
+      yearCount += 1;
+    });
+    var yearSpecial = 0;
+    var y = thisMonth.slice(0, 4);
+    var scMap = (typeof App !== 'undefined' && App.specialCashByMonth) ? App.specialCashByMonth : {};
+    Object.keys(scMap).forEach(function (m) {
+      if (String(m).slice(0, 4) === y) yearSpecial += Number(scMap[m]) || 0;
+    });
+    yearSpend += yearSpecial;
+    // 缺月时后台补拉（不阻塞首绘）
+    if (typeof App !== 'undefined' && App.api && typeof App.api.prefetchSpecialCashYear === 'function') {
+      if (!App._specialYearPrefetched || App._specialYearPrefetched !== y) {
+        App._specialYearPrefetched = y;
+        Promise.resolve(App.api.prefetchSpecialCashYear(y)).then(function () {
+          if (typeof invalidateEvents === 'function') invalidateEvents();
+          try { render(); } catch (e) {}
+        }).catch(function () {});
+      }
+    }
     return {
-      monthSpend: poolCur ? poolCur.totalSpend : 0,
-      prevMonthSpend: poolPrev ? poolPrev.totalSpend : 0,
+      monthSpend: cashSpendOf(poolCur),
+      prevMonthSpend: cashSpendOf(poolPrev),
       buy: poolCur ? poolCur.directPurchaseSpend : 0,
       exp: poolCur ? poolCur.expenseSpend : 0,
+      special: poolCur ? (poolCur.specialSpend || 0) : 0,
       fixed: poolCur ? poolCur.fixedDeduction : 0,
       totalBudget: poolCur ? poolCur.totalBudget : 0,
       available: poolCur ? poolCur.available : 0,
+      generalRemaining: poolCur ? (poolCur.generalRemaining != null ? poolCur.generalRemaining : poolCur.remaining) : 0,
+      totalRemaining: poolCur ? (poolCur.totalRemaining != null ? poolCur.totalRemaining : poolCur.remaining) : 0,
       yearSpend: yearSpend,
       yearCount: yearCount
     };
@@ -319,10 +357,11 @@
       + '<div class="dash-kpi-sub">' + k.yearCount + ' 笔</div>'
       + '</div>'
       + '<div class="dash-kpi-card">'
-      + '<div class="dash-kpi-label">本月构成</div>'
+      + '<div class="dash-kpi-label">本月构成（一般）</div>'
       + '<div class="dash-kpi-split">'
       + '<div><span>采购</span><b class="a-num">' + fmtMoney(k.buy) + '</b></div>'
       + '<div><span>记账</span><b class="a-num">' + fmtMoney(k.exp) + '</b></div>'
+      + (k.special ? '<div><span>特殊特批</span><b class="a-num">' + fmtMoney(k.special) + '</b></div>' : '')
       + '<div><span>固定</span><b class="a-num">' + fmtMoney(k.fixed) + '</b></div>'
       + '</div></div>'
       + '<div class="dash-kpi-card dash-kpi-usage">'

@@ -137,14 +137,22 @@ function barChartV(data, opts={}){
   </svg></div>`;
 }
 
+// 镜像/固定流水不进「一般记账」口径（与 getBudgetPool.expenseSpend / report exp 一致）
+function isGeneralExpenseNote(e) {
+  var note = String((e && e['备注']) || '');
+  if (note.includes('[固定]') || note.includes('[采购]') || note.includes('[采购分期]')) return false;
+  return true;
+}
+
 function getMonthDailyData(expenses, monthStr, type='支出'){
-  // 按天聚合某月数据
+  // 按天聚合某月数据（排除 [固定]/[采购]/[采购分期]，与预算一般记账同口径）
   const days=new Date(parseInt(monthStr.slice(0,4)),parseInt(monthStr.slice(5,7)),0).getDate();
   const result=[];
   for(let d=1;d<=days;d++){
     const ds=monthStr+'-'+String(d).padStart(2,'0');
     const dayTotal=expenses.filter(e=>{
       if(!e['日期']||e['类型']!==type)return false;
+      if(!isGeneralExpenseNote(e))return false;
       try{return e['日期'].slice(0,10)===ds}catch{return false}
     }).reduce((s,e)=>s+Number(e['金额']||0),0);
     result.push({label:d+'',value:dayTotal});
@@ -153,7 +161,7 @@ function getMonthDailyData(expenses, monthStr, type='支出'){
 }
 
 function getWeekData(expenses, monthStr, type='支出'){
-  // 按周聚合某月数据
+  // 按周聚合某月数据（排除镜像/固定流水）
   const days=new Date(parseInt(monthStr.slice(0,4)),parseInt(monthStr.slice(5,7)),0).getDate();
   const weeks=[];
   let weekStart=1;
@@ -164,6 +172,7 @@ function getWeekData(expenses, monthStr, type='支出'){
       const ds=monthStr+'-'+String(d).padStart(2,'0');
       total+=expenses.filter(e=>{
         if(!e['日期']||e['类型']!==type)return false;
+        if(!isGeneralExpenseNote(e))return false;
         try{return e['日期'].slice(0,10)===ds}catch{return false}
       }).reduce((s,e)=>s+Number(e['金额']||0),0);
     }
@@ -199,11 +208,10 @@ function renderStats() { console.log('renderStats START');
     if (!e['日期']) return false;
     try { return getMonth(e['日期']) === thisMonth } catch { return false }
   });
+  // 一般记账：排除 [固定]/[采购]/[采购分期]（与 pool.expenseSpend / report exp 一致）
   const totalOut = monthExpenses.filter(e => {
     if (e['类型'] !== '支出') return false;
-    var note = e['备注'] || '';
-    if (note.includes('[采购]') || note.includes('[采购分期]')) return false;
-    return true;
+    return isGeneralExpenseNote(e);
   }).reduce((s, e) => s + Number(e['金额'] || 0), 0);
 
   // 分类/平台按「本月实际采购消耗」汇总：分期商品只计本月分期金额，与 hero 的 直接+分期 同口径
@@ -214,7 +222,7 @@ function renderStats() { console.log('renderStats START');
   orderRows().forEach(i => { const v = getItemMonthPurchaseAmount(i, thisMonth); if (v > 0) { const p = i['平台'] || '其他'; pPlatMap[p] = (pPlatMap[p] || 0) + v; } });
   const pPlatEntries = Object.entries(pPlatMap).sort((a, b) => b[1] - a[1]);
   const eCatMap = {};
-  monthExpenses.filter(e => e['类型'] === '支出').forEach(e => { const c = e['分类'] || '其他'; eCatMap[c] = (eCatMap[c] || 0) + Number(e['金额'] || 0); });
+  monthExpenses.filter(e => e['类型'] === '支出' && isGeneralExpenseNote(e)).forEach(e => { const c = e['分类'] || '其他'; eCatMap[c] = (eCatMap[c] || 0) + Number(e['金额'] || 0); });
   const eCatEntries = Object.entries(eCatMap).sort((a, b) => b[1] - a[1]);
 
   let html = '';
@@ -289,7 +297,15 @@ function renderStats() { console.log('renderStats START');
 
   // ===== 预算池瀑布流 =====
   if (pool.totalBudget > 0) {
-    const usagePct = pool.available > 0 ? Math.min((pool.directPurchaseSpend + pool.expenseSpend) / pool.available * 100, 100) : 0;
+    // 一般预算使用率只含采购+记账；特殊特批单独成行，不混进一般已用
+    const generalUsed = pool.generalUsed != null
+      ? pool.generalUsed
+      : (pool.directPurchaseSpend + pool.expenseSpend);
+    const poolUsed = generalUsed;
+    const specialSpend = pool.specialSpend || 0;
+    const generalRemaining = pool.generalRemaining != null ? pool.generalRemaining : pool.remaining;
+    const totalRemaining = pool.totalRemaining != null ? pool.totalRemaining : (generalRemaining - specialSpend);
+    const usagePct = pool.available > 0 ? Math.min(poolUsed / pool.available * 100, 100) : 0;
     const barColor = usagePct > 90 ? "var(--red)" : usagePct > 70 ? "var(--orange)" : "var(--green)";
     html += '<div class="budget-waterfall">';
     // Header: total budget
@@ -316,20 +332,27 @@ function renderStats() { console.log('renderStats START');
     html += '</div>';
     // Progress bar
     const dedPct = pool.totalBudget > 0 ? Math.min((pool.fixedDeduction + pool.installmentDeduction) / pool.totalBudget * 100, 100) : 0;
-    const usePct = pool.available > 0 ? Math.min((pool.directPurchaseSpend + pool.expenseSpend) / pool.available * 100, 100) : 0;
+    const usePct = pool.available > 0 ? Math.min(poolUsed / pool.available * 100, 100) : 0;
     html += '<div class="budget-progress-bar">';
     html += '<div class="budget-progress-fill" id="budgetPoolFill" data-width="' + usePct.toFixed(1) + '" style="background:' + barColor + '"></div>';
     html += '</div>';
     html += '<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)">';
-    html += '<span>' + usePct.toFixed(0) + '% 已用</span>';
-    html += '<span>\u00a5' + (pool.directPurchaseSpend + pool.expenseSpend).toFixed(0) + ' / \u00a5' + pool.available.toFixed(0) + '</span>';
+    html += '<span>' + usePct.toFixed(0) + '% 一般已用</span>';
+    html += '<span>\u00a5' + poolUsed.toFixed(0) + ' / \u00a5' + pool.available.toFixed(0) + '</span>';
     html += '</div>';
-    // Detail cards
+    // Detail cards：一般与特殊分列，另给合计
     html += '<div class="budget-detail-cards">';
     html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🛒 采购</div><div style="font-size:18px;font-weight:800;margin-top:4px">\u00a5' + pool.directPurchaseSpend.toFixed(0) + '</div></div>';
     html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">💰 记账</div><div style="font-size:18px;font-weight:800;margin-top:4px">\u00a5' + pool.expenseSpend.toFixed(0) + '</div></div>';
-    const remColor = pool.remaining >= 0 ? "var(--green)" : "var(--red)";
-    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🏷️ 剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + remColor + '">\u00a5' + pool.remaining.toFixed(0) + '</div></div>';
+    if (specialSpend) {
+      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🧾 特殊特批</div><div style="font-size:18px;font-weight:800;margin-top:4px">\u00a5' + specialSpend.toFixed(0) + '</div></div>';
+    }
+    const remColor = generalRemaining >= 0 ? "var(--green)" : "var(--red)";
+    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🏷️ 一般剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + remColor + '">\u00a5' + generalRemaining.toFixed(0) + '</div></div>';
+    if (specialSpend) {
+      const totColor = totalRemaining >= 0 ? "var(--green)" : "var(--red)";
+      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">Σ 合计剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + totColor + '">\u00a5' + totalRemaining.toFixed(0) + '</div></div>';
+    }
     html += '</div>';
     html += '</div>';
   }
@@ -354,7 +377,7 @@ function renderStats() { console.log('renderStats START');
   if (installmentItems.length > 0) {
     const instTotalPrice = installmentItems.reduce((s, i) => s + (Number(i['单价']) || 0) * (Number(i['数量']) || 1), 0);
     const instMonthAmt = installmentItems.reduce((s, i) => s + getItemMonthInstallmentAmount(i, thisMonth), 0);
-    html += '<div class="stats-section" style="margin-bottom:12px"><div class="stats-section-title">📦 分期采购</div>';
+    html += '<div class="stats-section" style="margin-bottom:12px"><div class="stats-section-title">📦 分期采购 <span style="font-weight:400;font-size:11px;color:var(--muted)">（一般预算 · 大额特批不在此）</span></div>';
     html += '<div style="display:flex;gap:12px;margin-bottom:10px">';
     html += '<div style="flex:1;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">本月还款商品</div><div style="font-size:20px;font-weight:800;margin-top:4px">' + installmentItems.length + '件</div></div>';
     html += '<div style="flex:1;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">商品总价</div><div style="font-size:20px;font-weight:800;margin-top:4px">¥' + instTotalPrice.toFixed(0) + '</div></div>';
@@ -427,7 +450,7 @@ function renderStats() { console.log('renderStats START');
   html += `<div class="stats-hero">
     <div class="stats-hero-label">${monthName}记账消耗</div>
     <div class="stats-hero-num">¥${pool.expenseSpend.toFixed(0)}</div>
-    <div class="stats-hero-sub">可用池 ¥${pool.available.toFixed(0)} · 采购 ¥${pool.directPurchaseSpend.toFixed(0)} · 记账 ¥${pool.expenseSpend.toFixed(0)}${pool.specialSpend ? ' · 特殊 ¥' + pool.specialSpend.toFixed(0) : ''} · 剩余 <span style="color:${pool.remaining>=0?'var(--green)':'var(--red)'}">¥${pool.remaining.toFixed(0)}</span></div>
+    <div class="stats-hero-sub">可用池 ¥${pool.available.toFixed(0)} · 采购 ¥${pool.directPurchaseSpend.toFixed(0)} · 记账 ¥${pool.expenseSpend.toFixed(0)} · 一般剩余 <span style="color:${pool.remaining>=0?'var(--green)':'var(--red)'}">¥${pool.remaining.toFixed(0)}</span>${pool.specialSpend ? ' · 特殊特批 ¥' + pool.specialSpend.toFixed(0) + ' · 合计剩余 ¥' + (pool.totalRemaining != null ? pool.totalRemaining : pool.remaining - pool.specialSpend).toFixed(0) : ''}</div>
   </div>`;
 
   // 每日趋势
@@ -725,13 +748,33 @@ function computeRangeSummary(fromStr, toStr) {
     });
   }
 
+  // 特批净现金（日级事件优先；与 report.js specialCashIn / pool.specialSpend 同口径）
+  let specialSum = 0, specialN = 0;
+  try {
+    if (typeof App !== 'undefined' && App.api && typeof App.api.getSpecialCashInRange === 'function') {
+      const sc = App.api.getSpecialCashInRange(start, end);
+      specialSum = Number(sc && sc.cash) || 0;
+      specialN = Number(sc && sc.n) || 0;
+      if (specialSum && Math.abs(specialSum) > 0.004) {
+        catMap['特殊预算'] = (catMap['特殊预算'] || 0) + specialSum;
+        rows.push({
+          kind: 'special', name: '特批净现金', amount: specialSum, cat: '特殊预算',
+          ts: end - 1,
+          how: '特批', howSub: 'pay − refund · 不占一般预算',
+          when: '',
+        });
+      }
+    }
+  } catch (e) { /* 特殊预算未开 */ }
+
   rows.sort((a, b) => b.ts - a.ts || b.amount - a.amount);
   const topCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
   return {
     from: fromStr, to: toStr,
-    total: buySum + expSum,
+    total: buySum + expSum + specialSum,
     buySum, buyN, expSum, expN,
-    count: buyN + expN,
+    specialSum,
+    count: buyN + expN + specialN,
     rows, topCats,
   };
 }
@@ -759,9 +802,13 @@ function openRangeSummary() {
     html += '<div style="font-size:14px;color:var(--muted);margin-top:16px">总支出</div>';
     html += '<div class="report-hero-num" style="margin-top:4px">' + yuan(d.total) + '</div>';
     html += '</div>';
-    html += '<div class="report-cells" style="margin:14px 0">';
+    const hasSpecial = Math.abs(Number(d.specialSum) || 0) > 0.004;
+    html += '<div class="report-cells" style="margin:14px 0' + (hasSpecial ? ';grid-template-columns:repeat(4,1fr)' : '') + '">';
     html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">🛒 采购</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + yuan(d.buySum) + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">' + d.buyN + ' 笔</div></div>';
     html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">💰 日常记账</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + yuan(d.expSum) + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">' + d.expN + ' 笔</div></div>';
+    if (hasSpecial) {
+      html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">🎯 特批</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + yuan(d.specialSum) + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">净现金</div></div>';
+    }
     html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">🧾 合计</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + d.count + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">含采购 ' + d.buyN + ' 笔</div></div>';
     html += '</div>';
 
@@ -784,7 +831,9 @@ function openRangeSummary() {
       d.rows.forEach(function (r) {
         const badge = r.kind === 'buy'
           ? (String(r.how).indexOf('分期') === 0 ? '<span class="a-badge a-badge-purple" style="margin-left:6px">分期</span>' : '<span class="a-badge a-badge-green" style="margin-left:6px">采购</span>')
-          : '<span class="a-badge a-badge-orange" style="margin-left:6px">记账</span>';
+          : r.kind === 'special'
+            ? '<span class="a-badge a-badge-red" style="margin-left:6px">特批</span>'
+            : '<span class="a-badge a-badge-orange" style="margin-left:6px">记账</span>';
         html += '<div style="display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--border)">';
         html += '<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;word-break:break-all">' + esc(r.name) + badge + '</div>';
         html += '<div style="font-size:11px;color:var(--muted);margin-top:3px">' + esc(r.how) + '</div>';
@@ -795,7 +844,7 @@ function openRangeSummary() {
         html += '</div></div>';
       });
       html += '</div>';
-      html += '<div style="font-size:11px;color:var(--muted);line-height:1.5;padding:0 4px 8px">口径：采购含直接购买与区间内到期的分期期供；日常记账不含 [固定]/[采购]/[采购分期] 标记。</div>';
+      html += '<div style="font-size:11px;color:var(--muted);line-height:1.5;padding:0 4px 8px">口径：采购含直接购买与区间内到期的分期期供；日常记账不含 [固定]/[采购]/[采购分期] 标记；特批净现金只进合计、不进一般采购，与月报/预算池一致。</div>';
     }
     html += '<button class="a-btn a-btn-primary a-btn-block" style="min-height:48px;font-size:16px;margin-top:4px" onclick="closeStatsCatDetail()">返回</button>';
     box.innerHTML = html;
@@ -821,6 +870,8 @@ App.stats.switchStatsTab = switchStatsTab;
 App.stats.openStatsCatDetail = openStatsCatDetail;
 App.stats.closeStatsCatDetail = closeStatsCatDetail;
 App.stats.openRangeSummary = openRangeSummary;
+App.stats.computeRangeSummary = computeRangeSummary;
+App.stats.isGeneralExpenseNote = isGeneralExpenseNote;
 // onclick 内联需要全局
 if (typeof window !== 'undefined') {
   window.openRangeSummary = openRangeSummary;

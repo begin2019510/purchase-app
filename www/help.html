@@ -56,7 +56,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 <div class="container">
   <div class="hero">
     <h1>❓ 帮助文档</h1>
-    <p>个人管家 v3.2.9 使用指南</p>
+    <p>个人管家 v3.2.10 使用指南</p>
   </div>
 
   <div class="toc">
@@ -172,18 +172,28 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
   <div class="section" id="budget">
     <h2><span class="icon">🎯</span> 预算管理</h2>
     <h3>设置预算</h3>
-    <p>在记账页点击 <b>🎯 设置预算</b>，可设置月度总预算和每周预算。</p>
+    <p>在记账页点击 <b>🎯 设置预算</b>，设置的是<b>月度一般预算</b>与每周预算。特殊预算是独立的特批额度，不填在这里。</p>
+
+    <h3>一般 vs 特殊</h3>
+    <ul>
+      <li><b>一般预算</b>：日常采购 + 记账 + 小额一般分期；周额度、使用率、一般剩余只看这条线</li>
+      <li><b>特殊（特批）预算</b>：走特殊预算页申请/审批；大额多期分期只在实付当月计入特殊现金流</li>
+      <li>特殊需要<b>计入总预算合计</b>，但不与一般混扣：不占用一般剩余，也不进周额度</li>
+      <li>合计剩余 = 一般剩余 − 特殊；合计已用 = 一般已用 + 特殊</li>
+    </ul>
 
     <h3>动态周预算</h3>
     <p>系统采用“可用池”模型：</p>
     <ul>
-      <li>总预算 - 固定支出 - 分期 = 可用池</li>
-      <li>可用池在剩余周数中平均分配</li>
-      <li>每周实际支出会影响后续周的动态额度</li>
+      <li>一般预算 - 固定支出 - 一般分期 = 可用池</li>
+      <li>可用池 - 一般采购 - 一般记账 = <b>一般剩余</b>（周额度只平分这里）</li>
+      <li>特殊净现金单独成行，只影响合计剩余</li>
+      <li>当前周与未来周平分一般剩余；各周已分摊的支出会加回该周额度，避免重复扣款</li>
+      <li><b>当前+未来周「剩余」之和 = 统计页一般剩余</b>；过去周按周均额度展示，仅作历史参考，不计入当前剩余池</li>
     </ul>
 
     <h3>瀑布图</h3>
-    <p>统计页展示预算瀑布图，直观展示总预算 → 扣除项 → 可用池 → 已消耗 → 剩余的全流程。</div>
+    <p>统计页展示预算瀑布图：总预算 → 扣除项 → 可用池 → 一般已用 → 一般剩余；有特批时另列特殊与合计剩余。</div>
   </div>
 
   <!-- AI 功能 -->
@@ -207,7 +217,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
     <h2><span class="icon">📊</span> 统计图表</h2>
     <p>统计页提供多维度数据分析：</p>
     <ul>
-      <li><b>预算瀑布图</b>：总预算 → 扣除 → 可用池 → 已用 → 剩余</li>
+      <li><b>预算瀑布图</b>：总预算 → 扣除 → 可用池 → 一般已用 → 一般剩余（特殊/合计另列）</li>
       <li><b>分类饼图</b>：支出分类占比</li>
       <li><b>平台分布</b>：采购平台分布</li>
       <li><b>6个月趋势</b>：月度支出折线图</li>
@@ -251,6 +261,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
   <!-- 版本历史 -->
   <div class="section" id="changelog">
     <h2><span class="icon">📋</span> 版本历史</h2>
+    <div class="changelog-item"><div class="changelog-ver">v3.2.10 <span class="changelog-date">2026-12-06</span></div><ul class="changelog-list"><li>预算口径拆分：设置的是<b>一般预算</b>；特殊=特批，计入总预算合计但不与一般混扣——一般剩余/使用率/周额度都不再扣特殊，特殊与合计剩余单独成行</li><li>大额特批分期只在实付当月进特殊现金流；小额一般分期仍走一般「固定+分期」扣减；orderRows 排除特殊单，两条路不会双扣</li><li>修复周视图动态预算重复扣款：未来周预记/分摊支出被扣两次；当前+未来周剩余之和 = 一般剩余</li><li>周视图顶部区分「一般已用 / 一般剩余 / 特批 / 合计剩余」；过去周标注为历史均分</li><li><b>年终审计口径对齐</b>：月报 total=采+记+特批、预算%=一般已用/可用池；固定扣减=max(周期,当月[固定]流水)；区间特批按日级现金流；仪表盘本月现金=合计已用+月供；记账列表只标「一般已用」</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.9 <span class="changelog-date">2026-12-03</span></div><ul class="changelog-list"><li>采购页新增「💾 虚拟商品」文件夹：mimo、DeepSeek、阿里云等小额高频采购聚合在顶部，默认折叠；实体采购按月照常显示</li><li>展开后为紧凑明细表，支持按月审计：每月笔数、合计与各服务商拆分，可按服务商筛选，点整行打开采购详情</li><li>分类为 API/云服务/会员/软件，或供应商命中 DeepSeek/MiMo/阿里云/夸克等的需求会自动归入；小米、京东、拼多多等实体渠道不会被误折叠</li><li>金额口径与采购入账一致：已下单/已到/已归档且非特殊预算才计入；退款、待下单、特殊预算仍显示但标「未计入」、金额 ¥0</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.8 <span class="changelog-date">2026-12-01</span></div><ul class="changelog-list"><li>特殊预算「关联采购单」现在会列出所有非免审的申请单与完成单：还在对比中、尚未下单的申请单按供应商报价直接可选，已归档的完成单也能关联</li><li>关联未下单申请单时，会按所选供应商报价定点该供应商并补建一张待下单采购单；若关联校验失败会自动撤销补建单，不留脏数据</li><li>关联已归档完成单前会提示：其历史金额将从一般预算统计转入特殊预算</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.6 <span class="changelog-date">2026-12-01</span></div><ul class="changelog-list"><li>特殊预算「关联采购单」会列出最近被隐藏的极速免审单名称与日期，并说明极速单不能关联；打开选择器时总是拉取最新采购数据</li><li>可关联订单都较旧时会提示：先在采购页用普通采购（非极速）下单，再回来关联</li></ul></div>
@@ -300,7 +311,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 
   <div style="text-align:center;margin-top:20px">
     <a href="/" class="back-btn">🏠 返回主页</a>
-    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.9 · 2026</p>
+    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.10 · 2026</p>
     <p style="font-size:12px;margin-top:8px"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖ICP备2026035353号</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=34012202341289" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖公网安备34012202341289号</a></p>
   </div>
 </div>

@@ -97,7 +97,8 @@ function range(period, now) {
 
 async function computeForUser(u, period) {
   // 数据源=子采购单（唯一记账单元）；金额=price_paid×qty；口径 ACTIVE_BUY 在代码里再滤一遍
-  // 特殊预算单从一般采购排除，但按现金口径（pay−refund 事件，按发生时刻）计入月总。
+  // 特殊预算单从一般采购排除；特批净现金（pay−refund 按发生时刻）单独成行，只进合计不进 buy。
+  // 预算已用% = (直购+一般记) / (一般预算−固定−一般分期)，与前端 getBudgetPool 一致。
   const [pRecs, eRecs, specialCashEvents] = await Promise.all([
     db.query(
       `SELECT o.*, o.price_paid AS price, n.name, n.category
@@ -145,10 +146,9 @@ async function computeForUser(u, period) {
       buy += ev.amount; count++;
       byCat[ev.cat] = (byCat[ev.cat] || 0) + ev.amount;
     }
-    // 特殊净现金并入「采购/总支出」（子预算，不是平行钱包）
+    // 特殊=特批：只进「特批/合计」，不并入一般采购 buy（与预算池 totalSpend 一致）
     const sc = specialCashIn(start, end);
     if (sc.n > 0 && Math.abs(sc.cash) > 0.004) {
-      buy += sc.cash;
       count += sc.n;
       byCat['特殊预算'] = (byCat['特殊预算'] || 0) + sc.cash;
     }
@@ -168,7 +168,15 @@ async function computeForUser(u, period) {
     }
     let topDay = null;
     for (const kv of Object.entries(days)) if (!topDay || kv[1] > topDay[1]) topDay = kv;
-    return { buy, exp, total: buy + exp, count, specialCash: sc.cash, topCats: Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 3), topDay };
+    // 合计 = 一般采（直购+月供）+ 一般记 + 特批净现金；与前端 totalSpend+installment 同口径
+    return {
+      buy, exp,
+      total: buy + exp + sc.cash,
+      count,
+      specialCash: sc.cash,
+      topCats: Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 3),
+      topDay,
+    };
   }
 
   const R = range(period, Date.now());
@@ -196,20 +204,64 @@ async function computeForUser(u, period) {
 
   let budgetInfo = null;
   if (period === 'monthly') {
-    const brow = await db.one('SELECT data FROM budgets WHERE user_id = ?', [u.id]);
-    const bRaw = brow ? (typeof brow.data === 'string' ? JSON.parse(brow.data) : brow.data) : null;
     const bjS = new Date(R.start + TZ);
     const bkey = bjS.getUTCFullYear() + '-' + String(bjS.getUTCMonth() + 1).padStart(2, '0');
+    const [brow, recRow] = await Promise.all([
+      db.one('SELECT data FROM budgets WHERE user_id = ?', [u.id]),
+      db.one('SELECT data FROM recurring WHERE user_id = ?', [u.id]),
+    ]);
+    const bRaw = brow ? (typeof brow.data === 'string' ? JSON.parse(brow.data) : brow.data) : null;
     const mb = bRaw && bRaw[bkey];
     const budget = typeof mb === 'number' ? mb : (mb && mb.total) || 0;
-    if (budget > 0) budgetInfo = { total: budget, pct: Math.min(Math.round(cur.total / budget * 100), 999) };
+    if (budget > 0) {
+      // 与前端 getBudgetPool 对齐：
+      //   可用池 = 一般预算 − 固定 − 一般分期
+      //   一般已用 = 直购 + 一般记（不含特批、不含 [固定]/[采购] 镜像）
+      //   已用% = 一般已用 / 可用池（特批单独成行，不进分子）
+      const recData = recRow
+        ? (typeof recRow.data === 'string' ? JSON.parse(recRow.data) : recRow.data)
+        : null;
+      const recurringFixed = (recData && Array.isArray(recData.items)
+        ? recData.items.filter(i => i && i.active).reduce((s, i) => s + (Number(i.amount) || 0), 0)
+        : 0);
+      let fixedNotes = 0;
+      for (const e of eRecs) {
+        if ((e.type || '支出') !== '支出') continue;
+        if (!String(e.note || '').includes('[固定]')) continue;
+        const ts = Number(e.date_ms) || 0;
+        if (ts < R.start || ts >= R.end) continue;
+        fixedNotes += Number(e.amount) || 0;
+      }
+      const fixed = Math.max(recurringFixed, fixedNotes);
+      let installment = 0;
+      for (const ev of instEvents) {
+        if (ev.ts >= R.start && ev.ts < R.end) installment += ev.amount;
+      }
+      const available = Math.max(budget - fixed - installment, 0);
+      const generalUsed = cur.buy + cur.exp; // buy 已不含特批
+      const pct = available > 0
+        ? Math.min(Math.round(generalUsed / available * 100), 999)
+        : (generalUsed > 0 ? 999 : 0);
+      budgetInfo = {
+        total: budget,
+        fixed,
+        installment,
+        available,
+        generalUsed: Math.round(generalUsed),
+        special: Math.round(cur.specialCash * 100) / 100,
+        pct,
+      };
+    }
   }
 
   const lines = [];
-  lines.push(`${R.label}支出 ${yuan(cur.total)}（较${R.prevLabel}${deltaText}）· 采${yuan(cur.buy)} 记${yuan(cur.exp)} · ${cur.count}笔`);
+  const specialPart = Math.abs(cur.specialCash) > 0.004 ? ` 特${yuan(cur.specialCash)}` : '';
+  lines.push(`${R.label}支出 ${yuan(cur.total)}（较${R.prevLabel}${deltaText}）· 采${yuan(cur.buy)} 记${yuan(cur.exp)}${specialPart} · ${cur.count}笔`);
   if (cur.topCats.length) lines.push('Top: ' + cur.topCats.map(c => c[0] + ' ' + yuan(c[1])).join(' · '));
   if (topDayText) lines.push('最高一天：' + topDayText + ' ' + yuan(cur.topDay[1]));
-  if (budgetInfo) lines.push(`预算 ¥${budgetInfo.total} · 已用 ${budgetInfo.pct}%`);
+  if (budgetInfo) {
+    lines.push(`预算 ¥${budgetInfo.total} · 一般已用 ${budgetInfo.pct}%（可用池 ¥${Math.round(budgetInfo.available)} · 一般已用 ¥${budgetInfo.generalUsed}${budgetInfo.special ? ` · 特批 ¥${Math.round(budgetInfo.special)}` : ''}）`);
+  }
 
   const data = {
     period,
@@ -217,6 +269,7 @@ async function computeForUser(u, period) {
     generatedAt: Date.now(),
     label: R.label, prevLabel: R.prevLabel,
     total: Math.round(cur.total), buy: Math.round(cur.buy), exp: Math.round(cur.exp),
+    special: Math.round(cur.specialCash * 100) / 100,
     count: cur.count, deltaText, deltaGood,
     topCats: cur.topCats.map(c => [c[0], Math.round(c[1])]),
     topDay: cur.topDay ? { text: topDayText, val: Math.round(cur.topDay[1]) } : null,

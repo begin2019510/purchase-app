@@ -243,7 +243,7 @@ async function sbLoad(focusId) {
   ]);
   var wres = results[0], cres = results[1], lres = results[2];
   SB.data = sres.ok ? sres.data : null;
-  // 写入月总预算池缓存：特殊页刷新后 getBudgetPool 立即看到最新净现金
+  // 写入合计缓存：特殊页刷新后 getBudgetPool 立即看到最新特殊净现金（只进合计）
   if (SB.data && SB.data.summary && App.api && App.api.setSpecialNetCash) {
     var ym = (SB.data.year || '') + '-' + String(SB.data.month || '').padStart(2, '0');
     if (/^\d{4}-\d{2}$/.test(ym)) App.api.setSpecialNetCash(ym, SB.data.summary.monthly_cash);
@@ -318,7 +318,7 @@ function sbRenderOverview() {
   h += '<div class="sb-grid">'
     + sbMetric('本月常规 800', sbY(s.monthly_regular_available), '已批 ' + sbY(s.monthly_regular_approved) + ' / 上限 ' + sbY(s.monthly_regular_cap))
     + sbMetric('本月分期应还', sbY(s.monthly_installment_due), (d.month) + ' 月待付/逾期计划')
-    + sbMetric('本月特殊现金流', sbY(s.monthly_cash), '已付 − 已退 · 已计入本月总预算（' + d.month + ' 月）')
+    + sbMetric('本月特殊现金流', sbY(s.monthly_cash), '已付 − 已退 · 计入总预算合计，不占一般剩余（' + d.month + ' 月）')
     + sbMetric('待审批', String(s.approvals.pending) + ' 单', '已批准 ' + s.approvals.approved + ' 单')
     + sbMetric('周六追加已批', sbY(s.monthly_additional_approved), '不占月度 800')
     + sbMetric('未来年度承诺', future, '含提前还款/分期跨年')
@@ -326,7 +326,7 @@ function sbRenderOverview() {
   h += trial;
   h += '<div class="sb-section-title">计算口径</div><div class="sb-card">'
     + '<div class="sb-note">年度已占用 = 多期排期(总额−释放−退款) + 单期在批授权 + 单期已结清实付。</div>'
-    + '<div class="sb-note" style="margin-top:4px">本月特殊现金流（已付−已退）已计入月总预算剩余，与一般采购/记账同池只扣一次。</div>'
+    + '<div class="sb-note" style="margin-top:4px">特殊=特批预算：本月现金流（已付−已退）只进「合计」，不与一般预算混扣——不占用一般剩余，也不进周额度。大额特批分期仅实付当月计入；小额一般分期仍走一般预算的固定/分期扣减。</div>'
     + '<div class="sb-note" style="margin-top:4px">月度常规可用 = max(0, 800 − 本月已批普通申请)。大额、周六追加不占月度 800。</div>'
     + '<div class="sb-note" style="margin-top:4px">申请窗口：普通=每月 1/15；周六追加=每周六且当月 800 已全部批完；大额=1/15 或周六。</div>'
     + '<div class="sb-note" style="margin-top:4px">规则版本：' + esc((c && c.rule_version) || '—') + '（全局额度，所有账号共用）</div>'

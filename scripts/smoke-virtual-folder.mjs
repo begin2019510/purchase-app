@@ -1,4 +1,4 @@
-// v3.2.9 虚拟商品文件夹冒烟：真实 index.html + stub API，单实例 headless Chromium。
+// v3.2.10 虚拟商品文件夹冒烟（版本断言随 APP_VERSION）：真实 index.html + stub API，单实例 headless Chromium。
 // 覆盖：文件夹位置/折叠、月度审计、服务商筛选、点行进详情、搜索自动展开、localStorage、XSS、窄屏与桌面溢出。
 import http from 'node:http';
 import fs from 'node:fs';
@@ -270,7 +270,7 @@ try {
   ok('桌面 1280 无横向溢出且表头可见', s.sw <= s.iw + 1 && s.head === 'grid', JSON.stringify(s));
 
   // ---------- 9. 版本 ----------
-  ok('前端版本 3.2.9', await page.evaluate(() => APP_VERSION) === '3.2.9', await page.evaluate(() => APP_VERSION));
+  ok('前端版本 3.2.10', await page.evaluate(() => APP_VERSION) === '3.2.10', await page.evaluate(() => APP_VERSION));
 } finally {
   await ctx.close();
   await browser.close();

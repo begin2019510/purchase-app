@@ -121,6 +121,16 @@ const k5 = D._kpi({ monthSpend: 100, prevMonthSpend: 200, totalBudget: 5000, ava
 eq('环比下降', k5.deltaText, '↓50%');
 eq('deltaGood 支出降=好', k5.deltaGood, true);
 
+// 使用率只看一般（采+记）；特殊单独成行，不进一般使用率
+const k6 = D._kpi({ monthSpend: 1000, prevMonthSpend: 0, totalBudget: 5000, available: 3800, buy: 400, exp: 400, special: 200 });
+// (400+400)/3800*100 ≈ 21.05
+ok('usage 仅一般', Math.abs(k6.usagePct - (800 / 3800 * 100)) < 0.01, k6.usagePct);
+eq('special 字段', k6.special, 200);
+eq('generalUsed', k6.generalUsed, 800);
+const k7 = D._kpi({ monthSpend: 200, prevMonthSpend: 0, totalBudget: 5000, available: 4000, buy: 0, exp: 0, special: 200 });
+eq('仅特殊时一般使用率 0', k7.usagePct, 0);
+eq('仅特殊时 generalUsed 0', k7.generalUsed, 0);
+
 // prevMonthStr
 eq('prev 11→10', D._prevMonthStr('2026-11'), '2026-10');
 eq('prev 01→12跨年', D._prevMonthStr('2026-01'), '2025-12');
