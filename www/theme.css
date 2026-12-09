@@ -3176,6 +3176,7 @@ body.dark .pv-heat-ramp{background:linear-gradient(90deg,#104281,#184f95,#256abf
 .dash-manage-btns .btn{padding:6px 9px;font-size:12px;min-height:32px}
 .dash-empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:13px;padding:36px 12px;background:var(--card);border-radius:14px;border:1px dashed var(--border)}
 body.dash-open{overflow:hidden}
+body.audit-open{overflow:hidden}
 @media(min-width:768px){
   .dash-kpi{grid-template-columns:repeat(4,1fr)}
   .dash-kpi-num{font-size:26px}

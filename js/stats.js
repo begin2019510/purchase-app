@@ -261,11 +261,11 @@ function renderStats() { console.log('renderStats START');
     + '<button type="button" class="chip" onclick="shiftViewMonth(1)" aria-label="下个月"'+(_isCur?' disabled':'')+'>›</button>'
     + '</div>';
 
-  // ===== 数据透视入口（打开即图表；问题条一键出图）=====
-  html += '<div class="pv-entry" onclick="openPivot()" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openPivot()}" aria-label="打开数据透视">'
-    + '<div class="pv-entry-icon">📊</div>'
-    + '<div class="pv-entry-main"><div class="pv-entry-title">数据透视</div>'
-    + '<div class="pv-entry-sub">打开即图表；点奶茶/API 一键出图，行/列/指标随手改</div></div>'
+  // ===== 审计入口（勾稽对账 · 差异定位 · 变更留痕）=====
+  html += '<div class="pv-entry dash-entry" onclick="openAudit()" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openAudit()}" aria-label="打开审计">'
+    + '<div class="pv-entry-icon">🛡️</div>'
+    + '<div class="pv-entry-main"><div class="pv-entry-title">审计</div>'
+    + '<div class="pv-entry-sub">勾稽对账差异为 0；差在哪逐项核对；动过什么全程留痕</div></div>'
     + '<div class="pv-entry-arrow">打开 ›</div></div>';
 
   // ===== 仪表盘入口（飞书式 KPI + 可自定义图卡）=====
