@@ -31,61 +31,70 @@
 </style>
 </head>
 <body>
-<h1>🎨 个人管家 Logo 候选</h1>
-<p class="sub">点卡片或按钮选择你喜欢的方案（可多看几个再定）</p>
+<h1>🎨 个人管家 Logo · 圆润篇</h1>
+<p class="sub">这一版全部走大圆角 + 曲线，点卡片或按钮选择</p>
 <div class="grid" id="grid"></div>
 <p class="note">选定后我会生成 icon-180/192/512、替换页头与开屏的 🏠，并发布新版本</p>
 
 <script>
 const PRI_GRAD = '<defs><linearGradient id="g{ID}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#818CF8"/><stop offset="1" stop-color="#4F46E5"/></linearGradient></defs>';
 
-// A：屋顶 + ¥（家 × 钱，最点题）
-function svgA(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-A-${id}">
+// E：软萌小屋 —— 弧形屋顶 + 大圆角墙体 + 拱门
+function svgE(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-E-${id}">
   ${PRI_GRAD.replace('{ID}',id)}
-  <rect width="512" height="512" rx="115" fill="url(#g${id})"/>
-  <path d="M84,258 L256,104 L428,258" fill="none" stroke="#fff" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="256" y="408" text-anchor="middle" font-size="248" font-weight="900" fill="#fff"
-    font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif">¥</text>
+  <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
+  <path d="M256,104 Q272,104 282,116 L430,258 Q444,272 444,292 L444,308 L68,308 L68,292 Q68,272 82,258 L230,116 Q240,104 256,104 Z" fill="#fff"/>
+  <rect x="136" y="278" width="240" height="166" rx="46" fill="#fff"/>
+  <path d="M224,444 L224,396 a32,32 0 0 1 64,0 L288,444 Z" fill="#4F46E5"/>
+  <circle cx="256" cy="336" r="22" fill="#4F46E5"/>
   </svg>`;
 }
-// B：购物袋里装着家（采购 × 管家）
-function svgB(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-B-${id}">
+// F：蘑菇圆顶屋 —— 半圆屋顶 + 圆角屋身
+function svgF(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-F-${id}">
   ${PRI_GRAD.replace('{ID}',id)}
-  <rect width="512" height="512" rx="115" fill="url(#g${id})"/>
-  <path d="M186,198 v-12 a34,34 0 0 1 68,0 v12" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
-  <path d="M258,198 v-12 a34,34 0 0 1 68,0 v12" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
-  <path d="M124,198 h264 l-26,196 a34,34 0 0 1 -34,30 H184 a34,34 0 0 1 -34,-30 z" fill="#fff"/>
-  <path d="M172,322 L256,244 L340,322" fill="none" stroke="#4F46E5" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M198,322 h116 v62 a16,16 0 0 1 -16,16 H214 a16,16 0 0 1 -16,-16 z" fill="#4F46E5"/>
-  <rect x="238" y="346" width="36" height="54" rx="9" fill="#fff"/>
+  <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
+  <path d="M92,300 a164,164 0 0 1 328,0 z" fill="#fff"/>
+  <rect x="148" y="300" width="216" height="146" rx="42" fill="#fff"/>
+  <path d="M226,446 L226,404 a30,30 0 0 1 60,0 L286,446 Z" fill="#4F46E5"/>
+  <circle cx="256" cy="218" r="36" fill="#4F46E5"/>
   </svg>`;
 }
-// C：「家」字印章（中文品牌感）
-function svgC(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-C-${id}">
+// G：存钱罐 —— 全椭圆，最圆润
+function svgG(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-G-${id}">
   ${PRI_GRAD.replace('{ID}',id)}
-  <rect width="512" height="512" rx="115" fill="url(#g${id})"/>
-  <text x="256" y="272" text-anchor="middle" dominant-baseline="middle" font-size="300" font-weight="900" fill="#fff"
-    font-family="'PingFang SC','Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei',sans-serif">家</text>
+  <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
+  <rect x="156" y="368" width="44" height="56" rx="20" fill="#fff"/>
+  <rect x="300" y="368" width="44" height="56" rx="20" fill="#fff"/>
+  <ellipse cx="248" cy="288" rx="148" ry="112" fill="#fff"/>
+  <ellipse cx="216" cy="172" rx="36" ry="27" transform="rotate(-28 216 172)" fill="#fff"/>
+  <ellipse cx="390" cy="302" rx="44" ry="36" fill="#fff"/>
+  <rect x="212" y="186" width="76" height="20" rx="10" fill="#4F46E5"/>
+  <circle cx="336" cy="258" r="14" fill="#4F46E5"/>
+  <circle cx="400" cy="294" r="8" fill="#4F46E5"/>
+  <circle cx="400" cy="316" r="8" fill="#4F46E5"/>
   </svg>`;
 }
-// D：管家领结（点题「管家」）
-function svgD(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-D-${id}">
+// H：圆徽章软屋 —— 正圆容器 + 迷你软屋
+function svgH(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-H-${id}">
   ${PRI_GRAD.replace('{ID}',id)}
-  <rect width="512" height="512" rx="115" fill="url(#g${id})"/>
-  <path d="M242,262 C202,226 152,196 100,186 L100,342 C152,332 202,302 242,266 Z" fill="#fff"/>
-  <path d="M270,262 C310,226 360,196 412,186 L412,342 C360,332 310,302 270,266 Z" fill="#fff"/>
-  <rect x="230" y="228" width="52" height="72" rx="18" fill="#fff"/>
+  <circle width="512" height="512" cx="256" cy="256" r="256" fill="url(#g${id})"/>
+  <g transform="translate(256 278) scale(0.72) translate(-256 -276)">
+    <path d="M256,104 Q272,104 282,116 L430,258 Q444,272 444,292 L444,308 L68,308 L68,292 Q68,272 82,258 L230,116 Q240,104 256,104 Z" fill="#fff"/>
+    <rect x="136" y="278" width="240" height="166" rx="46" fill="#fff"/>
+    <path d="M224,444 L224,396 a32,32 0 0 1 64,0 L288,444 Z" fill="#4F46E5"/>
+    <circle cx="256" cy="336" r="22" fill="#4F46E5"/>
+  </g>
   </svg>`;
 }
 const CANDS = [
-  {k:'A', fn:svgA, name:'方案 A · 屋顶 ¥', desc:'一条屋顶线 + ¥：「家的钱」一眼看懂，图形最简，缩到 32px 也清晰。'},
-  {k:'B', fn:svgB, name:'方案 B · 袋中有家', desc:'购物袋里装着小房子：采购 + 管家双重含义，最有叙事感，细节略多。'},
-  {k:'C', fn:svgC, name:'方案 C · 「家」字', desc:'渐变底 + 白色「家」字：中文品牌感最强、最耐看，像一枚印章。'},
-  {k:'D', fn:svgD, name:'方案 D · 管家领结', desc:'白色领结 + 小圆结：直接点题「管家」，气质克制优雅，和名字最呼应。'},
+  {k:'E', fn:svgE, name:'方案 E · 软萌小屋', desc:'弧形屋顶 + 大圆角墙体 + 拱形门：整体零尖角，像一块软糖，最直接的「家」。'},
+  {k:'F', fn:svgF, name:'方案 F · 蘑菇圆顶', desc:'半圆屋顶 + 圆角屋身：蘑菇/童话小屋感，曲线最多、最可爱。'},
+  {k:'G', fn:svgG, name:'方案 G · 存钱罐', desc:'全椭圆小猪 + 投币口：和记账最相关，形状最圆润，辨识度高。'},
+  {k:'H', fn:svgH, name:'方案 H · 圆徽章', desc:'正圆徽章里放迷你软屋：App 图标最经典的圆形构图，干净利落。'},
 ];
 
 const grid = document.getElementById('grid');
@@ -111,7 +120,7 @@ CANDS.forEach((c,i)=>{
 function pick(k){
   document.title='已选 '+k;
   try{localStorage.setItem('logo_pick',k)}catch(e){}
-  alert('已记录选择：方案 '+k+'（也可以直接告诉我 A / B / C / D）');
+  alert('已记录选择：方案 '+k+'（也可以直接告诉我 E / F / G / H）');
 }
 </script>
 </body>
