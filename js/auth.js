@@ -10,6 +10,7 @@ function setAuthLocked(on){
   if(!s)return;
   s.style.display=on?'flex':'none';
   try{document.body.classList.toggle('auth-locked',on)}catch(e){}
+  if(on&&window.splashReady)window.splashReady(); // 登录屏已就绪，开屏可以退（未登录路径不等 loadAll）
 }
 function submitPin(){const username=document.getElementById('loginUsername').value.trim();const password=document.getElementById('loginPassword').value;if(!username||!password){document.getElementById('authError').textContent='请输入用户名和密码';return}doLoginAPI(username,password)}
 function doLogin(){const username=document.getElementById('loginUsername').value.trim();const password=document.getElementById('loginPassword').value;if(!username||!password){document.getElementById('authError').textContent='请输入用户名和密码';return}doLoginAPI(username,password)}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-version" content="3.2.10">
+<meta name="app-version" content="3.2.11">
 <title>个人管家</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#f5f6fa">
@@ -13,18 +13,76 @@
 <meta name="apple-mobile-web-app-title" content="个人管家">
 <link rel="apple-touch-icon" href="icon-180.png" sizes="180x180">
 <style>html,body{background:#f5f6fa}body.dark{background:#000}@media(prefers-color-scheme:dark){html:not(.light){background:#000}}</style>
-<link rel="stylesheet" href="theme.css?v=3.2.10">
-<link rel="stylesheet" href="ui-refresh.css?v=3.2.10">
-<link rel="stylesheet" href="special-budget.css?v=3.2.10">
+<link rel="stylesheet" href="theme.css?v=3.2.11">
+<link rel="stylesheet" href="ui-refresh.css?v=3.2.11">
+<link rel="stylesheet" href="special-budget.css?v=3.2.11">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="3.2.10">
-<script src="js/sortable.min.js?v=3.2.10" defer></script>
+<meta http-equiv="Expires" content="3.2.11">
+<script src="js/sortable.min.js?v=3.2.11" defer></script>
 </head>
 <body>
+<!-- 开屏：加载期间显示随机每日小贴士；关键数据就绪且 ≥1.2s 后淡出（点按可跳过，4.5s 兜底） -->
+<div id="splash" onclick="window.splashReady&&window.splashReady()">
+  <div class="splash-inner">
+    <div class="splash-logo">🏠</div>
+    <div class="splash-name">个人管家</div>
+    <div class="splash-tip" id="splashTip"></div>
+    <div class="splash-dots"><i></i><i></i><i></i></div>
+  </div>
+</div>
+<style>
+#splash{position:fixed;inset:0;z-index:99990;background:#f5f6fa;color:#1f2328;display:flex;align-items:center;justify-content:center;transition:opacity .32s ease;-webkit-user-select:none;user-select:none}
+#splash.hide{opacity:0;pointer-events:none}
+body.dark #splash{background:#000;color:#e8e8ea}
+@media(prefers-color-scheme:dark){html:not(.light) #splash{background:#000;color:#e8e8ea}}
+.splash-inner{text-align:center;padding:0 36px;max-width:340px}
+.splash-logo{font-size:54px;line-height:1;margin-bottom:12px}
+.splash-name{font-size:20px;font-weight:800;letter-spacing:2px;margin-bottom:18px}
+.splash-tip{font-size:13px;line-height:1.7;opacity:.72;min-height:44px}
+.splash-dots{margin-top:22px;display:flex;justify-content:center;gap:7px}
+.splash-dots i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.3;animation:splashBounce 1s infinite ease-in-out}
+.splash-dots i:nth-child(2){animation-delay:.16s}
+.splash-dots i:nth-child(3){animation-delay:.32s}
+@keyframes splashBounce{0%,80%,100%{transform:translateY(0);opacity:.3}40%{transform:translateY(-6px);opacity:.9}}
+</style>
 <script>
 (function(){
-  var V='3.2.10';
+  var MIN=1200,FALLBACK=4500,start=Date.now(),done=false;
+  var tips=[
+    '每天花的钱记一笔，月底才知道钱都去哪了。',
+    '买之前先搜历史价格，很多“促销”其实并不低。',
+    '大件走特殊预算，日常走一般预算，月底才说得清。',
+    '囤货按“用完的日期”买，不是按折扣买。',
+    '会员自动续费每月看一眼，不用的及时关掉。',
+    '比价时记得算上运费和退换成本。',
+    '提前列购物清单，能挡住一半冲动消费。',
+    '二手平台搜同款，电子产品折价最快。',
+    '预算不是枷锁，是让你花得安心的底线。',
+    '货比三家花十分钟，可能省下一顿饭钱。',
+    '保质期短的别囤，过期就是纯亏损。',
+    '大促前先看历史成交价，先涨后降很常见。',
+    '固定支出月初先扣出来，剩下的才是可花的。',
+    '退货要趁早，过了期限只能自认倒霉。',
+    '记账不是为了不花钱，是为了知道钱花得值不值。',
+    '月底剩得多说明报多了，超得多说明报少了——都能对上记录。'
+  ];
+  try{var t=document.getElementById('splashTip');if(t)t.textContent=tips[Math.floor(Math.random()*tips.length)];}catch(e){}
+  window.splashReady=function(){
+    if(done)return;done=true;
+    setTimeout(function(){
+      var el=document.getElementById('splash');
+      if(!el)return;
+      el.classList.add('hide');
+      setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},350);
+    },Math.max(0,MIN-(Date.now()-start)));
+  };
+  setTimeout(window.splashReady,FALLBACK);
+})();
+</script>
+<script>
+(function(){
+  var V='3.2.11';
   try{ sessionStorage.setItem('app_ver',V); }catch(e){}
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(function(reg){
@@ -619,23 +677,23 @@
       <div id="todoDetailBody"></div>
     </div>
   </div>
-<script src="js/utils.js?v=3.2.10"></script>
-<script src="js/auth.js?v=3.2.10"></script>
-<script src="js/api.js?v=3.2.10"></script>
-<script src="js/stats.js?v=3.2.10"></script>
-<script src="js/expense.js?v=3.2.10"></script>
-<script src="js/needs.js?v=3.2.10"></script>
-<script src="js/special-budget.js?v=3.2.10"></script>
-<script src="js/pivot.js?v=3.2.10"></script>
-<script src="js/dashboard.js?v=3.2.10"></script>
-<script src="js/items.js?v=3.2.10"></script>
-<script src="js/ai.js?v=3.2.10"></script>
-<script src="js/claude.js?v=3.2.10"></script>
-<script src="js/budget.js?v=3.2.10"></script>
-<script src="js/todomodule.js?v=3.2.10"></script>
-  <script src="js/project.js?v=3.2.10"></script>
-  <script src="js/tracker.js?v=3.2.10"></script>
-<script src="js/app.js?v=3.2.10"></script>
+<script src="js/utils.js?v=3.2.11"></script>
+<script src="js/auth.js?v=3.2.11"></script>
+<script src="js/api.js?v=3.2.11"></script>
+<script src="js/stats.js?v=3.2.11"></script>
+<script src="js/expense.js?v=3.2.11"></script>
+<script src="js/needs.js?v=3.2.11"></script>
+<script src="js/special-budget.js?v=3.2.11"></script>
+<script src="js/pivot.js?v=3.2.11"></script>
+<script src="js/dashboard.js?v=3.2.11"></script>
+<script src="js/items.js?v=3.2.11"></script>
+<script src="js/ai.js?v=3.2.11"></script>
+<script src="js/claude.js?v=3.2.11"></script>
+<script src="js/budget.js?v=3.2.11"></script>
+<script src="js/todomodule.js?v=3.2.11"></script>
+  <script src="js/project.js?v=3.2.11"></script>
+  <script src="js/tracker.js?v=3.2.11"></script>
+<script src="js/app.js?v=3.2.11"></script>
 
 
 

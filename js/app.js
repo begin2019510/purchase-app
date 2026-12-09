@@ -470,8 +470,10 @@ async function loadAll(){
     // 关键数据到齐即可首绘（骨架/缓存路径按需），不等待办/项目/预算
     var postCritical=_snap();
     if(!renderedFromCache||postCritical!==preSnap){try{switchTab(currentTab)}catch(ex){_log("RENDER ERROR: "+ex.message)}}
+    if(window.splashReady)window.splashReady();
   }catch(ex){console.error("loadAll fetch error:", ex);_log("FETCH ERROR: "+ex.message);isLoadingData=false;
-    if(!renderedFromCache){try{switchTab(currentTab)}catch(e2){}}}  // 离线兜底：展示空态而非卡在骨架
+    if(!renderedFromCache){try{switchTab(currentTab)}catch(e2){}}
+    if(window.splashReady)window.splashReady();}  // 离线兜底：展示空态而非卡在骨架
 
   try{
     await Promise.allSettled([
