@@ -56,7 +56,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 <div class="container">
   <div class="hero">
     <h1>❓ 帮助文档</h1>
-    <p>个人管家 v3.2.12 使用指南</p>
+    <p>个人管家 v3.2.13 使用指南</p>
   </div>
 
   <div class="toc">
@@ -261,6 +261,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
   <!-- 版本历史 -->
   <div class="section" id="changelog">
     <h2><span class="icon">📋</span> 版本历史</h2>
+    <div class="changelog-item"><div class="changelog-ver">v3.2.13 <span class="changelog-date">2026-12-09</span></div><ul class="changelog-list"><li>修复开屏动画结束时右环圆心变黑：补相扣亮弧的 SVG 漏了 fill:none，被默认黑色填充盖住</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.12 <span class="changelog-date">2026-12-09</span></div><ul class="changelog-list"><li>全新 <b>Logo（双环）</b>：页头、开屏与应用图标统一换新；开屏双环描边入场 + 轻微呼吸动画</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.11 <span class="changelog-date">2026-12-08</span></div><ul class="changelog-list"><li>新增<b>开屏页</b>：打开 App 时显示一条随机每日小贴士，关键数据加载完成且至少 1.2 秒后自动淡出，点按可跳过；4.5 秒兜底关闭，不会阻塞使用</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.10 <span class="changelog-date">2026-12-06</span></div><ul class="changelog-list"><li>预算口径拆分：设置的是<b>一般预算</b>；特殊=特批，计入总预算合计但不与一般混扣——一般剩余/使用率/周额度都不再扣特殊，特殊与合计剩余单独成行</li><li>大额特批分期只在实付当月进特殊现金流；小额一般分期仍走一般「固定+分期」扣减；orderRows 排除特殊单，两条路不会双扣</li><li>修复周视图动态预算重复扣款：未来周预记/分摊支出被扣两次；当前+未来周剩余之和 = 一般剩余</li><li>周视图顶部区分「一般已用 / 一般剩余 / 特批 / 合计剩余」；过去周标注为历史均分</li><li><b>年终审计口径对齐</b>：月报 total=采+记+特批、预算%=一般已用/可用池；固定扣减=max(周期,当月[固定]流水)；区间特批按日级现金流；仪表盘本月现金=合计已用+月供；记账列表只标「一般已用」</li></ul></div>
@@ -313,7 +314,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 
   <div style="text-align:center;margin-top:20px">
     <a href="/" class="back-btn">🏠 返回主页</a>
-    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.12 · 2026</p>
+    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.13 · 2026</p>
     <p style="font-size:12px;margin-top:8px"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖ICP备2026035353号</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=34012202341289" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖公网安备34012202341289号</a></p>
   </div>
 </div>

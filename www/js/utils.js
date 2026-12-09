@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.2.12";
+const APP_VERSION = "3.2.13";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG=[
+{v:'3.2.13',date:'2026-12-09',items:['修复开屏动画结束时右环圆心变黑：补相扣亮弧的 SVG 漏了 fill:none，被默认黑色填充盖住']},
 {v:'3.2.12',date:'2026-12-09',items:['全新 Logo（双环）：页头、开屏与应用图标统一换新；开屏双环描边入场 + 轻微呼吸动画']},
 {v:'3.2.11',date:'2026-12-08',items:['开屏页：打开 App 时显示随机每日小贴士，关键数据加载完成且至少 1.2 秒后自动淡出，点按可跳过；4.5 秒兜底关闭，不阻塞使用']},
 {v:'3.2.10',date:'2026-12-06',items:['预算口径拆分：设置的是「一般预算」；特殊=特批，计入总预算合计但不与一般混扣——一般剩余/使用率/周额度都不扣特殊，特殊与合计剩余单独成行','大额特批分期只在实付当月进特殊现金流；小额一般分期仍走一般「固定+分期」扣减；特殊单不进 orderRows，两路不双扣','修复周视图动态预算重复扣款：未来周预记/分摊被扣两次；当前+未来周剩余之和 = 一般剩余','周视图顶部分「一般已用 / 一般剩余 / 特批 / 合计剩余」；过去周为历史均分','年终审计口径对齐：月报 total=采+记+特批、预算%=一般已用/可用池；固定=max(周期,当月[固定])；区间特批走日级 cash_events；仪表盘现金=合计已用+月供；记账列表「一般已用」不扣特批']},
