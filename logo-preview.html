@@ -31,70 +31,71 @@
 </style>
 </head>
 <body>
-<h1>🎨 个人管家 Logo · 圆润篇</h1>
-<p class="sub">这一版全部走大圆角 + 曲线，点卡片或按钮选择</p>
+<h1>🎨 个人管家 Logo · 换个方向</h1>
+<p class="sub">不蓝、不房子、不瓶罐 —— 暖色系 + 新形象</p>
 <div class="grid" id="grid"></div>
-<p class="note">选定后我会生成 icon-180/192/512、替换页头与开屏的 🏠，并发布新版本</p>
+<p class="note">选定后我会生成 icon-180/192/512、替换页头与开屏，并发布新版本</p>
 
 <script>
-const PRI_GRAD = '<defs><linearGradient id="g{ID}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#818CF8"/><stop offset="1" stop-color="#4F46E5"/></linearGradient></defs>';
+const G = (id,c1,c2) => `<defs><linearGradient id="g${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>`;
 
-// E：软萌小屋 —— 弧形屋顶 + 大圆角墙体 + 拱门
-function svgE(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-E-${id}">
-  ${PRI_GRAD.replace('{ID}',id)}
+// I：橘猫管家 —— 橙色渐变 + 白猫脸 + 领结
+function svgI(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-I-${id}">
+  ${G(id,'#FDBA74','#F97316')}
   <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
-  <path d="M256,104 Q272,104 282,116 L430,258 Q444,272 444,292 L444,308 L68,308 L68,292 Q68,272 82,258 L230,116 Q240,104 256,104 Z" fill="#fff"/>
-  <rect x="136" y="278" width="240" height="166" rx="46" fill="#fff"/>
-  <path d="M224,444 L224,396 a32,32 0 0 1 64,0 L288,444 Z" fill="#4F46E5"/>
-  <circle cx="256" cy="336" r="22" fill="#4F46E5"/>
+  <path d="M148,214 C128,122 182,78 234,142 C204,162 178,194 170,236 Z" fill="#fff"/>
+  <path d="M364,214 C384,122 330,78 278,142 C308,162 334,194 342,236 Z" fill="#fff"/>
+  <path d="M162,208 C150,148 186,120 216,156 C198,172 180,192 174,222 Z" fill="#FB7185"/>
+  <path d="M350,208 C362,148 326,120 296,156 C314,172 332,192 338,222 Z" fill="#FB7185"/>
+  <ellipse cx="256" cy="302" rx="156" ry="140" fill="#fff"/>
+  <ellipse cx="202" cy="282" rx="20" ry="24" fill="#7C2D12"/>
+  <ellipse cx="310" cy="282" rx="20" ry="24" fill="#7C2D12"/>
+  <circle cx="209" cy="273" r="7" fill="#fff"/>
+  <circle cx="317" cy="273" r="7" fill="#fff"/>
+  <path d="M256,328 L237,312 C248,305 264,305 275,312 Z" fill="#FB7185"/>
+  <path d="M256,328 Q256,348 234,354" fill="none" stroke="#7C2D12" stroke-width="9" stroke-linecap="round"/>
+  <path d="M256,328 Q256,348 278,354" fill="none" stroke="#7C2D12" stroke-width="9" stroke-linecap="round"/>
+  <path d="M246,468 L188,442 Q172,468 188,494 Z" fill="#7C2D12"/>
+  <path d="M266,468 L324,442 Q340,468 324,494 Z" fill="#7C2D12"/>
+  <rect x="240" y="448" width="32" height="40" rx="12" fill="#7C2D12"/>
   </svg>`;
 }
-// F：蘑菇圆顶屋 —— 半圆屋顶 + 圆角屋身
-function svgF(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-F-${id}">
-  ${PRI_GRAD.replace('{ID}',id)}
+// J：发芽 —— 绿色渐变 + 圆润新芽
+function svgJ(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-J-${id}">
+  ${G(id,'#6EE7B7','#059669')}
   <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
-  <path d="M92,300 a164,164 0 0 1 328,0 z" fill="#fff"/>
-  <rect x="148" y="300" width="216" height="146" rx="42" fill="#fff"/>
-  <path d="M226,446 L226,404 a30,30 0 0 1 60,0 L286,446 Z" fill="#4F46E5"/>
-  <circle cx="256" cy="218" r="36" fill="#4F46E5"/>
+  <path d="M256,444 V268" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round"/>
+  <path d="M256,330 C196,330 148,296 138,236 C204,232 248,274 256,330 Z" fill="#fff"/>
+  <path d="M256,296 C316,296 364,262 374,202 C308,198 264,240 256,296 Z" fill="#fff"/>
+  <circle cx="256" cy="444" r="0" fill="#fff"/>
   </svg>`;
 }
-// G：存钱罐 —— 全椭圆，最圆润
-function svgG(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-G-${id}">
-  ${PRI_GRAD.replace('{ID}',id)}
+// K：暖勾 —— 玫红渐变 + 白圆里的圆润对勾
+function svgK(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-K-${id}">
+  ${G(id,'#FDA4AF','#F43F5E')}
   <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
-  <rect x="156" y="368" width="44" height="56" rx="20" fill="#fff"/>
-  <rect x="300" y="368" width="44" height="56" rx="20" fill="#fff"/>
-  <ellipse cx="248" cy="288" rx="148" ry="112" fill="#fff"/>
-  <ellipse cx="216" cy="172" rx="36" ry="27" transform="rotate(-28 216 172)" fill="#fff"/>
-  <ellipse cx="390" cy="302" rx="44" ry="36" fill="#fff"/>
-  <rect x="212" y="186" width="76" height="20" rx="10" fill="#4F46E5"/>
-  <circle cx="336" cy="258" r="14" fill="#4F46E5"/>
-  <circle cx="400" cy="294" r="8" fill="#4F46E5"/>
-  <circle cx="400" cy="316" r="8" fill="#4F46E5"/>
+  <circle cx="256" cy="256" r="172" fill="#fff"/>
+  <path d="M158,264 L228,334 L362,188" fill="none" stroke="url(#g${id})" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`;
 }
-// H：圆徽章软屋 —— 正圆容器 + 迷你软屋
-function svgH(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-H-${id}">
-  ${PRI_GRAD.replace('{ID}',id)}
-  <circle width="512" height="512" cx="256" cy="256" r="256" fill="url(#g${id})"/>
-  <g transform="translate(256 278) scale(0.72) translate(-256 -276)">
-    <path d="M256,104 Q272,104 282,116 L430,258 Q444,272 444,292 L444,308 L68,308 L68,292 Q68,272 82,258 L230,116 Q240,104 256,104 Z" fill="#fff"/>
-    <rect x="136" y="278" width="240" height="166" rx="46" fill="#fff"/>
-    <path d="M224,444 L224,396 a32,32 0 0 1 64,0 L288,444 Z" fill="#4F46E5"/>
-    <circle cx="256" cy="336" r="22" fill="#4F46E5"/>
-  </g>
+// L：双环 —— 品红渐变 + 两个圆环相扣
+function svgL(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-L-${id}">
+  ${G(id,'#E879F9','#A21CAF')}
+  <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
+  <circle cx="202" cy="288" r="112" fill="none" stroke="#fff" stroke-width="52"/>
+  <circle cx="310" cy="288" r="112" fill="none" stroke="#fff" stroke-width="52" opacity="0.55"/>
+  <circle cx="310" cy="288" r="112" fill="none" stroke="#fff" stroke-width="52" stroke-dasharray="176 531" stroke-dashoffset="-140" stroke-linecap="round"/>
   </svg>`;
 }
 const CANDS = [
-  {k:'E', fn:svgE, name:'方案 E · 软萌小屋', desc:'弧形屋顶 + 大圆角墙体 + 拱形门：整体零尖角，像一块软糖，最直接的「家」。'},
-  {k:'F', fn:svgF, name:'方案 F · 蘑菇圆顶', desc:'半圆屋顶 + 圆角屋身：蘑菇/童话小屋感，曲线最多、最可爱。'},
-  {k:'G', fn:svgG, name:'方案 G · 存钱罐', desc:'全椭圆小猪 + 投币口：和记账最相关，形状最圆润，辨识度高。'},
-  {k:'H', fn:svgH, name:'方案 H · 圆徽章', desc:'正圆徽章里放迷你软屋：App 图标最经典的圆形构图，干净利落。'},
+  {k:'I', fn:svgI, name:'方案 I · 橘猫管家', desc:'橙色渐变圆脸猫 + 深棕领结：吉祥物路线，亲和力最强，一眼记住。'},
+  {k:'J', fn:svgJ, name:'方案 J · 发芽', desc:'绿色渐变 + 圆润新芽：成长 / 理财往上走，形状最简、最耐看。'},
+  {k:'K', fn:svgK, name:'方案 K · 暖勾', desc:'玫红渐变白圆 + 圆头对勾：「都办妥了」的管家感，干净有力。'},
+  {k:'L', fn:svgL, name:'方案 L · 双环', desc:'品红渐变 + 两环相扣：采购与账目环环相扣，抽象现代。'},
 ];
 
 const grid = document.getElementById('grid');
@@ -120,7 +121,7 @@ CANDS.forEach((c,i)=>{
 function pick(k){
   document.title='已选 '+k;
   try{localStorage.setItem('logo_pick',k)}catch(e){}
-  alert('已记录选择：方案 '+k+'（也可以直接告诉我 E / F / G / H）');
+  alert('已记录选择：方案 '+k+'（也可以直接告诉我 I / J / K / L）');
 }
 </script>
 </body>
