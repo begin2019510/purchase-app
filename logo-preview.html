@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Logo 候选方案预览</title>
+<style>
+  :root{--pri:#6366F1;--bg:#f5f6fa;--card:#fff;--text:#1f2328;--muted:#6b7280;--border:#e5e7eb}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);padding:24px 16px 60px}
+  h1{font-size:22px;text-align:center;margin-bottom:6px}
+  .sub{text-align:center;color:var(--muted);font-size:13px;margin-bottom:28px}
+  .grid{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;cursor:pointer;transition:box-shadow .15s}
+  .card:hover{box-shadow:0 4px 16px rgba(99,102,241,.18)}
+  .card h2{font-size:16px;margin-bottom:4px}
+  .card .desc{font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:14px;min-height:58px}
+  .big{display:flex;justify-content:center;gap:18px;align-items:center;margin-bottom:14px}
+  .big svg{width:150px;height:150px;border-radius:33px;box-shadow:0 6px 18px rgba(0,0,0,.14)}
+  .sizes{display:flex;justify-content:center;align-items:flex-end;gap:14px;margin-bottom:14px;padding:12px;background:var(--bg);border-radius:10px}
+  .sizes .s{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--muted)}
+  .mock{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:linear-gradient(135deg,#6366F1,#4F46E5);color:#fff}
+  .mock svg{width:32px;height:32px;border-radius:8px}
+  .mock .t{font-size:15px;font-weight:800;letter-spacing:-.3px}
+  .dark-row{display:flex;gap:14px;justify-content:center;margin-top:12px}
+  .dark-chip{background:#111216;border-radius:12px;padding:12px;display:flex;gap:10px;align-items:center;color:#eee;font-size:13px;font-weight:700}
+  .dark-chip svg{width:30px;height:30px;border-radius:8px}
+  .pick{display:block;margin:16px auto 0;padding:9px 22px;background:var(--pri);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer}
+  .pick:hover{opacity:.9}
+  .note{text-align:center;font-size:12px;color:var(--muted);margin-top:30px}
+</style>
+</head>
+<body>
+<h1>🎨 个人管家 Logo 候选</h1>
+<p class="sub">点卡片或按钮选择你喜欢的方案（可多看几个再定）</p>
+<div class="grid" id="grid"></div>
+<p class="note">选定后我会生成 icon-180/192/512、替换页头与开屏的 🏠，并发布新版本</p>
+
+<script>
+const PRI_GRAD = '<defs><linearGradient id="g{ID}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#818CF8"/><stop offset="1" stop-color="#4F46E5"/></linearGradient></defs>';
+
+// A：屋顶 + ¥（家 × 钱，最点题）
+function svgA(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-A-${id}">
+  ${PRI_GRAD.replace('{ID}',id)}
+  <rect width="512" height="512" rx="115" fill="url(#g${id})"/>
+  <path d="M84,258 L256,104 L428,258" fill="none" stroke="#fff" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="256" y="408" text-anchor="middle" font-size="248" font-weight="900" fill="#fff"
+    font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif">¥</text>
+  </svg>`;
+}
+// B：购物袋里装着家（采购 × 管家）
+function svgB(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-B-${id}">
+  ${PRI_GRAD.replace('{ID}',id)}
+  <rect width="512" height="512" rx="115" fill="url(#g${id})"/>
+  <path d="M186,198 v-12 a34,34 0 0 1 68,0 v12" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
+  <path d="M258,198 v-12 a34,34 0 0 1 68,0 v12" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
+  <path d="M124,198 h264 l-26,196 a34,34 0 0 1 -34,30 H184 a34,34 0 0 1 -34,-30 z" fill="#fff"/>
+  <path d="M172,322 L256,244 L340,322" fill="none" stroke="#4F46E5" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M198,322 h116 v62 a16,16 0 0 1 -16,16 H214 a16,16 0 0 1 -16,-16 z" fill="#4F46E5"/>
+  <rect x="238" y="346" width="36" height="54" rx="9" fill="#fff"/>
+  </svg>`;
+}
+// C：「家」字印章（中文品牌感）
+function svgC(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-C-${id}">
+  ${PRI_GRAD.replace('{ID}',id)}
+  <rect width="512" height="512" rx="115" fill="url(#g${id})"/>
+  <text x="256" y="272" text-anchor="middle" dominant-baseline="middle" font-size="300" font-weight="900" fill="#fff"
+    font-family="'PingFang SC','Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei',sans-serif">家</text>
+  </svg>`;
+}
+// D：管家领结（点题「管家」）
+function svgD(id){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-D-${id}">
+  ${PRI_GRAD.replace('{ID}',id)}
+  <rect width="512" height="512" rx="115" fill="url(#g${id})"/>
+  <path d="M242,262 C202,226 152,196 100,186 L100,342 C152,332 202,302 242,266 Z" fill="#fff"/>
+  <path d="M270,262 C310,226 360,196 412,186 L412,342 C360,332 310,302 270,266 Z" fill="#fff"/>
+  <rect x="230" y="228" width="52" height="72" rx="18" fill="#fff"/>
+  </svg>`;
+}
+const CANDS = [
+  {k:'A', fn:svgA, name:'方案 A · 屋顶 ¥', desc:'一条屋顶线 + ¥：「家的钱」一眼看懂，图形最简，缩到 32px 也清晰。'},
+  {k:'B', fn:svgB, name:'方案 B · 袋中有家', desc:'购物袋里装着小房子：采购 + 管家双重含义，最有叙事感，细节略多。'},
+  {k:'C', fn:svgC, name:'方案 C · 「家」字', desc:'渐变底 + 白色「家」字：中文品牌感最强、最耐看，像一枚印章。'},
+  {k:'D', fn:svgD, name:'方案 D · 管家领结', desc:'白色领结 + 小圆结：直接点题「管家」，气质克制优雅，和名字最呼应。'},
+];
+
+const grid = document.getElementById('grid');
+CANDS.forEach((c,i)=>{
+  const el = document.createElement('div');
+  el.className='card';
+  el.innerHTML = `
+    <h2>${c.name}</h2>
+    <div class="desc">${c.desc}</div>
+    <div class="big">${c.fn('big'+i)}</div>
+    <div class="sizes">
+      <div class="s">${c.fn('s96'+i).replace('viewBox','style="width:96px;height:96px;border-radius:21px" viewBox')}<span>96</span></div>
+      <div class="s">${c.fn('s48'+i).replace('viewBox','style="width:48px;height:48px;border-radius:11px" viewBox')}<span>48</span></div>
+      <div class="s">${c.fn('s32'+i).replace('viewBox','style="width:32px;height:32px;border-radius:8px" viewBox')}<span>32</span></div>
+    </div>
+    <div class="mock">${c.fn('mock'+i)}<span class="t">个人管家</span></div>
+    <div class="dark-row"><div class="dark-chip">${c.fn('dk'+i)}深色模式</div></div>
+    <button class="pick" data-k="${c.k}">选 ${c.k}</button>`;
+  el.querySelector('.pick').addEventListener('click',e=>{e.stopPropagation();pick(c.k)});
+  el.addEventListener('click',()=>pick(c.k));
+  grid.appendChild(el);
+});
+function pick(k){
+  document.title='已选 '+k;
+  try{localStorage.setItem('logo_pick',k)}catch(e){}
+  alert('已记录选择：方案 '+k+'（也可以直接告诉我 A / B / C / D）');
+}
+</script>
+</body>
+</html>
