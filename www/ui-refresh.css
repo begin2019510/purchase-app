@@ -43,7 +43,6 @@ button { -webkit-tap-highlight-color: transparent; }
 /* App shell and five destinations */
 .header { color: var(--ui-ink); background: var(--ui-bg) !important; border-bottom: 1px solid transparent; padding-bottom: 10px; }
 .header h1 { color: var(--ui-ink); font-size: 21px !important; font-weight: 720; letter-spacing: -.45px; }
-.header .logo-icon { filter: saturate(.72); }
 .header-version { background: var(--ui-surface-2); color: var(--ui-muted); }
 .header-actions button { color: var(--ui-secondary); background: var(--ui-surface) !important; border: 1px solid var(--ui-line); box-shadow: 0 1px 2px rgba(20,24,45,.04); }
 /* theme.css .header-actions .icon-btn{color:#fff} 特异性更高：浅色头部下白图标贴白底，必须显式压过 */
