@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.2.13";
+const APP_VERSION = "3.2.14";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG=[
+{v:'3.2.14',date:'2026-12-09',items:['Logo 换色方案 P6：梦幻渐变底（#DDD6FE→#FBCFE8），两环异色（左环紫 #7C3AED、右环玫粉 #EC4899），图标/页头/开屏/登录屏统一']},
 {v:'3.2.13',date:'2026-12-09',items:['修复开屏动画结束时右环圆心变黑：补相扣亮弧的 SVG 漏了 fill:none，被默认黑色填充盖住']},
 {v:'3.2.12',date:'2026-12-09',items:['全新 Logo（双环）：页头、开屏与应用图标统一换新；开屏双环描边入场 + 轻微呼吸动画']},
 {v:'3.2.11',date:'2026-12-08',items:['开屏页：打开 App 时显示随机每日小贴士，关键数据加载完成且至少 1.2 秒后自动淡出，点按可跳过；4.5 秒兜底关闭，不阻塞使用']},
