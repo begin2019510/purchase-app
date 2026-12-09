@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Logo 候选方案预览</title>
+<title>双环 Logo 配色设计图</title>
 <style>
   :root{--pri:#6366F1;--bg:#f5f6fa;--card:#fff;--text:#1f2328;--muted:#6b7280;--border:#e5e7eb}
   *{box-sizing:border-box;margin:0;padding:0}
@@ -28,83 +28,85 @@
   .pick{display:block;margin:16px auto 0;padding:9px 22px;background:var(--pri);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer}
   .pick:hover{opacity:.9}
   .note{text-align:center;font-size:12px;color:var(--muted);margin-top:30px}
+  .swatches{display:flex;gap:6px;justify-content:center;margin-bottom:10px}
+  .sw{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.2)}
 </style>
 </head>
 <body>
-<h1>🎨 个人管家 Logo · 换个方向</h1>
-<p class="sub">不蓝、不房子、不瓶罐 —— 暖色系 + 新形象</p>
+<h1>🎨 双环 Logo · 紫粉配色设计图</h1>
+<p class="sub">底色去蓝、两环异色 —— 点卡片或按钮选择</p>
 <div class="grid" id="grid"></div>
-<p class="note">选定后我会生成 icon-180/192/512、替换页头与开屏，并发布新版本</p>
+<p class="note">选定后我改 icon/页头/开屏/登录屏并发布</p>
 
 <script>
-const G = (id,c1,c2) => `<defs><linearGradient id="g${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>`;
+// 方案：底 + 左环 + 右环 + 相扣亮弧
+function ring(id, bg1, bg2, c1, c2, cInter){
+  // c2 为右环主色（可带透明度由 opacity 控制），cInter 相扣弧
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><linearGradient id="g${id}" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="${bg1}"/><stop offset="1" stop-color="${bg2}"/>
+  </linearGradient></defs>
+  <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
+  <circle cx="202" cy="288" r="112" fill="none" stroke="${c1}" stroke-width="52"/>
+  <circle cx="310" cy="288" r="112" fill="none" stroke="${c2}" stroke-width="52" opacity="0.55"/>
+  <circle cx="310" cy="288" r="112" fill="none" stroke="${cInter}" stroke-width="52" stroke-dasharray="176 531" stroke-dashoffset="-140" stroke-linecap="round"/>
+</svg>`;
+}
 
-// I：橘猫管家 —— 橙色渐变 + 白猫脸 + 领结
-function svgI(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-I-${id}">
-  ${G(id,'#FDBA74','#F97316')}
-  <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
-  <path d="M148,214 C128,122 182,78 234,142 C204,162 178,194 170,236 Z" fill="#fff"/>
-  <path d="M364,214 C384,122 330,78 278,142 C308,162 334,194 342,236 Z" fill="#fff"/>
-  <path d="M162,208 C150,148 186,120 216,156 C198,172 180,192 174,222 Z" fill="#FB7185"/>
-  <path d="M350,208 C362,148 326,120 296,156 C314,172 332,192 338,222 Z" fill="#FB7185"/>
-  <ellipse cx="256" cy="302" rx="156" ry="140" fill="#fff"/>
-  <ellipse cx="202" cy="282" rx="20" ry="24" fill="#7C2D12"/>
-  <ellipse cx="310" cy="282" rx="20" ry="24" fill="#7C2D12"/>
-  <circle cx="209" cy="273" r="7" fill="#fff"/>
-  <circle cx="317" cy="273" r="7" fill="#fff"/>
-  <path d="M256,328 L237,312 C248,305 264,305 275,312 Z" fill="#FB7185"/>
-  <path d="M256,328 Q256,348 234,354" fill="none" stroke="#7C2D12" stroke-width="9" stroke-linecap="round"/>
-  <path d="M256,328 Q256,348 278,354" fill="none" stroke="#7C2D12" stroke-width="9" stroke-linecap="round"/>
-  <path d="M246,468 L188,442 Q172,468 188,494 Z" fill="#7C2D12"/>
-  <path d="M266,468 L324,442 Q340,468 324,494 Z" fill="#7C2D12"/>
-  <rect x="240" y="448" width="32" height="40" rx="12" fill="#7C2D12"/>
-  </svg>`;
-}
-// J：发芽 —— 绿色渐变 + 圆润新芽
-function svgJ(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-J-${id}">
-  ${G(id,'#6EE7B7','#059669')}
-  <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
-  <path d="M256,444 V268" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round"/>
-  <path d="M256,330 C196,330 148,296 138,236 C204,232 248,274 256,330 Z" fill="#fff"/>
-  <path d="M256,296 C316,296 364,262 374,202 C308,198 264,240 256,296 Z" fill="#fff"/>
-  <circle cx="256" cy="444" r="0" fill="#fff"/>
-  </svg>`;
-}
-// K：暖勾 —— 玫红渐变 + 白圆里的圆润对勾
-function svgK(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-K-${id}">
-  ${G(id,'#FDA4AF','#F43F5E')}
-  <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
-  <circle cx="256" cy="256" r="172" fill="#fff"/>
-  <path d="M158,264 L228,334 L362,188" fill="none" stroke="url(#g${id})" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>`;
-}
-// L：双环 —— 品红渐变 + 两个圆环相扣
-function svgL(id){
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" id="svg-L-${id}">
-  ${G(id,'#E879F9','#A21CAF')}
-  <rect width="512" height="512" rx="140" fill="url(#g${id})"/>
-  <circle cx="202" cy="288" r="112" fill="none" stroke="#fff" stroke-width="52"/>
-  <circle cx="310" cy="288" r="112" fill="none" stroke="#fff" stroke-width="52" opacity="0.55"/>
-  <circle cx="310" cy="288" r="112" fill="none" stroke="#fff" stroke-width="52" stroke-dasharray="176 531" stroke-dashoffset="-140" stroke-linecap="round"/>
-  </svg>`;
-}
 const CANDS = [
-  {k:'I', fn:svgI, name:'方案 I · 橘猫管家', desc:'橙色渐变圆脸猫 + 深棕领结：吉祥物路线，亲和力最强，一眼记住。'},
-  {k:'J', fn:svgJ, name:'方案 J · 发芽', desc:'绿色渐变 + 圆润新芽：成长 / 理财往上走，形状最简、最耐看。'},
-  {k:'K', fn:svgK, name:'方案 K · 暖勾', desc:'玫红渐变白圆 + 圆头对勾：「都办妥了」的管家感，干净有力。'},
-  {k:'L', fn:svgL, name:'方案 L · 双环', desc:'品红渐变 + 两环相扣：采购与账目环环相扣，抽象现代。'},
+  {
+    k:'P1',
+    name:'P1 · 紫底 · 白+粉环',
+    desc:'底：薰衣草紫渐变；左环白、右环浅粉、相扣弧亮粉。最接近现版结构，只换色。',
+    sw:['#C084FC','#9333EA','#FFFFFF','#F9A8D4','#EC4899'],
+    fn: id => ring(id,'#C084FC','#9333EA','#FFFFFF','#F9A8D4','#F9A8D4'),
+  },
+  {
+    k:'P2',
+    name:'P2 · 粉底 · 白+紫环',
+    desc:'底：玫粉渐变；左环白、右环浅紫、相扣弧亮紫。粉更跳，紫环压住甜度。',
+    sw:['#F9A8D4','#EC4899','#FFFFFF','#C4B5FD','#A78BFA'],
+    fn: id => ring(id,'#F9A8D4','#EC4899','#FFFFFF','#C4B5FD','#C4B5FD'),
+  },
+  {
+    k:'P3',
+    name:'P3 · 紫粉渐变底 · 双白环',
+    desc:'底：紫→粉对角渐变（两色都上底）；环保持白，靠底色区分左右。最「双色」。',
+    sw:['#A78BFA','#EC4899','#FFFFFF','#FFFFFF','#FFFFFF'],
+    fn: id => ring(id,'#A78BFA','#EC4899','#FFFFFF','#FFFFFF','#FFFFFF'),
+  },
+  {
+    k:'P4',
+    name:'P4 · 浅底 · 紫环+粉环',
+    desc:'底：极浅紫白；左环紫、右环粉（高饱和实色），相扣弧粉。环色最分明，像双色标识。',
+    sw:['#F5F3FF','#EDE9FE','#8B5CF6','#EC4899','#EC4899'],
+    fn: id => ring(id,'#F5F3FF','#EDE9FE','#8B5CF6','#EC4899','#EC4899'),
+  },
+  {
+    k:'P5',
+    name:'P5 · 深紫底 · 粉+白环',
+    desc:'底：深紫罗兰；左环亮粉、右环白、相扣弧粉。反色版，深色模式下尤其精神。',
+    sw:['#7C3AED','#5B21B6','#F472B6','#FFFFFF','#F472B6'],
+    fn: id => ring(id,'#7C3AED','#5B21B6','#F472B6','#FFFFFF','#F472B6'),
+  },
+  {
+    k:'P6',
+    name:'P6 · 梦幻渐变底 · 紫粉环',
+    desc:'底：浅紫→浅粉；左环深紫、右环玫粉。两环颜色差最大，一眼两色。',
+    sw:['#DDD6FE','#FBCFE8','#7C3AED','#EC4899','#EC4899'],
+    fn: id => ring(id,'#DDD6FE','#FBCFE8','#7C3AED','#EC4899','#EC4899'),
+  },
 ];
 
 const grid = document.getElementById('grid');
 CANDS.forEach((c,i)=>{
   const el = document.createElement('div');
   el.className='card';
+  const sw = c.sw.map(x=>`<i class="sw" style="background:${x}"></i>`).join('');
   el.innerHTML = `
     <h2>${c.name}</h2>
     <div class="desc">${c.desc}</div>
+    <div class="swatches">${sw}</div>
     <div class="big">${c.fn('big'+i)}</div>
     <div class="sizes">
       <div class="s">${c.fn('s96'+i).replace('viewBox','style="width:96px;height:96px;border-radius:21px" viewBox')}<span>96</span></div>
@@ -121,7 +123,7 @@ CANDS.forEach((c,i)=>{
 function pick(k){
   document.title='已选 '+k;
   try{localStorage.setItem('logo_pick',k)}catch(e){}
-  alert('已记录选择：方案 '+k+'（也可以直接告诉我 I / J / K / L）');
+  alert('已记录选择：'+k+'（也可以直接告诉我 P1–P6）');
 }
 </script>
 </body>
