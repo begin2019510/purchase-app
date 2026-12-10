@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.2.15";
+const APP_VERSION = "3.2.16";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG=[
+{v:'3.2.16',date:'2026-12-10',items:['记一笔支持「收入」类型与收入分类（工资/兼职/理财/红包/退款回收）；记账筛选增加收入，收入行绿色标识','新增存下口径：本月存下 = 收入 −（日常记账 + 采购实付 + 特批净现金）；统计与记账展示本月存下与累计存下（自 2026-07）']},
 {v:'3.2.15',date:'2026-12-09',items:['统计页「数据透视」入口替换为「审计」：① 对账健康（差异非 0 顶部红色否决并提示停止付款）② 差在哪（5 项对账检查 + 预算池恒等式 + 现金流拆分）③ 动过什么（审计时间线 + 配置历史 + 近 7 日操作日志）','仪表盘与数据透视底层能力保持不变（透视仅移除统计页入口）']},
 {v:'3.2.14',date:'2026-12-09',items:['Logo 换色方案 P6：梦幻渐变底（#DDD6FE→#FBCFE8），两环异色（左环紫 #7C3AED、右环玫粉 #EC4899），图标/页头/开屏/登录屏统一']},
 {v:'3.2.13',date:'2026-12-09',items:['修复开屏动画结束时右环圆心变黑：补相扣亮弧的 SVG 漏了 fill:none，被默认黑色填充盖住']},

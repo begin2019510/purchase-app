@@ -356,6 +356,35 @@ function renderStats() { console.log('renderStats START');
     html += '</div>';
     html += '</div>';
   }
+  // ===== 存下（收入 − 记账 − 采购 − 特批净现金）· 自 2026-07 =====
+  if (typeof getSavingsSummary === 'function') {
+    const _sav = getSavingsSummary(getThisMonth());
+    const _curSaved = (typeof getMonthSaved === 'function') ? getMonthSaved(thisMonth) : null;
+    const _curIn = (typeof getMonthIncome === 'function') ? getMonthIncome(thisMonth) : 0;
+    const _curColor = _curSaved == null ? 'var(--text)' : (_curSaved >= 0 ? 'var(--green)' : 'var(--red)');
+    const _cumColor = _sav.saved >= 0 ? 'var(--green)' : 'var(--red)';
+    html += '<div class="stats-section" style="margin-bottom:12px">'
+      + '<div class="stats-section-title">🏦 存下 <span style="font-weight:400;font-size:11px;color:var(--muted)">收入 − 各项支出 · 自 ' + SAVINGS_START + '</span></div>'
+      + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">'
+      + '<div style="flex:1;min-width:100px;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">本月收入</div><div style="font-size:20px;font-weight:800;margin-top:2px;color:var(--green)">¥' + _curIn.toFixed(0) + '</div></div>'
+      + '<div style="flex:1;min-width:100px;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">本月存下</div><div style="font-size:20px;font-weight:800;margin-top:2px;color:' + _curColor + '">' + (_curSaved == null ? '—' : '¥' + _curSaved.toFixed(0)) + '</div></div>'
+      + '<div style="flex:1;min-width:120px;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">累计存下</div><div style="font-size:20px;font-weight:800;margin-top:2px;color:' + _cumColor + '">¥' + _sav.saved.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">收 ¥' + _sav.income.toFixed(0) + ' · 支 ¥' + _sav.out.toFixed(0) + '</div></div>'
+      + '</div>';
+    if (_sav.rows && _sav.rows.length) {
+      html += '<div style="background:var(--card);border-radius:12px;padding:4px 12px;box-shadow:var(--shadow-1)">';
+      _sav.rows.slice().reverse().forEach(function (r) {
+        const c = r.saved >= 0 ? 'var(--green)' : 'var(--red)';
+        html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border);font-size:12px">'
+          + '<span style="flex:1;font-weight:700">' + r.month + '</span>'
+          + '<span style="color:var(--green);min-width:64px;text-align:right">收 ¥' + r.income.toFixed(0) + '</span>'
+          + '<span style="color:var(--red);min-width:64px;text-align:right">支 ¥' + r.out.toFixed(0) + '</span>'
+          + '<span style="color:' + c + ';font-weight:800;min-width:72px;text-align:right">存 ¥' + r.saved.toFixed(0) + '</span>'
+          + '</div>';
+      });
+      html += '</div>';
+    }
+    html += '</div>';
+  }
   // Tab 切换
   html += `<div class="stats-tabs">
     <div class="stats-tab active" id="statsTabPurchase" onclick="switchStatsTab('purchase')">🛒 采购</div>
