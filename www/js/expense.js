@@ -328,6 +328,7 @@ function renderExpense(){
   let monthExpenses=expenses.filter(e=>{
     if(!e['日期'])return false;
     if(e['类型']==='收入')return false;
+    if(typeof dateInDataRange==='function'&&!dateInDataRange(e['日期']))return false;
     var note=e['备注']||'';
     if(note.includes('[固定]')||note.includes('[采购]')||note.includes('[采购分期]'))return false;
     try{return getMonth(e['日期'])===thisMonth}catch{return false}
@@ -626,9 +627,15 @@ function switchExpenseView(mode){
   render();
 }
 function calNav(delta){
-  calMonth+=delta;
-  if(calMonth<0){calMonth=11;calYear--}
-  if(calMonth>11){calMonth=0;calYear++}
+  let m=calMonth+delta, y=calYear;
+  if(m<0){m=11;y--}
+  if(m>11){m=0;y++}
+  const next=y+'-'+String(m+1).padStart(2,'0');
+  if(typeof monthInDataRange==='function'&&!monthInDataRange(next)){
+    dataStartToast();
+    return;
+  }
+  calMonth=m; calYear=y;
   calSelectedDate=null;
   renderExpense();
 }

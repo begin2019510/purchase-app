@@ -197,15 +197,17 @@ function animateNumber(el, target, duration) {
 
 function renderStats() { console.log('renderStats START');
   const thisMonth = getViewMonth();
+  // 断点前月份：聚合一律为 0（导航已拦，兜底）
   const pool = getBudgetPool(thisMonth);
   const monthName = thisMonth.slice(5).replace(/^0/, '') + '月';
 
   // 数据（口径：orderRows + ACTIVE_BUY；状态分布按需求）
-  const monthItems = orderRows().filter(i => isActiveBuy(i['状态']) && getMonth(i['日期']) === thisMonth);
+  const monthItems = orderRows().filter(i => isActiveBuy(i['状态']) && getMonth(i['日期']) === thisMonth && (typeof dateInDataRange !== 'function' || dateInDataRange(i['日期'])));
   const statusMap = {};
   needsList.forEach(n => { const s = n['状态'] || '对比中'; statusMap[s] = (statusMap[s] || 0) + 1; });
   const monthExpenses = expenses.filter(e => {
     if (!e['日期']) return false;
+    if (typeof dateInDataRange === 'function' && !dateInDataRange(e['日期'])) return false;
     try { return getMonth(e['日期']) === thisMonth } catch { return false }
   });
   // 一般记账：排除 [固定]/[采购]/[采购分期]（与 pool.expenseSpend / report exp 一致）
@@ -216,10 +218,18 @@ function renderStats() { console.log('renderStats START');
 
   // 分类/平台按「本月实际采购消耗」汇总：分期商品只计本月分期金额，与 hero 的 直接+分期 同口径
   const pCatMap = {};
-  orderRows().forEach(i => { const v = getItemMonthPurchaseAmount(i, thisMonth); if (v > 0) { const c = i['分类'] || '其他'; pCatMap[c] = (pCatMap[c] || 0) + v; } });
+  orderRows().forEach(i => {
+    if (typeof dateInDataRange === 'function' && i['日期'] && !dateInDataRange(i['日期'])) return;
+    const v = getItemMonthPurchaseAmount(i, thisMonth);
+    if (v > 0) { const c = i['分类'] || '其他'; pCatMap[c] = (pCatMap[c] || 0) + v; }
+  });
   const pCatEntries = Object.entries(pCatMap).sort((a, b) => b[1] - a[1]);
   const pPlatMap = {};
-  orderRows().forEach(i => { const v = getItemMonthPurchaseAmount(i, thisMonth); if (v > 0) { const p = i['平台'] || '其他'; pPlatMap[p] = (pPlatMap[p] || 0) + v; } });
+  orderRows().forEach(i => {
+    if (typeof dateInDataRange === 'function' && i['日期'] && !dateInDataRange(i['日期'])) return;
+    const v = getItemMonthPurchaseAmount(i, thisMonth);
+    if (v > 0) { const p = i['平台'] || '其他'; pPlatMap[p] = (pPlatMap[p] || 0) + v; }
+  });
   const pPlatEntries = Object.entries(pPlatMap).sort((a, b) => b[1] - a[1]);
   const eCatMap = {};
   monthExpenses.filter(e => e['类型'] === '支出' && isGeneralExpenseNote(e)).forEach(e => { const c = e['分类'] || '其他'; eCatMap[c] = (eCatMap[c] || 0) + Number(e['金额'] || 0); });
@@ -279,18 +289,20 @@ function renderStats() { console.log('renderStats START');
   (function () {
     const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
     const first = thisMonth + '-01';
+    const dsDay = typeof dataStartDay === 'function' ? dataStartDay() : '2026-07-01';
     let s = (window._rangeFrom || first);
     let e = (window._rangeTo || today);
     if (s > today) s = first;
     if (e > today) e = today;
-    if (s > e) { s = e; }
+    if (s < dsDay) s = dsDay;
+    if (s > e) { s = e < dsDay ? dsDay : e; if (s > e) s = e; }
     html += '<div class="stats-section" style="margin-bottom:12px">'
-      + '<div style="font-size:13px;font-weight:700;margin-bottom:8px">📅 自定义区间小结</div>'
+      + '<div style="font-size:13px;font-weight:700;margin-bottom:8px">📅 自定义区间小结 <span style="font-weight:400;font-size:11px;color:var(--muted-2)">只计 ' + dsDay + ' 起</span></div>'
       + '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">'
       + '<div class="form-group" style="flex:1;min-width:120px;margin:0"><label>从</label>'
-      + '<input type="date" id="rangeFrom" value="' + esc(s) + '" max="' + today + '"></div>'
+      + '<input type="date" id="rangeFrom" value="' + esc(s) + '" min="' + dsDay + '" max="' + today + '"></div>'
       + '<div class="form-group" style="flex:1;min-width:120px;margin:0"><label>到</label>'
-      + '<input type="date" id="rangeTo" value="' + esc(e) + '" max="' + today + '"></div>'
+      + '<input type="date" id="rangeTo" value="' + esc(e) + '" min="' + dsDay + '" max="' + today + '"></div>'
       + '<button class="chip active" style="padding:11px 16px;border:none;cursor:pointer;font-weight:700" onclick="openRangeSummary()">生成小结</button>'
       + '</div></div>';
   })();
@@ -721,6 +733,9 @@ function rangeInstallmentEvents(start, end) {
 }
 
 function computeRangeSummary(fromStr, toStr) {
+  // 断点钳制：起始不早于 2026-07-01
+  const dsDay = typeof dataStartDay === 'function' ? dataStartDay() : '2026-07-01';
+  if (fromStr && fromStr < dsDay) fromStr = dsDay;
   const start = rangeDayStartMs(fromStr);
   const end = rangeDayStartMs(toStr) + 86400000; // 含 toStr 当天
   if (!start || !end || end <= start) return null;
@@ -816,6 +831,13 @@ function openRangeSummary() {
     const toStr = toEl && toEl.value;
     if (!fromStr || !toStr) { if (typeof toast === 'function') toast('请选择起止日期'); return; }
     if (fromStr > toStr) { if (typeof toast === 'function') toast('起始日期不能晚于结束日期'); return; }
+    const dsDay = typeof dataStartDay === 'function' ? dataStartDay() : '2026-07-01';
+    if (fromStr < dsDay) {
+      if (typeof toast === 'function') toast('断点前不累计：起始已改为 ' + dsDay);
+      fromStr = dsDay;
+      if (fromEl) fromEl.value = fromStr;
+      if (fromStr > toStr) { if (typeof toast === 'function') toast('区间完全早于断点，无数据'); return; }
+    }
     window._rangeFrom = fromStr;
     window._rangeTo = toStr;
     const d = computeRangeSummary(fromStr, toStr);

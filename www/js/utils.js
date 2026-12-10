@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.2.18";
+const APP_VERSION = "3.2.19";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG=[
+{v:'3.2.19',date:'2026-12-10',items:['全局数据断点 2026-07：记账/采购/统计/仪表盘/透视/区间小结等一切累计只从 7 月起算，此前数据不进任何汇总；月份导航不可早于 2026-07']},
 {v:'3.2.18',date:'2026-12-10',items:['收入改按「所属月」计入存下：表单拆为所属月 + 到账日；7 月工资 8 月到账记 7 月（备注可带 [归属:YYYY-MM]），不再误记到账月']},
 {v:'3.2.17',date:'2026-12-10',items:['独立「存下」页：底部/顶部新入口，按天记收入（日期到天），各月收入/支出/存下汇总；与记账页彻底解耦（记账不再混排收入与存下卡）']},
 {v:'3.2.16',date:'2026-12-10',items:['记一笔支持「收入」类型与收入分类（工资/兼职/理财/红包/退款回收）；记账筛选增加收入，收入行绿色标识','新增存下口径：本月存下 = 收入 −（日常记账 + 采购实付 + 特批净现金）；统计与记账展示本月存下与累计存下（自 2026-07）']},
@@ -192,13 +193,31 @@ function escAttr(s){return String((s==null||s==='undefined')?'':s).replace(/&/g,
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
 function getMonth(d){if(!d)return null;try{const ts=typeof d==='number'?d:Date.parse(d);return new Date(ts+8*3600*1000).toISOString().slice(0,7)}catch{return null}}
 function getThisMonth(){return new Date(Date.now()+8*3600*1000).toISOString().slice(0,7)}
+// ===== 全局数据断点：此前的记账/采购等一律不进任何累计 =====
+const DATA_START = '2026-07';
+function dataStartDay(){ return DATA_START + '-01'; }
+function monthInDataRange(ym){ return !!ym && String(ym) >= DATA_START; }
+function dateInDataRange(d){
+  try { return monthInDataRange(getMonth(d)); } catch (e) { return false; }
+}
+function clampDayToDataStart(dayStr){
+  const min = dataStartDay();
+  return (!dayStr || String(dayStr) < min) ? min : String(dayStr);
+}
+function dataStartToast(){
+  if (typeof toast === 'function') toast('数据断点：只从 ' + DATA_START + ' 起累计');
+}
 let viewMonth=null; // null = 本月; 'YYYY-MM' = 用户浏览的历史月
-function getViewMonth(){return viewMonth||getThisMonth()}
+function getViewMonth(){
+  if (viewMonth && !monthInDataRange(viewMonth)) viewMonth = null;
+  return viewMonth||getThisMonth();
+}
 function shiftViewMonth(delta){
   const cur=getViewMonth().split('-').map(Number);
   let y=cur[0],m=cur[1]+delta;
   if(m<1){m=12;y--} if(m>12){m=1;y++}
   const next=y+'-'+String(m).padStart(2,'0');
+  if (!monthInDataRange(next)) { dataStartToast(); return; }
   viewMonth=(next===getThisMonth())?null:next;
   if(typeof render==='function')render();
 }

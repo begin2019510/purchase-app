@@ -141,6 +141,9 @@
     var now = bjNow();
     var y = now.getUTCFullYear(), m = now.getUTCMonth();
     var start = 0, end = Infinity, label = '全部时间';
+    // 全局数据断点：起算不早于 DATA_START（2026-07）
+    var ds = (typeof DATA_START !== 'undefined' && DATA_START) ? DATA_START : '2026-07';
+    var dsMs = dayStartMs(ds + '-01');
     if (c.range === '本月') {
       start = Date.UTC(y, m, 1) - 8 * 3600000;
       end = Date.UTC(y, m + 1, 1) - 8 * 3600000;
@@ -153,10 +156,14 @@
       var f = /^\d{4}-\d{2}-\d{2}$/.test(c.from || '') ? c.from : (y + '-' + pad2(m + 1) + '-01');
       var t = /^\d{4}-\d{2}-\d{2}$/.test(c.to || '') ? c.to : todayStr();
       if (f > t) { var tmp = f; f = t; t = tmp; }
+      if (f < ds + '-01') f = ds + '-01';
       start = dayStartMs(f);
       end = dayStartMs(t) + 86400000;
       label = f + ' ~ ' + t;
     }
+    // 全部/今年/本月 统一钳到断点
+    if (start < dsMs) start = dsMs;
+    if (end <= start) { start = dsMs; end = dsMs; }
     return { start: start, end: end, label: label };
   }
 

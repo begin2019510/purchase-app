@@ -188,7 +188,9 @@
     var y = thisMonth.slice(0, 4);
     var scMap = (typeof App !== 'undefined' && App.specialCashByMonth) ? App.specialCashByMonth : {};
     Object.keys(scMap).forEach(function (m) {
-      if (String(m).slice(0, 4) === y) yearSpecial += Number(scMap[m]) || 0;
+      if (String(m).slice(0, 4) !== y) return;
+      if (typeof monthInDataRange === 'function' && !monthInDataRange(m)) return;
+      yearSpecial += Number(scMap[m]) || 0;
     });
     yearSpend += yearSpecial;
     // 缺月时后台补拉（不阻塞首绘）
@@ -240,17 +242,22 @@
 
   function filterRange(events, range, nowMs) {
     if (!Array.isArray(events)) return [];
-    if (!range || range === '全部') return events.slice();
+    // 全局断点：2026-07 之前一律不进任何区间累计
+    var base = events.filter(function (e) {
+      if (typeof monthInDataRange === 'function') return monthInDataRange(e.month);
+      return true;
+    });
+    if (!range || range === '全部') return base.slice();
     var now = nowMs != null ? nowMs : Date.now();
     var d = new Date(now + 8 * 3600000);
     var y = d.getUTCFullYear(), m = d.getUTCMonth();
     if (range === '本月') {
       var cur = y + '-' + pad2(m + 1);
-      return events.filter(function (e) { return e.month === cur; });
+      return base.filter(function (e) { return e.month === cur; });
     }
     if (range === '今年') {
       var ys = String(y);
-      return events.filter(function (e) { return String(e.month || '').slice(0, 4) === ys; });
+      return base.filter(function (e) { return String(e.month || '').slice(0, 4) === ys; });
     }
     if (range === '近6月') {
       var months = [];
@@ -259,13 +266,13 @@
         while (mm < 0) { mm += 12; yy -= 1; }
         months.push(yy + '-' + pad2(mm + 1));
       }
-      return events.filter(function (e) { return months.indexOf(e.month) >= 0; });
+      return base.filter(function (e) { return months.indexOf(e.month) >= 0; });
     }
     if (range === '近30天') {
       var start = now - 30 * 86400000;
-      return events.filter(function (e) { return Number(e.ts) >= start; });
+      return base.filter(function (e) { return Number(e.ts) >= start; });
     }
-    return events.slice();
+    return base.slice();
   }
 
   function dimValue(ev, dim) {

@@ -286,6 +286,7 @@ async function saveRecurringData() {
 // 固定扣减 = max(周期性 active 合计, 当月 [固定] 流水合计)。
 // 只用周期项时，孤儿 [固定] 记账会从预算身份里消失；只用流水时，本月尚未生成的周期项又会被漏扣。
 function getFixedExpenseTotal(month) {
+  if (typeof monthInDataRange === 'function' && month && !monthInDataRange(month)) return 0;
   var recurring = (_recurringData.items || []).filter(i => i.active).reduce((s, i) => s + (Number(i.amount) || 0), 0);
   var m = month || (typeof getThisMonth === 'function' ? getThisMonth() : '');
   if (!m) return recurring;
@@ -371,9 +372,11 @@ App.api.getFixedExpenseTotal = getFixedExpenseTotal;
 
 // 计算当月非分期采购支出（口径：orderRows + ACTIVE_BUY 白名单，与预算池一致）
 function getDirectPurchaseSpend(month) {
+  if (typeof monthInDataRange === 'function' && !monthInDataRange(month)) return 0;
   return orderRows().filter(function(i) {
     if (!isActiveBuy(i['状态'])) return false;
     if (getMonth(i['日期']) !== month) return false;
+    if (typeof dateInDataRange === 'function' && !dateInDataRange(i['日期'])) return false;
     return (Number(i['分期期数']) || 0) <= 1;
   }).reduce(function(s, i) {
     return s + (Number(i['单价']) || 0) * (Number(i['数量']) || 1);
@@ -390,6 +393,7 @@ App.specialCashEventsByMonth = specialCashEventsByMonth;
 
 function getSpecialNetCash(month) {
   if (!month) return 0;
+  if (typeof monthInDataRange === 'function' && !monthInDataRange(month)) return 0;
   var v = specialCashByMonth[month];
   return Number(v) || 0;
 }
@@ -510,6 +514,15 @@ App.api.prefetchSpecialCashYear = prefetchSpecialCashYear;
 //   orderRows 已排除特殊单：一般分期只走 installmentDeduction，大额特批分期只走 specialSpend，不双扣。
 //   合计剩余 = 一般剩余 − 特殊；合计已用 = 一般已用 + 特殊。
 function getBudgetPool(month) {
+  // 断点前：不累计任何支出/预算占用
+  if (typeof monthInDataRange === 'function' && !monthInDataRange(month)) {
+    return {
+      totalBudget: 0, fixedDeduction: 0, installmentDeduction: 0,
+      directPurchaseSpend: 0, totalDeduction: 0, available: 0,
+      expenseSpend: 0, specialSpend: 0, generalUsed: 0,
+      generalRemaining: 0, totalRemaining: 0, totalSpend: 0, remaining: 0
+    };
+  }
   var totalBudget = getBudgetNum(month);
   var fixedDeduction = getFixedExpenseTotal(month);
   var installmentDeduction = typeof getMonthInstallmentTotal === "function" ? getMonthInstallmentTotal(month) : 0;
@@ -550,8 +563,10 @@ App.api.getDirectPurchaseSpend = getDirectPurchaseSpend;
 
 // 计算某周的总支出（记账分摊支持）
 function getWeekSpending(month, weekIndex) {
+  if (typeof monthInDataRange === 'function' && !monthInDataRange(month)) return 0;
   return (expenses || []).filter(function(e) {
     if (e['类型'] !== '支出' || getMonth(e['日期']) !== month) return false;
+    if (typeof dateInDataRange === 'function' && !dateInDataRange(e['日期'])) return false;
     var note = e['备注'] || '';
     if (note.includes('[固定]') || note.includes('[采购]') || note.includes('[采购分期]')) return false;
     return true;

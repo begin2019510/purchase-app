@@ -1,5 +1,6 @@
 // savings.js - 独立「存下」页：按天记收入 · 月汇总（收入−支出）· 与记账解耦
-const SAVINGS_START = '2026-07'; // 存下累计起算月
+// 存下累计起算 = 全局数据断点（utils.DATA_START）
+const SAVINGS_START = (typeof DATA_START !== 'undefined' ? DATA_START : '2026-07');
 const DEFAULT_INCOME_CATS = ['工资', '兼职', '理财', '红包', '退款回收', '其他'];
 let savingsMonth = null; // 浏览中的 YYYY-MM，默认当前月
 let incomeEditId = '';
@@ -24,7 +25,12 @@ function shiftSavingsMonth(delta) {
     if (mo < 1) { mo = 12; y--; }
     if (mo > 12) { mo = 1; y++; }
   }
-  savingsMonth = y + '-' + String(mo).padStart(2, '0');
+  var next = y + '-' + String(mo).padStart(2, '0');
+  if (delta && typeof monthInDataRange === 'function' && !monthInDataRange(next)) {
+    dataStartToast();
+    return;
+  }
+  savingsMonth = next;
   renderSavings();
 }
 
