@@ -32,6 +32,30 @@ function isIncomeRecord(e) {
   return e && e['类型'] === '收入';
 }
 
+// 归属月：工资算哪个月的存下。优先备注 [归属:YYYY-MM]，否则退回到账日所在月（旧数据）
+var INCOME_PERIOD_RE = /\[归属:(\d{4}-\d{2})\]/;
+
+function incomePeriod(e) {
+  if (!isIncomeRecord(e)) return null;
+  var m = INCOME_PERIOD_RE.exec(e['备注'] || '');
+  if (m && /^\d{4}-\d{2}$/.test(m[1])) return m[1];
+  try { return getMonth(e['日期']); } catch (err) { return null; }
+}
+
+function stripIncomePeriod(note) {
+  return String(note || '').replace(INCOME_PERIOD_RE, '').replace(/^\s+/, '').trim();
+}
+
+function encodeIncomeNote(period, arrivalDay, userNote) {
+  var body = stripIncomePeriod(userNote);
+  var arr = null;
+  try { arr = getMonth(arrivalDay); } catch (err) { /* ignore */ }
+  if (period && arr && period !== arr) {
+    return '[归属:' + period + ']' + (body ? ' ' + body : '');
+  }
+  return body;
+}
+
 function listIncomeOfMonth(month) {
   if (!month) return [];
   return (expenses || []).filter(function (e) {
@@ -39,7 +63,7 @@ function listIncomeOfMonth(month) {
     if (!e['日期']) return false;
     var note = e['备注'] || '';
     if (note.includes('[固定]') || note.includes('[采购]') || note.includes('[采购分期]')) return false;
-    try { return getMonth(e['日期']) === month; } catch (err) { return false; }
+    return incomePeriod(e) === month;
   }).sort(function (a, b) {
     return (b['日期'] || '') > (a['日期'] || '') ? 1 : -1;
   });
@@ -121,7 +145,7 @@ function renderSavings() {
 
   // 口径说明
   html += '<div class="a-card" style="padding:10px 12px;margin:0 0 10px;font-size:11px;color:var(--muted-2);line-height:1.5">'
-    + '存下 = 当月收入 −（日常记账 + 采购实付 + 特批净现金）。工资哪个月发就记哪个月，精确到天即可；次月发薪不必回填上月。'
+    + '存下 = 所属月收入 −（日常记账 + 采购实付 + 特批净现金）。按「所属月」计入：7 月工资 8 月到账 → 所属月=7 月、到账日=8 月某天；到账日只记哪天进账。'
     + '</div>';
 
   // 月汇总表（自 SAVINGS_START）
@@ -157,7 +181,7 @@ function renderSavings() {
     html += '<div class="a-empty" style="padding:18px 0">'
       + '<div class="a-empty-icon">🏦</div>'
       + '<div class="a-empty-title">本月还没有收入</div>'
-      + '<div class="a-empty-sub">发薪后点「记收入」，选到日即可</div></div>';
+      + '<div class="a-empty-sub">点「记收入」：选所属月 + 到账日</div></div>';
   } else {
     // 按日分组
     var byDay = {};
@@ -178,10 +202,19 @@ function renderSavings() {
         + '<span>' + dayLabel + '</span><span style="color:var(--green);font-weight:700">+¥' + daySum.toFixed(2) + '</span></div>';
       list.forEach(function (e) {
         var amt = Number(e['金额'] || 0);
+        var per = incomePeriod(e);
+        var arrDay = (e['日期'] || '').slice(0, 10);
+        var userNote = stripIncomePeriod(e['备注'] || '');
+        var meta = arrDay;
+        if (per && arrDay.slice(0, 7) !== per) {
+          meta = '<span style="color:var(--pri);font-weight:700">归属 ' + per + '</span> · 到账 ' + esc(arrDay);
+        } else {
+          meta = esc(arrDay);
+        }
         html += '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">'
           + '<div style="flex:1;min-width:0">'
-          + '<div style="font-size:14px;font-weight:700">' + esc(e['分类'] || '其他') + (e['备注'] ? ' <span style="font-weight:400;color:var(--muted);font-size:12px">' + esc(e['备注']) + '</span>' : '') + '</div>'
-          + '<div style="font-size:11px;color:var(--muted-2);margin-top:2px">' + esc((e['日期'] || '').slice(0, 10)) + '</div>'
+          + '<div style="font-size:14px;font-weight:700">' + esc(e['分类'] || '其他') + (userNote ? ' <span style="font-weight:400;color:var(--muted);font-size:12px">' + esc(userNote) + '</span>' : '') + '</div>'
+          + '<div style="font-size:11px;color:var(--muted-2);margin-top:2px">' + meta + '</div>'
           + '</div>'
           + '<div style="font-size:16px;font-weight:800;color:var(--green);white-space:nowrap">+¥' + amt.toFixed(2) + '</div>'
           + '<button type="button" class="chip" style="min-height:30px;padding:4px 8px;font-size:12px" onclick="openIncomeModal(\'' + e.id + '\')">编辑</button>'
@@ -200,6 +233,7 @@ function openIncomeModal(id) {
   var title = document.getElementById('incomeModalTitle');
   var amount = document.getElementById('inAmount');
   var cat = document.getElementById('inCategory');
+  var period = document.getElementById('inPeriod');
   var date = document.getElementById('inDate');
   var note = document.getElementById('inNote');
   if (!amount) return;
@@ -217,12 +251,15 @@ function openIncomeModal(id) {
     var c = e['分类'] || '工资';
     if (!cats.includes(c)) cat.innerHTML += '<option value="' + escAttr(c) + '">' + esc(c) + '</option>';
     cat.value = c;
+    if (period) period.value = incomePeriod(e) || bjMonthStr();
     date.value = (e['日期'] || '').slice(0, 10) || bjTodayStr();
-    note.value = e['备注'] || '';
+    note.value = stripIncomePeriod(e['备注'] || '');
   } else {
     if (title) title.textContent = '🏦 记一笔收入';
     amount.value = '';
     cat.value = '工资';
+    // 正在浏览某月时，默认所属月=浏览月（在 7 月页记 7 月工资）
+    if (period) period.value = savingsMonth || bjMonthStr();
     date.value = bjTodayStr();
     note.value = '';
   }
@@ -239,14 +276,18 @@ function closeIncomeModal() {
 async function saveIncome() {
   var amount = parseFloat(document.getElementById('inAmount').value);
   if (!amount || amount <= 0) { alert('请输入金额'); return; }
+  var periodEl = document.getElementById('inPeriod');
+  var period = (periodEl && periodEl.value) || '';
+  if (!/^\d{4}-\d{2}$/.test(period)) { alert('请选择所属月（算进哪个月）'); return; }
   var day = document.getElementById('inDate').value;
-  if (!day) { alert('请选择日期（到天）'); return; }
+  if (!day) { alert('请选择到账日（到天）'); return; }
+  var userNote = document.getElementById('inNote').value.trim();
   var data = {
     type: '收入',
     category: document.getElementById('inCategory').value || '工资',
     amount: amount,
-    date: day, // YYYY-MM-DD，服务端按北京时间 00:00 解析
-    note: document.getElementById('inNote').value.trim(),
+    date: day, // 到账日 YYYY-MM-DD，服务端按北京时间 00:00 解析
+    note: encodeIncomeNote(period, day, userNote),
   };
   var r;
   try {
@@ -261,17 +302,16 @@ async function saveIncome() {
     if (Array.isArray(fresh)) expenses = fresh;
   } catch (err2) { /* keep old list */ }
   closeIncomeModal();
-  if (!savingsMonth) savingsMonth = bjMonthStr();
-  // 若保存日期不在当前浏览月，跳到该月
-  try { savingsMonth = day.slice(0, 7); } catch (err3) {}
+  // 跳到所属月（不是到账月）
+  savingsMonth = period;
   renderSavings();
-  toast(incomeEditId ? '收入已更新' : '收入已记入 ' + day);
+  toast((incomeEditId ? '收入已更新 · ' : '收入已记入 ') + period + (day.slice(0, 7) !== period ? '（到账 ' + day.slice(5) + '）' : ''));
 }
 
 async function delIncome(id) {
   var e = (expenses || []).find(function (x) { return x.id === id; });
   if (!e || e['类型'] !== '收入') return;
-  var label = (e['分类'] || '收入') + ' ¥' + Number(e['金额'] || 0) + ' @' + (e['日期'] || '').slice(0, 10);
+  var label = (e['分类'] || '收入') + ' ¥' + Number(e['金额'] || 0) + ' @所属' + (incomePeriod(e) || '?') + ' 到账' + (e['日期'] || '').slice(0, 10);
   if (!confirm('删除收入「' + label + '」？')) return;
   var r = await expenseApi('DELETE', null, id);
   if (r && r.error) { alert(r.error); return; }
@@ -304,3 +344,6 @@ window.saveIncome = saveIncome;
 window.delIncome = delIncome;
 window.shiftSavingsMonth = shiftSavingsMonth;
 window.SAVINGS_START = SAVINGS_START;
+window.incomePeriod = incomePeriod;
+window.encodeIncomeNote = encodeIncomeNote;
+window.stripIncomePeriod = stripIncomePeriod;

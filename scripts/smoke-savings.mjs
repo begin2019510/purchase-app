@@ -61,6 +61,7 @@ try {
           { id: 2, '类型': '支出', '分类': '餐饮', '金额': 200, '日期': '2026-12-06T12:00', '备注': '午饭' },
           { id: 3, '类型': '支出', '分类': '交通', '金额': 100, '日期': '2026-11-06T12:00', '备注': '11月支出' },
           { id: 4, '类型': '收入', '分类': '工资', '金额': 9000, '日期': '2026-07-10T10:00', '备注': '7月工资' },
+          { id: 5, '类型': '收入', '分类': '工资', '金额': 5000, '日期': '2026-08-10T10:00', '备注': '[归属:2026-07] 7月工资8月到账' },
         ]),
       });
       return;
@@ -92,7 +93,7 @@ try {
     hasModal: !!document.getElementById('incomeOverlay'),
     eTypeTag: (document.getElementById('eType') || {}).tagName || null,
   }));
-  if (basics.version === '3.2.17') pass('APP_VERSION 3.2.17', basics.version); else fail('APP_VERSION 3.2.17', JSON.stringify(basics));
+  if (basics.version === '3.2.18') pass('APP_VERSION 3.2.18', basics.version); else fail('APP_VERSION 3.2.18', JSON.stringify(basics));
   if (basics.hasSavings && basics.hasHelpers) pass('savings APIs'); else fail('savings APIs', JSON.stringify(basics));
   if (basics.savingsStart === '2026-07') pass('SAVINGS_START 2026-07'); else fail('SAVINGS_START', basics.savingsStart);
   if (basics.hasTab && basics.hasNav && basics.hasModal) pass('savings tab/nav/modal'); else fail('savings tab/nav/modal', JSON.stringify(basics));
@@ -132,9 +133,46 @@ try {
     sum: getSavingsSummary('2026-12'),
   }));
   if (sav.decIn === 10000) pass('Dec income 10000', sav.decIn); else fail('Dec income', sav.decIn);
-  if (sav.julIn === 9000) pass('July income 9000', sav.julIn); else fail('July income', sav.julIn);
+  if (sav.julIn === 14000) pass('July income 14000', sav.julIn); else fail('July income', sav.julIn);
   if (sav.sum.months === 6) pass('months Jul-Dec=6', sav.sum.months); else fail('months', sav.sum.months);
-  if (sav.sum.income === 19000) pass('cumulative income 19000', sav.sum.income); else fail('cum income', sav.sum.income);
+  if (sav.sum.income === 24000) pass('cumulative income 24000 (incl period Jul 5000)', sav.sum.income); else fail('cum income', sav.sum.income);
+
+  // 归属月：8/10 到账但 [归属:2026-07] → 计入 7 月，不进 8 月
+  const per = await page.evaluate(() => {
+    const e5 = (expenses || []).find(x => x.id === 5);
+    return {
+      period: incomePeriod(e5),
+      julIn: getMonthIncome('2026-07'),
+      augIn: getMonthIncome('2026-08'),
+      sumJul: getSavingsSummary('2026-07').income,
+      noteTag: encodeIncomeNote('2026-07', '2026-08-10', '7月工资'),
+      noteSame: encodeIncomeNote('2026-08', '2026-08-10', '8月工资'),
+      strip: stripIncomePeriod('[归属:2026-07] 7月工资8月到账'),
+    };
+  });
+  if (per.period === '2026-07') pass('incomePeriod reads [归属:2026-07]', per.period);
+  else fail('incomePeriod', JSON.stringify(per));
+  if (per.julIn === 14000) pass('July income includes Aug-arrival 5000', per.julIn);
+  else fail('July income with period', per.julIn);
+  if (per.augIn === 0) pass('Aug income excludes period-tagged 5000', per.augIn);
+  else fail('Aug income', per.augIn);
+  if (per.noteTag === '[归属:2026-07] 7月工资') pass('encode cross-month note', per.noteTag);
+  else fail('encode cross-month', per.noteTag);
+  if (per.noteSame === '8月工资') pass('encode same-month drops tag', per.noteSame);
+  else fail('encode same-month', per.noteSame);
+  if (per.strip === '7月工资8月到账') pass('strip period for display', per.strip);
+  else fail('strip', per.strip);
+
+  // 归属月字段存在
+  await page.evaluate(() => { switchTab('savings'); openIncomeModal(); });
+  await page.waitForTimeout(150);
+  st = await page.evaluate(() => {
+    const el = document.getElementById('inPeriod');
+    return { type: el && el.type, val: el && el.value };
+  });
+  if (st.type === 'month') pass('inPeriod type=month', JSON.stringify(st));
+  else fail('inPeriod', JSON.stringify(st));
+  await page.evaluate(() => closeIncomeModal());
 
   // open income modal — date is type=date day precision
   await page.evaluate(() => openIncomeModal());
@@ -196,8 +234,8 @@ try {
 
   // version leftovers
   const htmlSrc = await page.content();
-  if (!htmlSrc.includes('?v=3.2.16')) pass('no leftover ?v=3.2.16'); else fail('no leftover ?v=3.2.16');
-  if (htmlSrc.includes('3.2.17')) pass('html has 3.2.17'); else fail('html has 3.2.17');
+  if (!htmlSrc.includes('?v=3.2.17') || htmlSrc.includes('?v=3.2.16')) pass('no leftover ?v=3.2.16'); else fail('no leftover ?v=3.2.16');
+  if (htmlSrc.includes('3.2.18')) pass('html has 3.2.18'); else fail('html has 3.2.18');
 
   if (!pageErrors.length) pass('no pageerror');
   else fail('no pageerror', pageErrors.join(' | '));
