@@ -188,7 +188,7 @@ try {
     return out;
   });
 
-  if (r.version === '3.2.19') pass('APP_VERSION 3.2.19', r.version); else fail('APP_VERSION 3.2.19', r.version);
+  if (r.version === '3.2.20') pass('APP_VERSION 3.2.20', r.version); else fail('APP_VERSION 3.2.20', r.version);
   if (r.dataStart === '2026-07') pass('DATA_START 2026-07', r.dataStart); else fail('DATA_START', r.dataStart);
   if (r.savingsStart === '2026-07') pass('SAVINGS_START 2026-07', r.savingsStart); else fail('SAVINGS_START', r.savingsStart);
 

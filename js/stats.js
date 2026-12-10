@@ -382,7 +382,14 @@ function renderStats() { console.log('renderStats START');
       + '<div style="flex:1;min-width:100px;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">本月存下</div><div style="font-size:20px;font-weight:800;margin-top:2px;color:' + _curColor + '">' + (_curSaved == null ? '—' : '¥' + _curSaved.toFixed(0)) + '</div></div>'
       + '<div style="flex:1;min-width:120px;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">累计存下</div><div style="font-size:20px;font-weight:800;margin-top:2px;color:' + _cumColor + '">¥' + _sav.saved.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">收 ¥' + _sav.income.toFixed(0) + ' · 支 ¥' + _sav.out.toFixed(0) + '</div></div>'
       + '</div>';
+    if (typeof getMonthCashOutParts === 'function') {
+      const _parts = getMonthCashOutParts(thisMonth);
+      html += '<div style="background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:8px;box-shadow:var(--shadow-1);font-size:11px;color:var(--muted-2);line-height:1.6">'
+        + '<b style="color:var(--text)">本月怎么算的</b> 收入 <b style="color:var(--green)">+¥' + _curIn.toFixed(0) + '</b> - 记账 <b>¥' + _parts.expense.toFixed(0) + '</b> - 采购 <b>¥' + _parts.purchase.toFixed(0) + '</b> - 特批 <b>¥' + _parts.special.toFixed(0) + '</b> = 存下 <b style="color:' + _curColor + '">¥' + (_curSaved == null ? '—' : _curSaved.toFixed(0)) + '</b>'
+        + '<br>支出合计 ¥' + _parts.total.toFixed(0) + '（记账页本月支出只是日常记账，不含采购/特批）</div>';
+    }
     if (_sav.rows && _sav.rows.length) {
+
       html += '<div style="background:var(--card);border-radius:12px;padding:4px 12px;box-shadow:var(--shadow-1)">';
       _sav.rows.slice().reverse().forEach(function (r) {
         const c = r.saved >= 0 ? 'var(--green)' : 'var(--red)';

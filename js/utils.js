@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.2.19";
+const APP_VERSION = "3.2.20";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG=[
+{v:'3.2.20',date:'2026-12-10',items:['存下页新增逐项拆解：收入 − 日常记账 − 采购实付 − 特批净现金 = 存下；各月表支出下标注记/采/特，避免只看记账页支出误判存下算错']},
 {v:'3.2.19',date:'2026-12-10',items:['全局数据断点 2026-07：记账/采购/统计/仪表盘/透视/区间小结等一切累计只从 7 月起算，此前数据不进任何汇总；月份导航不可早于 2026-07']},
 {v:'3.2.18',date:'2026-12-10',items:['收入改按「所属月」计入存下：表单拆为所属月 + 到账日；7 月工资 8 月到账记 7 月（备注可带 [归属:YYYY-MM]），不再误记到账月']},
 {v:'3.2.17',date:'2026-12-10',items:['独立「存下」页：底部/顶部新入口，按天记收入（日期到天），各月收入/支出/存下汇总；与记账页彻底解耦（记账不再混排收入与存下卡）']},
