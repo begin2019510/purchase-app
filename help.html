@@ -56,7 +56,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 <div class="container">
   <div class="hero">
     <h1>❓ 帮助文档</h1>
-    <p>个人管家 v3.2.16 使用指南</p>
+    <p>个人管家 v3.2.17 使用指南</p>
   </div>
 
   <div class="toc">
@@ -138,11 +138,12 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
       <li><b>📆 月历视图</b>：月历格子显示每天支出</li>
     </ul>
 
-    <h3>收入与存下</h3>
+    <h3>收入与存下（独立页）</h3>
     <ul>
-      <li><b>类型</b>：记一笔可选支出/收入；收入分类为工资、兼职、理财、红包、退款回收等</li>
-      <li><b>存下</b>：本月存下 = 收入 −（日常记账 + 采购实付 + 特批净现金）；统计页展示本月与累计（自 2026-07）</li>
-      <li>工资当月发或次月发均可：发了就补一笔，日期自己填</li>
+      <li><b>入口</b>：底部导航 / 顶部标签的「🏦 存下」，与记账页分开，互不混排</li>
+      <li><b>记收入</b>：金额 + 分类（工资/兼职/理财/红包/退款回收）+ <b>日期到天</b> + 备注；发薪哪天记哪天</li>
+      <li><b>各月存下</b>：自 2026-07 起逐月 收入 / 支出 / 存下；存下 = 收入 −（日常记账 + 采购实付 + 特批净现金）</li>
+      <li>12 月工资若 1 月发：1 月记一笔即可，不必回填 12 月</li>
     </ul>
 
     <h3>固定支出</h3>
@@ -268,6 +269,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
   <!-- 版本历史 -->
   <div class="section" id="changelog">
     <h2><span class="icon">📋</span> 版本历史</h2>
+    <div class="changelog-item"><div class="changelog-ver">v3.2.17 <span class="changelog-date">2026-12-10</span></div><ul class="changelog-list"><li>新增独立<b>「存下」页</b>（底部导航 / 顶部标签）：按<b>天</b>记收入（日期到日，不精确到时分），分类工资/兼职/理财/红包/退款回收；各月收入/支出/存下一览，点月份可切换明细</li><li>与<b>记账页彻底解耦</b>：记账不再混排收入与存下卡；收入只在存下页维护</li><li>存下口径不变：本月存下 = 收入 −（日常记账 + 采购实付 + 特批净现金），累计自 <b>2026-07</b>；哪月发薪记哪月，次月发薪不必回填上月</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.16 <span class="changelog-date">2026-12-10</span></div><ul class="changelog-list"><li>记一笔支持<b>收入</b>类型与收入分类（工资/兼职/理财/红包/退款回收）；筛选增加「收入」，收入行绿色标识</li><li><b>存下</b>：本月存下 = 收入 −（日常记账 + 采购实付 + 特批净现金）；展示本月/累计存下，累计自 <b>2026-07</b> 起逐月明细</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.15 <span class="changelog-date">2026-12-09</span></div><ul class="changelog-list"><li>统计页「数据透视」入口替换为「审计」：<b>① 对账健康</b>（差异非 0 顶部红色否决并提示停止付款）<b>② 差在哪</b>（5 项对账检查 + 预算池恒等式 + 现金流拆分）<b>③ 动过什么</b>（审计时间线 + 配置历史 + 近 7 日操作日志）</li><li>仪表盘与数据透视底层能力保持不变（透视仅移除统计页入口）</li></ul></div>
     <div class="changelog-item"><div class="changelog-ver">v3.2.14 <span class="changelog-date">2026-12-09</span></div><ul class="changelog-list"><li>Logo 换色方案 P6：梦幻渐变底（#DDD6FE→#FBCFE8），两环异色（左环紫 #7C3AED、右环玫粉 #EC4899），图标/页头/开屏/登录屏统一</li></ul></div>
@@ -324,7 +326,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 
   <div style="text-align:center;margin-top:20px">
     <a href="/" class="back-btn">🏠 返回主页</a>
-    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.16 · 2026</p>
+    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.17 · 2026</p>
     <p style="font-size:12px;margin-top:8px"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖ICP备2026035353号</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=34012202341289" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖公网安备34012202341289号</a></p>
   </div>
 </div>

@@ -9,7 +9,7 @@ function switchTab(t){
   try{localStorage.setItem('activeTab',t)}catch(e){}
   // 电脑端标签高亮
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
-  var tabIndex=t==='purchase'?1:t==='expense'?2:t==='stats'?3:t==='todo'?4:5;
+  var tabIndex=t==='purchase'?1:t==='expense'?2:t==='savings'?3:t==='stats'?4:t==='todo'?5:6;
   var desktopTab=document.querySelector('.tabs .tab:nth-child('+tabIndex+')');
   if(desktopTab)desktopTab.classList.add('active');
   // 手机端底部导航高亮
@@ -18,6 +18,7 @@ function switchTab(t){
   if(navItem)navItem.classList.add('active');
   document.getElementById('tab-purchase').style.display=t==='purchase'?'':'none';
   document.getElementById('tab-expense').style.display=t==='expense'?'':'none';
+  var savTab=document.getElementById('tab-savings');if(savTab)savTab.style.display=t==='savings'?'':'none';
   document.getElementById('tab-stats').style.display=t==='stats'?'':'none';
     var todoTab=document.getElementById('tab-todo');if(todoTab)todoTab.style.display=t==='todo'?'':'none';
   var projTab=document.getElementById('tab-project');if(projTab)projTab.style.display=t==='project'?'':'none';
@@ -30,7 +31,7 @@ function switchTab(t){
     // 仅：真正切到采购 tab，或列表尚未播过首次入场（首屏）
     if(_pl&&(_prevTab!==t||_pl.dataset.entered!=='1'))_pl.dataset.enter='1';
   }
-  document.getElementById('fabBtn').style.display=(t==='purchase'||t==='expense'||t==='todo'||t==='project')?'':'none';
+  document.getElementById('fabBtn').style.display=(t==='purchase'||t==='expense'||t==='todo'||t==='project'||t==='savings')?'':'none';
   var ap=document.getElementById('actionPurchase');if(ap)ap.className=t==='purchase'?'desktop-only':'desktop-only hidden';
   var ae=document.getElementById('actionExpense');if(ae)ae.className=t==='expense'?'desktop-only':'desktop-only hidden';
   var as=document.getElementById('actionStats');if(as)as.className=t==='stats'?'desktop-only':'desktop-only hidden';
@@ -44,6 +45,7 @@ function switchTab(t){
     if(t==='todo'){fab.onclick=function(){openTodoModal()}}
     else if(t==='project'){fab.onclick=function(){openProjectModal()}}
     else if(t==='purchase'){fab.onclick=function(){openModal()}}
+    else if(t==='savings'){fab.onclick=function(){openIncomeModal()}}
     else{fab.onclick=function(){openExpenseModal()}}
   }
 }

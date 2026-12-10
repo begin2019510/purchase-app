@@ -6,8 +6,7 @@ const WEEKDAYS=['日','一','二','三','四','五','六'];
 let expenseTypeFilter='all';
 // ===== 记账分类（默认 + 自定义）=====
 const DEFAULT_EXPENSE_CATS=['餐饮','交通','购物','娱乐','居住','医疗','教育','其他'];
-const DEFAULT_INCOME_CATS=['工资','兼职','理财','红包','退款回收','其他'];
-const SAVINGS_START='2026-07'; // 存下累计起算月
+// 收入/存下见 js/savings.js（独立页，不与记账混排）
 let customExpenseCats=[]; // [{n:'咖啡',e:'☕'}]
 function getExpenseCatMap(){var m={};customExpenseCats.forEach(function(c){if(c&&c.n)m[c.n]=c.e||''});return m}
 function getExpenseCats(){
@@ -173,69 +172,22 @@ async function saveExpenseCats(){
     return true;
   }catch(e){toast('保存失败（'+(e.message||'网络错误')+'）');return false}
 }
-function getIncomeCats(){
-  const set=[];const add=c=>{if(c&&!set.includes(c))set.push(c)};
-  DEFAULT_INCOME_CATS.forEach(add);return set;
-}
-function isIncomeType(){return (document.getElementById('eType')||{}).value==='收入'}
 function fillExpenseCatSelect(prefer){
   const el=document.getElementById('eCategory');if(!el)return;
-  const income=isIncomeType();
-  const defCat=income?'工资':'餐饮';
-  const cur=prefer||el.value||defCat;
-  const cats=income?getIncomeCats():getExpenseCats();
+  const cur=prefer||el.value||'餐饮';
+  const cats=getExpenseCats();
   if(cur&&!cats.includes(cur))cats.splice(Math.max(cats.length-1,0),0,cur);
   el.innerHTML=cats.map(c=>'<option value="'+escAttr(c)+'">'+esc(catIconEmoji(c))+' '+esc(c)+'</option>').join('')
-    +(income?'':'<option value="__new__">➕ 新分类…</option>');
+    +'<option value="__new__">➕ 新分类…</option>';
   if(cats.includes(cur))el.value=cur;
 }
 function onExpenseTypeChange(){
-  const income=isIncomeType();
-  fillExpenseCatSelect(income?'工资':'餐饮');
+  fillExpenseCatSelect('餐饮');
   const sg=document.getElementById('splitGroup');
   const sb=document.getElementById('splitBtn');
-  if(income){
-    if(sg)sg.style.display='none';
-    if(sb)sb.style.display='none';
-  }else{
-    if(sb)sb.style.display='';
-    if(sg)sg.style.display='none';
-    if(sb){sb.style.background='var(--bg)';sb.style.color='var(--text)'}
-  }
-}
-// ===== 存下：本月收入 − 各项现金支出（记账+采购实付+特批净现金）=====
-function getMonthIncome(month){
-  if(!month)return 0;
-  return (expenses||[]).filter(function(e){
-    if(e['类型']!=='收入')return false;
-    var note=e['备注']||'';
-    if(note.includes('[固定]')||note.includes('[采购]')||note.includes('[采购分期]'))return false;
-    try{return getMonth(e['日期'])===month}catch{return false}
-  }).reduce(function(s,e){return s+Number(e['金额']||0)},0);
-}
-function getMonthCashOut(month){
-  if(!month)return 0;
-  if(typeof getBudgetPool!=='function')return 0;
-  var pool=getBudgetPool(month);
-  if(!pool)return 0;
-  return Number(pool.expenseSpend||0)+Number(pool.directPurchaseSpend||0)+Number(pool.specialSpend||0);
-}
-function getMonthSaved(month){return getMonthIncome(month)-getMonthCashOut(month)}
-function getSavingsSummary(endMonth){
-  var end=endMonth||getThisMonth();
-  if(!end||end<SAVINGS_START)return {income:0,out:0,saved:0,months:0,rows:[]};
-  var y=Number(SAVINGS_START.slice(0,4)),m=Number(SAVINGS_START.slice(5,7));
-  var ey=Number(end.slice(0,4)),em=Number(end.slice(5,7));
-  var income=0,out=0,n=0,rows=[];
-  while(y<ey||(y===ey&&m<=em)){
-    var mo=y+'-'+String(m).padStart(2,'0');
-    var inc=getMonthIncome(mo),o=getMonthCashOut(mo);
-    income+=inc;out+=o;n++;
-    rows.push({month:mo,income:inc,out:o,saved:inc-o});
-    m++;if(m>12){m=1;y++}
-    if(n>120)break;
-  }
-  return {income:income,out:out,saved:income-out,months:n,rows:rows};
+  if(sb)sb.style.display='';
+  if(sg)sg.style.display='none';
+  if(sb){sb.style.background='var(--bg)';sb.style.color='var(--text)'}
 }
 function onExpenseCatChange(sel){
   if(sel.value==='__new__'){
@@ -370,11 +322,12 @@ function renderExpense(){
     ch+='<button type="button" class="chip '+(expenseTypeFilter==='all'?'active':'')+'" aria-pressed="'+(expenseTypeFilter==='all')+'" onclick="expenseTypeFilter='+'\'all\''+';render()">全部</button>';
     ch+='<button type="button" class="chip '+(expenseTypeFilter==='支出'?'active':'')+'" aria-pressed="'+(expenseTypeFilter==='支出')+'" onclick="expenseTypeFilter='+'\'支出\''+';render()">日常</button>';
     ch+='<button type="button" class="chip '+(expenseTypeFilter==='采购'?'active':'')+'" aria-pressed="'+(expenseTypeFilter==='采购')+'" onclick="expenseTypeFilter='+'\'采购\''+';render()">采购</button>';
-    ch+='<button type="button" class="chip '+(expenseTypeFilter==='收入'?'active':'')+'" aria-pressed="'+(expenseTypeFilter==='收入')+'" onclick="expenseTypeFilter='+'\'收入\''+';render()">收入</button>';
     chipsEl.innerHTML=ch;
   }
+  // 记账只显示支出/采购；收入在独立「存下」页维护
   let monthExpenses=expenses.filter(e=>{
     if(!e['日期'])return false;
+    if(e['类型']==='收入')return false;
     var note=e['备注']||'';
     if(note.includes('[固定]')||note.includes('[采购]')||note.includes('[采购分期]'))return false;
     try{return getMonth(e['日期'])===thisMonth}catch{return false}
@@ -392,8 +345,6 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
   // 月视图支出/已用只算一般（采+记）；特殊单列，不混进一般
   const generalOut=isMonthView?(_pool.directPurchaseSpend+_pool.expenseSpend):totalOut;
   const budgetTotalOut=generalOut;
-  const totalIn=searched.filter(e=>e['类型']==='收入').reduce((s,e)=>s+Number(e['金额']||0),0);
-  const net=totalIn-totalOut;
   const count=searched.length;
   const periodLabel=currentWeekFilter>=0?'本周':'本月';
   const catMap={};
@@ -412,23 +363,7 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
     <div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:var(--fs-xs,11px);color:var(--muted)">${pl}支出</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px">¥${budgetTotalOut.toFixed(0)}</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">采¥${purchaseOut.toFixed(0)} 记¥${(isMonthView?_pool.expenseSpend:totalOut).toFixed(0)}${specialOut?' · 特批¥'+specialOut.toFixed(0):''}</div></div>
     ${wb>0?`<div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">${pl}预算</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px">¥${wb.toFixed(0)}</div>${isMonthView&&_pool.totalDeduction>0?`<div style="font-size:10px;color:var(--muted-2);margin-top:2px">扣固定+分期 ¥${_pool.totalDeduction.toFixed(0)}</div>`:''}</div><div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">${isMonthView&&specialOut?'一般剩余':'剩余'}</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px;color:${br>0?'var(--green)':'var(--red)'}">¥${br.toFixed(0)}</div>${isMonthView&&totalRem!=null?`<div style="font-size:10px;color:var(--muted-2);margin-top:2px">合计 ¥${totalRem.toFixed(0)}</div>`:''}</div>`:`<div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">笔数</div><div class="a-num" style="font-size:22px;font-weight:800;margin-top:2px">${count}</div></div><div class="a-card" style="padding:12px 10px;text-align:center;grid-column:span 2"><div style="font-size:11px;color:var(--muted)">记账支出</div><div class="a-num" style="font-size:22px;font-weight:800;margin-top:2px">¥${totalOut.toFixed(0)}</div></div>`}
   </div>`;
-  // 存下卡：本月存下 + 累计（自 SAVINGS_START）
-  (function(){
-    const _in=getMonthIncome(thisMonth);
-    const _saved=isMonthView?getMonthSaved(thisMonth):null;
-    const _cum=getSavingsSummary(getThisMonth());
-    const _svColor=_saved==null?'':(_saved>=0?'var(--green)':'var(--red)');
-    const _cumColor=_cum.saved>=0?'var(--green)':'var(--red)';
-    html+=`<div class="a-card" style="padding:12px 14px;margin:0 0 10px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:120px"><div style="font-size:11px;color:var(--muted)">💰 本月收入</div>
-        <div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:var(--green)">¥${_in.toFixed(0)}</div></div>
-      <div style="flex:1;min-width:120px"><div style="font-size:11px;color:var(--muted)">🏦 本月存下</div>
-        <div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:${_svColor||'var(--text)'}">${_saved==null?'—':'¥'+_saved.toFixed(0)}</div></div>
-      <div style="flex:1;min-width:140px"><div style="font-size:11px;color:var(--muted)">📈 累计存下（自 ${SAVINGS_START}）</div>
-        <div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:${_cumColor}">¥${_cum.saved.toFixed(0)}</div>
-        <div style="font-size:10px;color:var(--muted-2);margin-top:2px">收 ¥${_cum.income.toFixed(0)} · 支 ¥${_cum.out.toFixed(0)}</div></div>
-    </div>`;
-  })();
+  // 存下已迁至独立「存下」页，记账不混排
   // Budget dashboard：进度条 = 一般已用 / 可用池（月）或 本周记账 / 周预算（周）
   if(wb>0){
     const bc=pct>90?'var(--red)':pct>70?'var(--orange)':'var(--green)';
@@ -469,17 +404,13 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
   if(!searched.length) html+=`<div class="a-empty"><div class="a-empty-icon">💰</div><div class="a-empty-title">该月暂无记账</div><div class="a-empty-sub">点右下角 + 记一笔</div></div>`;
   for(const[day,list]of Object.entries(dayGroups)){
     const dayTotal=list.filter(e=>(e['类型']==='支出'||e['类型']==='采购')).reduce((s,e)=>s+Number(e['金额']||0),0);
-    const dayIn=list.filter(e=>e['类型']==='收入').reduce((s,e)=>s+Number(e['金额']||0),0);
     const {date,weekday,day:dayNum}=formatDay(day);
-    const dayTotHtml=dayIn>0
-      ? `<span class="ex-day-total" style="color:var(--green)">+¥${dayIn.toFixed(2)}</span> <span class="ex-day-total">-¥${dayTotal.toFixed(2)}</span>`
-      : `<span class="ex-day-total">-¥${dayTotal.toFixed(2)}</span>`;
+    const dayTotHtml=`<span class="ex-day-total">-¥${dayTotal.toFixed(2)}</span>`;
     html+=`<div class="ex-day"><div class="ex-day-marker"><div class="ex-day-circle">${dayNum||'?'}</div><div class="ex-day-line"></div></div>
       <div class="ex-day-content"><div class="ex-day-header"><span class="ex-day-date">${date} ${weekday}</span>${dayTotHtml}</div>`;
     list.forEach(e=>{
       const isOut=e['类型']==='支出'||e['类型']==='采购';
-      const typeBadge=(e['类型']==='采购'?'<span class="a-badge a-badge-purple">采购</span>':'')
-        +(e['类型']==='收入'?'<span class="a-badge a-badge-green">收入</span>':'');
+      const typeBadge=(e['类型']==='采购'?'<span class="a-badge a-badge-purple">采购</span>':'');
       const splitBadge=Number(e['分摊周数'])>0?'<span class="a-badge a-badge-orange">'+e['分摊周数']+'周</span>':'';
       const cc=catColor(e['分类']||'其他');
       // ===== 图片显示（支持多附件）=====
@@ -504,6 +435,7 @@ function renderExpenseWeek(){
   const installmentTotal=pool.installmentDeduction;
   const monthExpenses=expenses.filter(e=>{
     if(!e['日期'])return false;
+    if(e['类型']==='收入')return false;
     var note=e['备注']||'';
     if(note.includes('[固定]')||note.includes('[采购]')||note.includes('[采购分期]'))return false;
     try{return getMonth(e['日期'])===thisMonth}catch{return false}
@@ -523,23 +455,6 @@ function renderExpenseWeek(){
   const container=document.getElementById('expenseContent');
   if(!container)return;
   let html='';
-  // 存下卡（周视图默认入口）
-  if(typeof getMonthSaved==='function'){
-    const _in=getMonthIncome(thisMonth);
-    const _saved=getMonthSaved(thisMonth);
-    const _cum=getSavingsSummary(getThisMonth());
-    const _svColor=_saved>=0?'var(--green)':'var(--red)';
-    const _cumColor=_cum.saved>=0?'var(--green)':'var(--red)';
-    html+='<div class="a-card" style="padding:12px 14px;margin:0 0 10px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">'
-      +'<div style="flex:1;min-width:100px"><div style="font-size:11px;color:var(--muted)">💰 本月收入</div>'
-      +'<div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:var(--green)">¥'+_in.toFixed(0)+'</div></div>'
-      +'<div style="flex:1;min-width:100px"><div style="font-size:11px;color:var(--muted)">🏦 本月存下</div>'
-      +'<div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:'+_svColor+'">¥'+_saved.toFixed(0)+'</div></div>'
-      +'<div style="flex:1;min-width:140px"><div style="font-size:11px;color:var(--muted)">📈 累计存下（自 '+SAVINGS_START+'）</div>'
-      +'<div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:'+_cumColor+'">¥'+_cum.saved.toFixed(0)+'</div>'
-      +'<div style="font-size:10px;color:var(--muted-2);margin-top:2px">收 ¥'+_cum.income.toFixed(0)+' · 支 ¥'+_cum.out.toFixed(0)+'</div></div>'
-      +'</div>';
-  }
   // 简洁进度条
   if(budget>0){
     const pct=Math.min(totalOut/pool.available*100,100);
@@ -730,6 +645,7 @@ function renderExpenseCalendar(){
   const thisMonth=getThisMonth();
   const monthExpenses=expenses.filter(e=>{
     if(!e['日期'])return false;
+    if(e['类型']==='收入')return false;
     var note=e['备注']||'';
     if(note.includes('[固定]')||note.includes('[采购]')||note.includes('[采购分期]'))return false;
     try{return getMonth(e['日期'])===thisMonth}catch{return false}
@@ -745,15 +661,14 @@ function renderExpenseCalendar(){
       const ds=e['日期'].slice(0,10);
       if(!dayMap[ds])dayMap[ds]={out:0,in:0,count:0,entries:[]};
       const amt=Number(e['金额']||0);
-      if((e['类型']==='支出'||e['类型']==='采购'))dayMap[ds].out+=amt; else dayMap[ds].in+=amt;
+      dayMap[ds].out+=amt;
       dayMap[ds].count++;
       dayMap[ds].entries.push(e);
     }catch{}
   });
 
   // 月份统计
-  const totalOut=searched.filter(e=>(e['类型']==='支出'||e['类型']==='采购')).reduce((s,e)=>s+Number(e['金额']||0),0);
-  const totalIn=searched.filter(e=>e['类型']==='收入').reduce((s,e)=>s+Number(e['金额']||0),0);
+  const totalOut=searched.reduce((s,e)=>s+Number(e['金额']||0),0);
 
   // 日历网格
   const firstDay=new Date(calYear,calMonth,1).getDay();
@@ -767,7 +682,6 @@ function renderExpenseCalendar(){
   // 顶部统计（精简）
   html+=`<div class="ex-header">
     <div class="ex-total-card ex-out"><div class="ex-total-icon">💸</div><div class="ex-total-info"><div class="ex-total-label">${periodLabel2}支出</div><div class="ex-total-val">¥${totalOut.toFixed(2)}</div></div></div>
-    <div class="ex-total-card ex-in"><div class="ex-total-icon">💰</div><div class="ex-total-info"><div class="ex-total-label">${periodLabel2}收入</div><div class="ex-total-val">¥${totalIn.toFixed(2)}</div></div></div>
   </div>`;
 
   // 日历头部
@@ -817,10 +731,9 @@ function renderExpenseCalendar(){
       <div class="cal-detail-date">📅 ${dateLabel}</div>
       <button class="cal-detail-add" data-add-expense="${calSelectedDate}">+ 记一笔</button>
     </div>`;
-    if(dd.out>0||dd.in>0){
+    if(dd.out>0){
       html+=`<div style="display:flex;gap:12px;margin-bottom:8px;font-size:13px;font-weight:700">`;
-      if(dd.out>0)html+=`<span style="color:var(--red)">💸 支出 ¥${dd.out.toFixed(2)}</span>`;
-      if(dd.in>0)html+=`<span style="color:var(--green)">💰 收入 ¥${dd.in.toFixed(2)}</span>`;
+      html+=`<span style="color:var(--red)">💸 支出 ¥${dd.out.toFixed(2)}</span>`;
       html+=`</div>`;
     }
     dd.entries.forEach(e=>{
@@ -932,13 +845,14 @@ function openExpenseModal(id, projectId, phaseIdx){
   if(id){
     const e=expenses.find(x=>x.id===id);
     if(!e)return;
+    if(e['类型']==='收入'){ if(typeof openIncomeModal==='function')openIncomeModal(id); return; }
     m.textContent='\u270f\ufe0f 编辑记账';
     eid.value=id;
     document.getElementById('eAmount').value=Number(e['金额']||0);
     document.getElementById('eNote').value=e['备注']||'';
-    document.getElementById('eType').value=e['类型']||'支出';
+    document.getElementById('eType').value='支出';
     onExpenseTypeChange();
-    fillExpenseCatSelect(e['分类']||((e['类型']==='收入')?'工资':'餐饮'));
+    fillExpenseCatSelect(e['分类']||'餐饮');
     let d='';
     if(e['日期']){
       try{
@@ -1004,7 +918,7 @@ async function saveExpense(){
   const projectId=(document.getElementById('eProject')||{}).value||'';
   const phaseEl=document.getElementById('ePhase');
   const phaseIdx=phaseEl&&phaseEl.value!==''?Number(phaseEl.value):null;
-  const data={type:document.getElementById('eType').value,category:document.getElementById('eCategory').value,amount,date:document.getElementById('eDate').value,note:document.getElementById('eNote').value.trim(),projectId:projectId,phaseIdx:phaseIdx};
+  const data={type:'支出',category:document.getElementById('eCategory').value,amount,date:document.getElementById('eDate').value,note:document.getElementById('eNote').value.trim(),projectId:projectId,phaseIdx:phaseIdx};
   var _sw=parseInt(document.getElementById('eSplitWeeks').value)||0;
   if(_sw>0){data.splitWeeks=_sw;data.splitStartWeek=getWeekForDate(document.getElementById('eDate').value, getThisMonth())}
   // 多附件：已有的 kv 直接保留，data: 逐张上传
@@ -1170,14 +1084,7 @@ App.expense.delCustomCat = delCustomCat;
 App.expense.pickCatEmoji = pickCatEmoji;
 App.expense.onExpenseCatChange = onExpenseCatChange;
 App.expense.fillExpenseCatSelect = fillExpenseCatSelect;
-App.expense.getMonthIncome = getMonthIncome;
-App.expense.getMonthCashOut = getMonthCashOut;
-App.expense.getMonthSaved = getMonthSaved;
-App.expense.getSavingsSummary = getSavingsSummary;
-window.getMonthIncome = getMonthIncome;
-window.getMonthCashOut = getMonthCashOut;
-window.getMonthSaved = getMonthSaved;
-window.getSavingsSummary = getSavingsSummary;
+// 存下 helpers 见 js/savings.js
 window.onExpenseTypeChange = onExpenseTypeChange;
 App.expense.pickCatIconFile = pickCatIconFile;
 App.expense.selectCatIconTarget = selectCatIconTarget;

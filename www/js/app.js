@@ -507,6 +507,7 @@ async function loadAll(){
 function render(){
   if(currentTab==='purchase') renderPurchase();
   else if(currentTab==='expense') renderExpense();
+  else if(currentTab==='savings' && typeof renderSavings==='function') renderSavings();
   else if(currentTab==='stats') renderStats();
   else if(currentTab==='todo') renderTodo();
   else if(currentTab==='project' && typeof renderProject==='function') renderProject();
@@ -517,6 +518,7 @@ function render(){
     if(currentTab==='todo'){fab.onclick=function(){openTodoModal()}}
     else if(currentTab==='project'){fab.onclick=function(){openProjectModal()}}
     else if(currentTab==='purchase'){fab.onclick=function(){openModal()}}
+    else if(currentTab==='savings'){fab.onclick=function(){openIncomeModal()}}
     else if(currentTab==='expense'){fab.onclick=function(){openExpenseModal()}}
     else{fab.style.display='none'}
   }
