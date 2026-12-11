@@ -352,20 +352,21 @@ function renderStats() { console.log('renderStats START');
     html += '<span>' + usePct.toFixed(0) + '% 一般已用</span>';
     html += '<span>\u00a5' + poolUsed.toFixed(0) + ' / \u00a5' + pool.available.toFixed(0) + '</span>';
     html += '</div>';
-    // Detail cards：一般与特殊分列，另给合计
-    html += '<div class="budget-detail-cards">';
-    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🛒 采购</div><div style="font-size:18px;font-weight:800;margin-top:4px">\u00a5' + pool.directPurchaseSpend.toFixed(0) + '</div></div>';
-    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">💰 记账</div><div style="font-size:18px;font-weight:800;margin-top:4px">\u00a5' + pool.expenseSpend.toFixed(0) + '</div></div>';
-    if (specialSpend) {
-      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🧾 特殊特批</div><div style="font-size:18px;font-weight:800;margin-top:4px">\u00a5' + specialSpend.toFixed(0) + '</div></div>';
-    }
+    // Detail cards：一般一组（采/记/一般剩余），特批+合计另起一行，避免混为一谈
     const remColor = generalRemaining >= 0 ? "var(--green)" : "var(--red)";
-    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🏷️ 一般剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + remColor + '">\u00a5' + generalRemaining.toFixed(0) + '</div></div>';
+    html += '<div class="budget-detail-cards">';
+    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🛒 采购</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + pool.directPurchaseSpend.toFixed(0) + '</div></div>';
+    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">💰 记账</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + pool.expenseSpend.toFixed(0) + '</div></div>';
+    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🏷️ 一般剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + remColor + '">¥' + generalRemaining.toFixed(0) + '</div></div>';
+    html += '</div>';
+    html += '<div style="font-size:10px;color:var(--muted-2);margin-top:6px;text-align:center">一般剩余 = 可用池 − 采 − 记（不扣特批）</div>';
     if (specialSpend) {
       const totColor = totalRemaining >= 0 ? "var(--green)" : "var(--red)";
-      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">Σ 合计剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + totColor + '">\u00a5' + totalRemaining.toFixed(0) + '</div></div>';
+      html += '<div class="budget-detail-cards" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">';
+      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🧾 特批净现金</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + specialSpend.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">不占一般剩余</div></div>';
+      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">Σ 合计剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + totColor + '">¥' + totalRemaining.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">一般 − 特批</div></div>';
+      html += '</div>';
     }
-    html += '</div>';
     html += '</div>';
   }
   // ===== 存下（收入 − 记账 − 采购 − 特批净现金）· 自 2026-07 =====

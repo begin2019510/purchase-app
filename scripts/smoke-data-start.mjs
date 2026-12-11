@@ -188,7 +188,7 @@ try {
     return out;
   });
 
-  if (r.version === '3.2.20') pass('APP_VERSION 3.2.20', r.version); else fail('APP_VERSION 3.2.20', r.version);
+  if (r.version === '3.2.21') pass('APP_VERSION 3.2.21', r.version); else fail('APP_VERSION 3.2.21', r.version);
   if (r.dataStart === '2026-07') pass('DATA_START 2026-07', r.dataStart); else fail('DATA_START', r.dataStart);
   if (r.savingsStart === '2026-07') pass('SAVINGS_START 2026-07', r.savingsStart); else fail('SAVINGS_START', r.savingsStart);
 
@@ -223,11 +223,11 @@ try {
 
   // index / sw / help version strings
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  if (html.includes('3.2.19') && !html.includes('3.2.18')) pass('index 3.2.19 no 3.2.18'); else fail('index versions', `19=${html.includes('3.2.19')} 18=${html.includes('3.2.18')}`);
+  if (html.includes('3.2.21') && !html.includes('?v=3.2.20')) pass('index 3.2.21 no ?v=3.2.20'); else fail('index versions', `21=${html.includes('3.2.21')} v20=${html.includes('?v=3.2.20')}`);
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  if (sw.includes('purchase-cache-v213')) pass('sw cache v213'); else fail('sw cache', sw.match(/purchase-cache-v\d+/)?.[0]);
+  if (sw.includes('purchase-cache-v215')) pass('sw cache v215'); else fail('sw cache', sw.match(/purchase-cache-v\d+/)?.[0]);
   const help = fs.readFileSync(path.join(ROOT, 'help.html'), 'utf8');
-  if (help.includes('changelog-ver">v3.2.19') && help.includes('changelog-ver">v3.2.18')) pass('help changelog 3.2.19+3.2.18');
+  if (help.includes('changelog-ver">v3.2.21') && help.includes('changelog-ver">v3.2.20')) pass('help changelog 3.2.21+3.2.20');
   else fail('help changelog');
 
   if (pageErrors.length === 0) pass('no pageerror');

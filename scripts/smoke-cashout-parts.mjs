@@ -146,7 +146,7 @@ try {
     return out;
   });
 
-  if (r.version === '3.2.20') pass('APP_VERSION 3.2.20', r.version); else fail('APP_VERSION 3.2.20', r.version);
+  if (r.version === '3.2.21') pass('APP_VERSION 3.2.21', r.version); else fail('APP_VERSION 3.2.21', r.version);
 
   const p = r.parts || {};
   if (p.expense === 12000 && p.purchase === 10000 && p.special === 3600 && p.total === 25600) {
