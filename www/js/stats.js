@@ -364,6 +364,16 @@ function renderStats() { console.log('renderStats START');
       html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🧾 特批净现金</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + specialSpend.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">单独统计 · 不占一般剩余</div></div>';
       html += '</div>';
     }
+    // 本月总支出：采+记+特批（花了多少钱；不是剩余，不与一般池混扣）
+    const cashOutTotal = pool.directPurchaseSpend + pool.expenseSpend + specialSpend;
+    html += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">'
+      + '<div><div style="font-size:12px;font-weight:700">💸 本月总支出</div>'
+      + '<div style="font-size:10px;color:var(--muted-2);margin-top:2px">采 ¥' + pool.directPurchaseSpend.toFixed(0)
+      + ' + 记 ¥' + pool.expenseSpend.toFixed(0)
+      + (specialSpend ? ' + 特批 ¥' + specialSpend.toFixed(0) : '')
+      + ' · 含特批现金，与「一般剩余」分开口径</div></div>'
+      + '<div data-cash-out="' + cashOutTotal.toFixed(0) + '" style="font-size:22px;font-weight:800;color:var(--red)">¥' + cashOutTotal.toFixed(0) + '</div>'
+      + '</div>';
     html += '</div>';
   }
   // ===== 存下（收入 − 记账 − 采购 − 特批净现金）· 自 2026-07 =====

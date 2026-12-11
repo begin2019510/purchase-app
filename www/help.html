@@ -56,7 +56,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 <div class="container">
   <div class="hero">
     <h1>❓ 帮助文档</h1>
-    <p>个人管家 v3.2.22 使用指南</p>
+    <p>个人管家 v3.2.23 使用指南</p>
   </div>
 
   <div class="toc">
@@ -189,6 +189,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
       <li><b>特殊（特批）预算</b>：走特殊预算页申请/审批；大额多期分期只在实付当月计入特殊现金流</li>
       <li>特殊需要<b>计入总预算合计</b>，但不与一般混扣：不占用一般剩余，也不进周额度</li>
       <li>预算剩余只有「一般剩余」；特批单独成行进统计，不从剩余里扣（已取消「合计剩余」展示）</li>
+      <li><b>本月总支出 = 采 + 记 + 特批</b>：回答「一共花了多少钱」；与剩余分开口径</li>
     </ul>
 
     <h3>动态周预算</h3>
@@ -202,7 +203,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
     </ul>
 
     <h3>瀑布图</h3>
-    <p>统计页展示预算瀑布图：总预算 → 扣除项 → 可用池 → 一般已用 → 一般剩余；有特批时另列特批净现金（单独一行，不参与剩余）。</div>
+    <p>统计页展示预算瀑布图：总预算 → 扣除项 → 可用池 → 一般已用 → 一般剩余；有特批时另列特批净现金（单独一行，不参与剩余）；下方「本月总支出 = 采+记+特批」回答一共花了多少钱。</div>
   </div>
 
   <!-- AI 功能 -->
@@ -226,7 +227,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
     <h2><span class="icon">📊</span> 统计图表</h2>
     <p>统计页提供多维度数据分析：</p>
     <ul>
-      <li><b>预算瀑布图</b>：总预算 → 扣除 → 可用池 → 一般已用 → 一般剩余（有特批时另列特批净现金，不参与剩余）</li>
+      <li><b>预算瀑布图</b>：总预算 → 扣除 → 可用池 → 一般已用 → 一般剩余；另有本月总支出 = 采+记+特批</li>
       <li><b>分类饼图</b>：支出分类占比</li>
       <li><b>平台分布</b>：采购平台分布</li>
       <li><b>6个月趋势</b>：月度支出折线图</li>
@@ -327,9 +328,9 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
 
   <div style="text-align:center;margin-top:20px">
     <a href="/" class="back-btn">🏠 返回主页</a>
-    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.22 · 2026</p>
+    <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.23 · 2026</p>
     <p style="font-size:12px;margin-top:8px"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖ICP备2026035353号</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=34012202341289" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖公网安备34012202341289号</a></p>
   </div>
 </div>
 </body>
-</html>
+</html<div class="changelog-item"><div class="changelog-ver">v3.2.23 <span class="changelog-date">2026-12-11</span></div><ul class="changelog-list"><li>预算/记账增加 <b>「本月总支出 = 采 + 记 + 特批」</b>：一眼看清一共花了多少钱；与「一般剩余」分开口径——剩余仍只扣一般采记、不扣特批</li></ul></div>>

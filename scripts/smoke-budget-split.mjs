@@ -160,6 +160,9 @@ try {
       out.hasFormula = out.statsHtml.includes('不扣特批');
       out.hasGroupSep = out.statsHtml.includes('border-top:1px dashed');
       out.hasNotOccupy = out.statsHtml.includes('不占一般剩余');
+      out.hasCashOut = out.statsHtml.includes('本月总支出') && out.statsHtml.includes('data-cash-out=');
+      const mCash = out.statsHtml.match(/data-cash-out="(-?\d+)"/);
+      out.cashOutAmt = mCash ? Number(mCash[1]) : null;
       const mGen = out.statsHtml.match(/一般剩余<\/div><div[^>]*>¥(-?\d+)/) || out.statsHtml.match(/一般剩余[\s\S]{0,160}?¥(-?\d+)/);
       const mTot = out.statsHtml.match(/合计剩余<\/div><div[^>]*>¥(-?\d+)/) || out.statsHtml.match(/合计剩余[\s\S]{0,160}?¥(-?\d+)/);
       out.genCardAmt = mGen ? Number(mGen[1]) : null;
@@ -173,7 +176,7 @@ try {
     return out;
   });
 
-  if (r.version === '3.2.22') pass('APP_VERSION', r.version); else fail('APP_VERSION', r.version);
+  if (r.version === '3.2.23') pass('APP_VERSION', r.version); else fail('APP_VERSION', r.version);
 
   const p = r.pool || {};
   if (p.totalBudget === 30000 && p.available === 30000 && p.fixed === 0 && p.installment === 0) {
@@ -196,6 +199,8 @@ try {
 
   if (r.hasGenCard && r.hasSpecCard && !r.hasTotCard) pass('统计页：有一般剩余+特批、无合计剩余');
   else fail('统计页卡', JSON.stringify({ gen: r.hasGenCard, tot: r.hasTotCard, sp: r.hasSpecCard }));
+  if (r.hasCashOut && r.cashOutAmt === 16600) pass('本月总支出=16600=5000+8000+3600', r.cashOutAmt);
+  else fail('本月总支出', JSON.stringify({ has: r.hasCashOut, amt: r.cashOutAmt }));
   if (r.hasFormula) pass('公式注释「不扣特批」'); else fail('公式注释', '');
   if (r.hasGroupSep) pass('特批虚线分组'); else fail('分组分隔', '');
   if (r.hasNotOccupy) pass('特批标注「不占一般剩余」'); else fail('特批标注', '');
