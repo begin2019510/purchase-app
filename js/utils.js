@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.2.21";
+const APP_VERSION = "3.2.22";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG=[
+{v:'3.2.22',date:'2026-12-11',items:['预算 UI 去掉「合计剩余」：特批不占一般池，不再从剩余里扣特批；特批只在统计/记账作单独一行展示，预算剩余只保留「一般剩余」']},
 {v:'3.2.21',date:'2026-12-11',items:['统计页预算瀑布拆组：一般（采/记/一般剩余）与特批/合计分行，并加公式注释「一般剩余 = 可用池 − 采 − 记（不扣特批）」；特批标注不占一般剩余——口径自 3.2.10 起本就正确，本次消除 UI 混排误读']},
 {v:'3.2.20',date:'2026-12-10',items:['存下页新增逐项拆解：收入 − 日常记账 − 采购实付 − 特批净现金 = 存下；各月表支出下标注记/采/特，避免只看记账页支出误判存下算错']},
 {v:'3.2.19',date:'2026-12-10',items:['全局数据断点 2026-07：记账/采购/统计/仪表盘/透视/区间小结等一切累计只从 7 月起算，此前数据不进任何汇总；月份导航不可早于 2026-07']},

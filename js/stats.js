@@ -316,7 +316,6 @@ function renderStats() { console.log('renderStats START');
     const poolUsed = generalUsed;
     const specialSpend = pool.specialSpend || 0;
     const generalRemaining = pool.generalRemaining != null ? pool.generalRemaining : pool.remaining;
-    const totalRemaining = pool.totalRemaining != null ? pool.totalRemaining : (generalRemaining - specialSpend);
     const usagePct = pool.available > 0 ? Math.min(poolUsed / pool.available * 100, 100) : 0;
     const barColor = usagePct > 90 ? "var(--red)" : usagePct > 70 ? "var(--orange)" : "var(--green)";
     html += '<div class="budget-waterfall">';
@@ -352,7 +351,7 @@ function renderStats() { console.log('renderStats START');
     html += '<span>' + usePct.toFixed(0) + '% 一般已用</span>';
     html += '<span>\u00a5' + poolUsed.toFixed(0) + ' / \u00a5' + pool.available.toFixed(0) + '</span>';
     html += '</div>';
-    // Detail cards：一般一组（采/记/一般剩余），特批+合计另起一行，避免混为一谈
+    // Detail cards：一般一组（采/记/一般剩余）；特批只单独一行进统计，不参与剩余、无「合计剩余」
     const remColor = generalRemaining >= 0 ? "var(--green)" : "var(--red)";
     html += '<div class="budget-detail-cards">';
     html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🛒 采购</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + pool.directPurchaseSpend.toFixed(0) + '</div></div>';
@@ -361,10 +360,8 @@ function renderStats() { console.log('renderStats START');
     html += '</div>';
     html += '<div style="font-size:10px;color:var(--muted-2);margin-top:6px;text-align:center">一般剩余 = 可用池 − 采 − 记（不扣特批）</div>';
     if (specialSpend) {
-      const totColor = totalRemaining >= 0 ? "var(--green)" : "var(--red)";
       html += '<div class="budget-detail-cards" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">';
-      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🧾 特批净现金</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + specialSpend.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">不占一般剩余</div></div>';
-      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">Σ 合计剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + totColor + '">¥' + totalRemaining.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">一般 − 特批</div></div>';
+      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🧾 特批净现金</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + specialSpend.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">单独统计 · 不占一般剩余</div></div>';
       html += '</div>';
     }
     html += '</div>';
@@ -499,7 +496,7 @@ function renderStats() { console.log('renderStats START');
   html += `<div class="stats-hero">
     <div class="stats-hero-label">${monthName}记账消耗</div>
     <div class="stats-hero-num">¥${pool.expenseSpend.toFixed(0)}</div>
-    <div class="stats-hero-sub">可用池 ¥${pool.available.toFixed(0)} · 采购 ¥${pool.directPurchaseSpend.toFixed(0)} · 记账 ¥${pool.expenseSpend.toFixed(0)} · 一般剩余 <span style="color:${pool.remaining>=0?'var(--green)':'var(--red)'}">¥${pool.remaining.toFixed(0)}</span>${pool.specialSpend ? ' · 特殊特批 ¥' + pool.specialSpend.toFixed(0) + ' · 合计剩余 ¥' + (pool.totalRemaining != null ? pool.totalRemaining : pool.remaining - pool.specialSpend).toFixed(0) : ''}</div>
+    <div class="stats-hero-sub">可用池 ¥${pool.available.toFixed(0)} · 采购 ¥${pool.directPurchaseSpend.toFixed(0)} · 记账 ¥${pool.expenseSpend.toFixed(0)} · 一般剩余 <span style="color:${pool.remaining>=0?'var(--green)':'var(--red)'}">¥${pool.remaining.toFixed(0)}</span>${pool.specialSpend ? ' · 特批净现金 ¥' + pool.specialSpend.toFixed(0) + '（单独统计，不扣一般剩余）' : ''}</div>
   </div>`;
 
   // 每日趋势
@@ -903,7 +900,7 @@ function openRangeSummary() {
         html += '</div></div>';
       });
       html += '</div>';
-      html += '<div style="font-size:11px;color:var(--muted);line-height:1.5;padding:0 4px 8px">口径：采购含直接购买与区间内到期的分期期供；日常记账不含 [固定]/[采购]/[采购分期] 标记；特批净现金只进合计、不进一般采购，与月报/预算池一致。</div>';
+      html += '<div style="font-size:11px;color:var(--muted);line-height:1.5;padding:0 4px 8px">口径：采购含直接购买与区间内到期的分期期供；日常记账不含 [固定]/[采购]/[采购分期] 标记；特批净现金单独统计、不进一般采购、不从一般剩余里扣。</div>';
     }
     html += '<button class="a-btn a-btn-primary a-btn-block" style="min-height:48px;font-size:16px;margin-top:4px" onclick="closeStatsCatDetail()">返回</button>';
     box.innerHTML = html;

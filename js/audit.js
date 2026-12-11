@@ -91,11 +91,6 @@
         name: '一般剩余 = 可用 − 一般已用',
         expect: (p.available || 0) - (p.generalUsed || 0),
         actual: p.generalRemaining
-      },
-      {
-        name: '合计剩余 = 一般剩余 − 特殊净现金',
-        expect: (p.generalRemaining || 0) - (p.specialSpend || 0),
-        actual: p.totalRemaining
       }
     ];
     rows.forEach(function (r) { r.pass = ok(r.expect, r.actual); });
