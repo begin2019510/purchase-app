@@ -1,5 +1,5 @@
 ﻿// Service Worker - auto-update + push notifications
-var CACHE = 'purchase-cache-v217';
+var CACHE = 'purchase-cache-v218';
 // 首页用 '/'（/index.html 在 CF 上会 308，addAll 会让整次安装失败）
 var STATIC_ASSETS = ['/', '/chat.html', '/chat.css?v=3.2.5', '/manifest.json', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/help', '/js/particles.js', '/js/sortable.min.js?v=3.2.5', '/js/dashboard.js?v=3.2.5', '/special-budget.css?v=3.2.5', '/js/special-budget.js?v=3.2.5'];
 
@@ -27,6 +27,8 @@ self.addEventListener('activate', function(e) {
 
 self.addEventListener('fetch', function(e) {
   if (e.request.url.includes('/api/') || e.request.method !== 'GET') return;
+  // 动作库媒体/JSON（独立 Pages 域）：不进 SW 缓存（体积大，交给浏览器 HTTP 缓存）
+  if (e.request.url.includes('exercise-lib.pages.dev') || e.request.url.includes('.r2.dev') || e.request.url.includes('/exercises.json')) return;
 
   // 页面导航：纯网络优先，只有断网/请求失败才回退缓存。
   // 旧实现的 5s 超时回退会让慢网络下的新版本永远显示成旧页面（电脑端强刷不动的根因）。

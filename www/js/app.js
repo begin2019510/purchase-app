@@ -1172,6 +1172,7 @@ function settingsAction(action){
     case 'cats': openCatManager(); break;
     case 'push': setupPush(); break;
     case 'changelog': openChangelog(); break;
+    case 'exercises': if (typeof openExercises === 'function') openExercises(); break;
     case 'recurring': openRecurringModal(); break;
     case 'logout': logout(); break;
   }

@@ -1,0 +1,54 @@
+/* 动作库全屏页 — 媒体来自 exercise-lib.pages.dev，不进 SW 预缓存 */
+.ex-overlay{position:fixed;inset:0;background:var(--bg,#f5f6fa);z-index:400;display:none;flex-direction:column}
+.ex-overlay.active{display:flex}
+.ex-head{display:flex;align-items:center;gap:8px;padding:12px 14px 8px;border-bottom:1px solid var(--border,#e5e7eb);background:var(--card,#fff);flex-shrink:0}
+.ex-back{border:none;background:var(--chip,#eef0f4);width:36px;height:36px;border-radius:10px;font-size:16px;cursor:pointer;flex-shrink:0}
+.ex-title{font-size:16px;font-weight:800;flex:1;min-width:0}
+.ex-title small{display:block;font-size:11px;font-weight:500;opacity:.55;margin-top:1px}
+.ex-search{margin:10px 14px 0;position:relative}
+.ex-search input{width:100%;box-sizing:border-box;padding:10px 12px 10px 34px;border-radius:12px;border:1px solid var(--border,#e5e7eb);background:var(--card,#fff);font-size:14px;outline:none}
+.ex-search input:focus{border-color:var(--primary,#7c5cbf)}
+.ex-search::before{content:'🔍';position:absolute;left:10px;top:50%;transform:translateY(-50%);opacity:.45;font-size:13px;pointer-events:none}
+.ex-chips{display:flex;gap:6px;overflow-x:auto;padding:10px 14px 4px;flex-shrink:0;scrollbar-width:none}
+.ex-chips::-webkit-scrollbar{display:none}
+.ex-chip{flex-shrink:0;border:1px solid var(--border,#e5e7eb);background:var(--card,#fff);color:var(--text,#333);border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+.ex-chip.active{background:var(--primary,#7c5cbf);border-color:var(--primary,#7c5cbf);color:#fff;font-weight:600}
+.ex-meta{padding:6px 14px 2px;font-size:12px;opacity:.55;flex-shrink:0}
+.ex-grid{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 12px 24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;align-content:start}
+.ex-card{background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px;overflow:hidden;cursor:pointer;padding:0;text-align:left;font:inherit;color:inherit}
+.ex-card:active{transform:scale(.97)}
+.ex-card img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#e8e8ee}
+.ex-card .ex-n{padding:6px 8px 8px;font-size:11px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ex-card .ex-b{font-size:10px;opacity:.5;padding:0 8px 6px}
+.ex-empty{grid-column:1/-1;text-align:center;padding:40px 12px;opacity:.5;font-size:13px}
+.ex-loading{grid-column:1/-1;text-align:center;padding:48px 12px;opacity:.55;font-size:13px}
+/* 详情 */
+.ex-detail{position:fixed;inset:0;background:var(--bg,#f5f6fa);z-index:410;display:none;flex-direction:column}
+.ex-detail.active{display:flex}
+.ex-d-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 16px 32px;max-width:560px;margin:0 auto;width:100%}
+.ex-d-media{background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:16px;padding:12px;text-align:center;margin-bottom:14px}
+.ex-d-media img{width:min(240px,70vw);height:min(240px,70vw);object-fit:contain;border-radius:12px;background:#eee;cursor:pointer}
+.ex-d-media .ex-play-hint{font-size:12px;opacity:.55;margin-top:8px}
+.ex-d-name{font-size:20px;font-weight:800;margin:0 0 4px;line-height:1.25}
+.ex-d-en{font-size:13px;opacity:.55;margin:0 0 12px}
+.ex-d-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.ex-d-tag{font-size:12px;background:var(--chip,#eef0f4);border-radius:8px;padding:5px 10px}
+.ex-d-sec{margin-bottom:14px}
+.ex-d-sec h4{font-size:13px;font-weight:700;margin:0 0 6px;opacity:.75}
+.ex-d-sec p{font-size:14px;line-height:1.65;margin:0;white-space:pre-wrap}
+.ex-attr{font-size:11px;opacity:.5;line-height:1.5;margin-top:18px;padding-top:12px;border-top:1px dashed var(--border,#e5e7eb)}
+.ex-attr a{color:inherit}
+/* 暗色 */
+@media (prefers-color-scheme:dark){
+  .ex-overlay,.ex-detail{background:#121218}
+  .ex-head,.ex-card,.ex-d-media,.ex-search input{background:#1c1c24;border-color:#2a2a34}
+  .ex-back,.ex-chip{background:#24242e;border-color:#2a2a34;color:#e8e8f0}
+  .ex-chip.active{background:#7c5cbf;border-color:#7c5cbf;color:#fff}
+  .ex-d-tag{background:#24242e;color:#e8e8f0}
+  .ex-card img{background:#22222c}
+}
+body.dark .ex-overlay,body.dark .ex-detail{background:#121218}
+body.dark .ex-head,body.dark .ex-card,body.dark .ex-d-media,body.dark .ex-search input{background:#1c1c24;border-color:#2a2a34}
+body.dark .ex-back,body.dark .ex-chip{background:#24242e;border-color:#2a2a34;color:#e8e8f0}
+body.dark .ex-chip.active{background:#7c5cbf;border-color:#7c5cbf;color:#fff}
+body.dark .ex-d-tag{background:#24242e;color:#e8e8f0}
