@@ -21,6 +21,60 @@
     'waist': '核心', 'neck': '颈', 'cardio': '有氧'
   };
   var PART_ORDER = ['chest', 'back', 'upper legs', 'shoulders', 'upper arms', 'waist', 'cardio', 'lower legs', 'lower arms', 'neck'];
+  var TARGET_LABEL = {
+    'abs': '腹肌', 'quads': '股四头肌', 'lats': '背阔肌', 'calves': '小腿',
+    'pectorals': '胸肌', 'glutes': '臀肌', 'hamstrings': '腘绳肌', 'adductors': '内收肌',
+    'triceps': '三头肌', 'cardiovascular system': '有氧', 'spine': '脊柱',
+    'upper back': '上背', 'biceps': '二头肌', 'delts': '三角肌', 'forearms': '前臂',
+    'traps': '斜方肌', 'serratus anterior': '前锯肌', 'abductors': '外展肌',
+    'levator scapulae': '肩胛提肌'
+  };
+  var EQUIP_LABEL = {
+    'body weight': '自重', 'barbell': '杠铃', 'dumbbell': '哑铃', 'cable': '绳索',
+    'kettlebell': '壶铃', 'machine': '器械', 'smith machine': '史密斯机',
+    'band': '弹力带', 'resistance band': '阻力带', 'rope': '绳',
+    'medicine ball': '药球', 'stability ball': '健身球', 'exercise ball': '健身球',
+    'bosu ball': '波速球', 'bench': '凳', 'ez barbell': 'EZ杠铃', 'ez bar': 'EZ杠',
+    'olympic barbell': '奥林匹克杠铃', 'sled machine': '雪橇', 'sled': '雪橇',
+    'stationary bike': '动感单车', 'elliptical machine': '椭圆机',
+    'upper body ergometer': '上肢单车', 'skierg machine': '滑雪机',
+    'stepmill machine': '登阶机', 'trap bar': '六角杠', 'hammer': '锤式',
+    'lever': '杠杆', 'weighted': '负重', 'assisted': '辅助',
+    'wheel roller': '健腹轮', 'roller': '滚轴', 'tire': '轮胎',
+    'bosu ball': '波速球', 'preacher bench': '牧师凳',
+    'incline bench': '上斜凳', 'decline bench': '下斜凳'
+  };
+  var MUSCLE_LABEL = {
+    'hip flexors': '髋屈肌', 'lower back': '下背', 'pectorals': '胸肌',
+    'lats': '背阔肌', 'delts': '三角肌', 'biceps': '二头肌', 'triceps': '三头肌',
+    'quads': '股四头肌', 'hamstrings': '腘绳肌', 'glutes': '臀肌',
+    'calves': '小腿', 'abs': '腹肌', 'obliques': '腹斜肌', 'traps': '斜方肌',
+    'forearms': '前臂', 'adductors': '内收肌', 'abductors': '外展肌',
+    'serratus anterior': '前锯肌', 'levator scapulae': '肩胛提肌',
+    'spine': '脊柱', 'upper back': '上背', 'rhomboids': '菱形肌',
+    'gastrocnemius': '腓肠肌', 'soleus': '比目鱼肌',
+    'pectoralis major': '胸大肌', 'pectoralis minor': '胸小肌',
+    'erector spinae': '竖脊肌', 'rear deltoid': '三角肌后束',
+    'front deltoid': '三角肌前束', 'side deltoid': '三角肌中束',
+    'cardiovascular system': '有氧', 'neck': '颈', 'trunk': '躯干',
+    'waist': '腰', 'chest': '胸', 'back': '背', 'shoulders': '肩',
+    'upper legs': '大腿', 'lower legs': '小腿', 'upper arms': '上臂',
+    'lower arms': '前臂', 'arms': '手臂', 'legs': '腿'
+  };
+  function zhLabel(map, key) {
+    if (!key) return '';
+    return map[key] || key;
+  }
+  function displayName(r) {
+    return (r && r.name_zh) || (r && r.name) || '';
+  }
+  function cardHtml(r) {
+    return '<button type="button" class="ex-card" data-id="' + esc(r.id) + '" title="' + esc(r.name) + '">' +
+      '<img src="' + esc(EX_CDN + '/' + r.img) + '" alt="" loading="lazy" decoding="async" width="180" height="180">' +
+      '<div class="ex-n">' + esc(displayName(r)) + '</div>' +
+      '<div class="ex-b">' + esc(zhLabel(PART_LABEL, r.body_part)) + ' · ' + esc(zhLabel(TARGET_LABEL, r.target)) + '</div>' +
+      '</button>';
+  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -98,8 +152,10 @@
       var r = _list[i];
       if (_part && r.body_part !== _part) continue;
       if (_q) {
-        var hay = (r.name + ' ' + r.zh + ' ' + r.en + ' ' + r.target + ' ' +
-          r.equipment + ' ' + r.muscle_group + ' ' + r.body_part).toLowerCase();
+        var hay = (r.name + ' ' + (r.name_zh || '') + ' ' + r.zh + ' ' + r.en + ' ' + r.target + ' ' +
+          (TARGET_LABEL[r.target] || '') + ' ' +
+          r.equipment + ' ' + r.muscle_group + ' ' + r.body_part + ' ' +
+          (PART_LABEL[r.body_part] || '')).toLowerCase();
         if (hay.indexOf(_q) === -1) continue;
       }
       out.push(r);
@@ -126,14 +182,7 @@
     var LIMIT = 180;
     var n = Math.min(rows.length, LIMIT);
     for (var i = 0; i < n; i++) {
-      var r = rows[i];
-      html.push(
-        '<button type="button" class="ex-card" data-id="' + esc(r.id) + '">' +
-          '<img src="' + esc(EX_CDN + '/' + r.img) + '" alt="" loading="lazy" decoding="async" width="180" height="180">' +
-          '<div class="ex-n">' + esc(r.name) + '</div>' +
-          '<div class="ex-b">' + esc(PART_LABEL[r.body_part] || r.body_part) + ' · ' + esc(r.target) + '</div>' +
-        '</button>'
-      );
+      html.push(cardHtml(rows[i]));
     }
     if (rows.length > LIMIT) {
       html.push('<div class="ex-empty" id="exMore">还有 ' + (rows.length - LIMIT) +
@@ -153,17 +202,9 @@
         if (shown >= rows.length) return;
         if (grid.scrollTop + grid.clientHeight < grid.scrollHeight - 200) return;
         var next = Math.min(rows.length, shown + 120);
-        var frag = document.createElement('div');
         var h = [];
         for (var i = shown; i < next; i++) {
-          var r = rows[i];
-          h.push(
-            '<button type="button" class="ex-card" data-id="' + esc(r.id) + '">' +
-              '<img src="' + esc(EX_CDN + '/' + r.img) + '" alt="" loading="lazy" decoding="async" width="180" height="180">' +
-              '<div class="ex-n">' + esc(r.name) + '</div>' +
-              '<div class="ex-b">' + esc(PART_LABEL[r.body_part] || r.body_part) + ' · ' + esc(r.target) + '</div>' +
-            '</button>'
-          );
+          h.push(cardHtml(rows[i]));
         }
         var more = $('exMore');
         var tmp = document.createElement('div');
@@ -191,25 +232,30 @@
     if (!r) return;
     var mediaUrl = EX_CDN + '/' + (_showGif ? r.gif : r.img);
     var sec = [];
+    function muscles(list) {
+      return list.map(function (m) { return zhLabel(MUSCLE_LABEL, m); }).join('、');
+    }
     if (r.secondary && r.secondary.length) {
-      sec.push('<div class="ex-d-sec"><h4>协同肌群</h4><p>' + esc(r.secondary.join('、')) + '</p></div>');
+      sec.push('<div class="ex-d-sec"><h4>协同肌群</h4><p>' + esc(muscles(r.secondary)) + '</p></div>');
     }
     if (r.muscle_group) {
-      sec.push('<div class="ex-d-sec"><h4>主要肌群</h4><p>' + esc(r.muscle_group) + '</p></div>');
+      sec.push('<div class="ex-d-sec"><h4>主要肌群</h4><p>' + esc(zhLabel(MUSCLE_LABEL, r.muscle_group)) + '</p></div>');
     }
+    var titleZh = displayName(r);
+    var subLine = r.name_zh ? r.name : r.en;
     $('exDBody').innerHTML =
       '<div class="ex-d-media">' +
-        '<img id="exDMedia" src="' + esc(mediaUrl) + '" alt="' + esc(r.name) + '">' +
+        '<img id="exDMedia" src="' + esc(mediaUrl) + '" alt="' + esc(titleZh) + '">' +
         '<div class="ex-play-hint" id="exPlayHint">' +
           (_showGif ? '动图演示中 · 点图片看静态图' : '点图片播放动画示范') +
         '</div>' +
       '</div>' +
-      '<h2 class="ex-d-name">' + esc(r.name) + '</h2>' +
-      '<p class="ex-d-en">' + esc(r.en) + '</p>' +
+      '<h2 class="ex-d-name">' + esc(titleZh) + '</h2>' +
+      '<p class="ex-d-en">' + esc(subLine) + '</p>' +
       '<div class="ex-d-tags">' +
-        '<span class="ex-d-tag">部位 ' + esc(PART_LABEL[r.body_part] || r.body_part) + '</span>' +
-        '<span class="ex-d-tag">目标 ' + esc(r.target) + '</span>' +
-        '<span class="ex-d-tag">器械 ' + esc(r.equipment) + '</span>' +
+        '<span class="ex-d-tag">部位 ' + esc(zhLabel(PART_LABEL, r.body_part)) + '</span>' +
+        '<span class="ex-d-tag">目标 ' + esc(zhLabel(TARGET_LABEL, r.target)) + '</span>' +
+        '<span class="ex-d-tag">器械 ' + esc(zhLabel(EQUIP_LABEL, r.equipment)) + '</span>' +
       '</div>' +
       '<div class="ex-d-sec"><h4>动作说明</h4><p>' + esc(r.zh) + '</p></div>' +
       sec.join('') +
