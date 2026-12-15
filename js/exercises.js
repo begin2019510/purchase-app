@@ -3,8 +3,9 @@
 (function () {
   'use strict';
 
-  // 动作库 CDN 基址（独立 Pages 项目 exercise-lib）
-  var EX_CDN = 'https://exercise-lib.pages.dev';
+  // 动作库 CDN：同域代理 /exlib/*（绕过 CSP connect-src，并避开国内直连 pages.dev）
+  // 回源 exercise-lib.pages.dev；EX_CDN 可被 App.exercises.setCdn 覆盖
+  var EX_CDN = '/exlib';
   var EX_JSON = EX_CDN + '/exercises.json';
 
   var _list = null;       // exercises array
@@ -244,8 +245,8 @@
         _loading = false;
         var grid = $('exGrid');
         if (grid) {
-          grid.innerHTML = '<div class="ex-empty">动作数据加载失败（' + esc(err.message) +
-            '）。请检查网络后重试。<br><button type="button" class="ex-chip" id="exRetry" style="margin-top:12px">重试</button></div>';
+          grid.innerHTML = '<div class="ex-empty">动作数据加载失败（' + esc(err.message || '网络错误') +
+            '）。<br>地址：' + esc(EX_JSON) + '<br>请检查网络后重试。<br><button type="button" class="ex-chip" id="exRetry" style="margin-top:12px">重试</button></div>';
         }
         var rb = $('exRetry');
         if (rb) rb.onclick = function () {
