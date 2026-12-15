@@ -9,7 +9,7 @@ const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 const APP_VERSION = "3.2.26";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
-{v:'3.2.26',date:'2026-12-15',items:['修复动作库预览图「展示不全/只有一点」：缩略图 height 属性把方图撑成竖长条并被卡片裁切，改为 height:auto + aspect-ratio 正方形，名称与部位完整显示']},
+{v:'3.2.26',date:'2026-12-15',items:['修复动作库预览图「展示不全/只有一点」：缩略图 height 属性把方图撑成竖长条，且 Chrome 里卡片 button+overflow 会把网格行高压到 2px 只露一条——改为 height:auto 正方形图 + grid-auto-rows:min-content，名称/部位/整图完整显示']},
 {v:'3.2.25',date:'2026-12-15',items:['修复动作库「加载失败/网络错误」：JSON 改走同域代理 /exlib/*（原跨域 fetch exercise-lib.pages.dev 被 CSP connect-src 拦截，且 pages.dev 国内不稳）；SW 跳过 /exlib/；媒体仍由独立 Pages 回源']},
 {v:'3.2.24',date:'2026-12-14',items:['新增「📖 动作库」（设置内入口）：1324 个健身动作，按部位/关键词筛选，点开看 180×180 动画示范与中文说明；媒体与数据来自 exercises-dataset（GIF © Gym visual，数据 MIT），托管在独立 Cloudflare Pages（exercise-lib.pages.dev），不占服务器带宽']},
 {v:'3.2.23',date:'2026-12-11',items:['预算/记账增加「本月总支出 = 采 + 记 + 特批」：清楚看到一共花了多少钱；与「一般剩余」分开口径（剩余仍不扣特批）']},
