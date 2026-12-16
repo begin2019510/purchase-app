@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-version" content="3.2.27">
+<meta name="app-version" content="3.2.28">
 <title>个人管家</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#f5f6fa">
@@ -13,14 +13,14 @@
 <meta name="apple-mobile-web-app-title" content="个人管家">
 <link rel="apple-touch-icon" href="icon-180.png" sizes="180x180">
 <style>html,body{background:#f5f6fa}body.dark{background:#000}@media(prefers-color-scheme:dark){html:not(.light){background:#000}}</style>
-<link rel="stylesheet" href="theme.css?v=3.2.27">
-<link rel="stylesheet" href="ui-refresh.css?v=3.2.27">
-<link rel="stylesheet" href="special-budget.css?v=3.2.27">
-<link rel="stylesheet" href="exercises.css?v=3.2.27">
+<link rel="stylesheet" href="theme.css?v=3.2.28">
+<link rel="stylesheet" href="ui-refresh.css?v=3.2.28">
+<link rel="stylesheet" href="special-budget.css?v=3.2.28">
+<link rel="stylesheet" href="exercises.css?v=3.2.28">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="3.2.27">
-<script src="js/sortable.min.js?v=3.2.27" defer></script>
+<meta http-equiv="Expires" content="3.2.28">
+<script src="js/sortable.min.js?v=3.2.28" defer></script>
 </head>
 <body>
 <!-- 开屏：加载期间显示随机每日小贴士；关键数据就绪且 ≥1.2s 后淡出（点按可跳过，4.5s 兜底） -->
@@ -110,7 +110,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 </script>
 <script>
 (function(){
-  var V='3.2.27';
+  var V='3.2.28';
   try{ sessionStorage.setItem('app_ver',V); }catch(e){}
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(function(reg){
@@ -358,7 +358,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 
 <!-- 采购 Tab -->
 <div id="tab-purchase">
-  <div class="search-bar"><input class="search-input" id="searchInput" placeholder="搜索需求、供应商..." autocomplete="off" oninput="render()"></div>
+  <div class="search-bar"><input class="search-input" id="searchInput" placeholder="搜索需求、供应商..." autocomplete="off" oninput="onSearchInput(this)"><div class="search-mode" role="group" aria-label="搜索范围"><button type="button" class="search-mode-btn active" data-search-scope="normal" aria-pressed="true" onclick="setSearchScope('normal')">普通</button><button type="button" class="search-mode-btn" data-search-scope="global" aria-pressed="false" onclick="setSearchScope('global')">全局</button></div></div>
   <div class="ptr-wrapper">
     <div class="ptr-indicator"><div class="ptr-spinner"></div><div class="ptr-text"></div></div>
     <div class="chips" id="statusChips"></div>
@@ -368,7 +368,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 
 <!-- 记账 Tab -->
 <div id="tab-expense" style="display:none">
-  <div class="search-bar"><input class="search-input" id="expenseSearch" placeholder="搜索备注..." oninput="render()"></div>
+  <div class="search-bar"><input class="search-input" id="expenseSearch" placeholder="搜索本月备注..." oninput="onSearchInput(this)"><div class="search-mode" role="group" aria-label="搜索范围"><button type="button" class="search-mode-btn active" data-search-scope="normal" aria-pressed="true" onclick="setSearchScope('normal')">普通</button><button type="button" class="search-mode-btn" data-search-scope="global" aria-pressed="false" onclick="setSearchScope('global')">全局</button></div></div>
   <div class="container">
       <div class="ex-view-toggle" style="margin:0">
         <button class="ex-view-btn active" id="viewWeekBtn" onclick="switchExpenseView('week')">📊 周视图</button>
@@ -769,26 +769,27 @@ body.dark #splash{background:#000;color:#e8e8ea}
       <div id="todoDetailBody"></div>
     </div>
   </div>
-<script src="js/utils.js?v=3.2.27"></script>
-<script src="js/auth.js?v=3.2.27"></script>
-<script src="js/api.js?v=3.2.27"></script>
-<script src="js/stats.js?v=3.2.27"></script>
-<script src="js/expense.js?v=3.2.27"></script>
-<script src="js/savings.js?v=3.2.27"></script>
-<script src="js/needs.js?v=3.2.27"></script>
-<script src="js/special-budget.js?v=3.2.27"></script>
-<script src="js/pivot.js?v=3.2.27"></script>
-<script src="js/dashboard.js?v=3.2.27"></script>
-<script src="js/audit.js?v=3.2.27"></script>
-<script src="js/items.js?v=3.2.27"></script>
-<script src="js/ai.js?v=3.2.27"></script>
-<script src="js/claude.js?v=3.2.27"></script>
-<script src="js/budget.js?v=3.2.27"></script>
-<script src="js/todomodule.js?v=3.2.27"></script>
-  <script src="js/project.js?v=3.2.27"></script>
-  <script src="js/tracker.js?v=3.2.27"></script>
-<script src="js/app.js?v=3.2.27"></script>
-<script src="js/exercises.js?v=3.2.27"></script>
+<script src="js/utils.js?v=3.2.28"></script>
+<script src="js/auth.js?v=3.2.28"></script>
+<script src="js/api.js?v=3.2.28"></script>
+<script src="js/stats.js?v=3.2.28"></script>
+<script src="js/expense.js?v=3.2.28"></script>
+<script src="js/savings.js?v=3.2.28"></script>
+<script src="js/needs.js?v=3.2.28"></script>
+<script src="js/special-budget.js?v=3.2.28"></script>
+<script src="js/pivot.js?v=3.2.28"></script>
+<script src="js/dashboard.js?v=3.2.28"></script>
+<script src="js/audit.js?v=3.2.28"></script>
+<script src="js/items.js?v=3.2.28"></script>
+<script src="js/ai.js?v=3.2.28"></script>
+<script src="js/claude.js?v=3.2.28"></script>
+<script src="js/budget.js?v=3.2.28"></script>
+<script src="js/todomodule.js?v=3.2.28"></script>
+  <script src="js/project.js?v=3.2.28"></script>
+  <script src="js/tracker.js?v=3.2.28"></script>
+<script src="js/app.js?v=3.2.28"></script>
+<script src="js/globalsearch.js?v=3.2.28"></script>
+<script src="js/exercises.js?v=3.2.28"></script>
 
 
 

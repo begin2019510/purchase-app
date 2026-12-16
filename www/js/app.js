@@ -554,6 +554,7 @@ function getMonthInstallmentTotal(ym){if(typeof monthInDataRange==='function'&&!
 function getEffectivePaid(item){var tp=Number(item['分期期数'])||0;if(tp<=0)return 0;var pd=Number(item['分期已还'])||0;var sm=item['分期开始月']||'';if(!sm){var d=item['日期'];if(d){var dd=new Date(typeof d==='number'?d+8*3600000:d);sm=dd.getUTCFullYear()+'-'+String(dd.getUTCMonth()+1).padStart(2,'0')}}var timePaid=0;if(sm&&/^\d{4}-\d{2}$/.test(sm)){var now=new Date(Date.now()+8*3600000);var cy=now.getUTCFullYear();var cm=now.getUTCMonth()+1;var parts=sm.split('-').map(Number);var diff=(cy-parts[0])*12+(cm-parts[1]);if(diff>=0)timePaid=diff+1}return Math.min(Math.max(pd,timePaid),tp)}
 function getMonthPurchaseTotal(ym){if(typeof monthInDataRange==='function'&&!monthInDataRange(ym))return 0;return orderRows().filter(function(i){return isActiveBuy(i['状态'])&&getMonth(i['日期'])===ym}).reduce(function(s,i){var tp=Number(i['分期期数'])||0;if(tp>0){var ia=Number(i['分期金额'])||Math.round((Number(i['单价']||0)*Number(i['数量']||1))/tp);return s+ia}return s+(Number(i['单价'])||0)*(Number(i['数量'])||1)},0)}
 function renderPurchase(){
+  if(typeof renderGlobalSearch==='function'&&renderGlobalSearch('purchase'))return;
   const NEED_STATUSES=['全部','对比中','已定点','已完成','已取消'];
   if(NEED_STATUSES.indexOf(currentStatusFilter)<0)currentStatusFilter='全部'; // 旧 8 状态 filter 值守卫
   const q=document.getElementById('searchInput').value.toLowerCase();

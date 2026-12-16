@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.2.27";
+const APP_VERSION = "3.2.28";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+{v:'3.2.28',date:'2026-12-16',items:['搜索分「普通 / 全局」：普通保持当前页/当月范围（记账月内搜索在周/日历视图也会自动按日视图出结果）；全局跨全部月份同时搜记账 + 采购，显示月份/来源并可点记账跳到当月、点采购打开详情，支持备注/分类/商家/状态和精确金额']},
 {v:'3.2.26',date:'2026-12-15',items:['修复动作库预览图「展示不全/只有一点」：缩略图 height 属性把方图撑成竖长条，且 Chrome 里卡片 button+overflow 会把网格行高压到 2px 只露一条——改为 height:auto 正方形图 + grid-auto-rows:min-content，名称/部位/整图完整显示']},
 {v:'3.2.27',date:'2026-12-15',items:['动作库卡片与详情中文化：缩略图下显示中文动作名 + 中文部位·目标（数据补 name_zh，约 84% 直译、其余部位·目标兜底），详情标题/标签/肌群同步中文，搜索可直接搜中文']},
 {v:'3.2.25',date:'2026-12-15',items:['修复动作库「加载失败/网络错误」：JSON 改走同域代理 /exlib/*（原跨域 fetch exercise-lib.pages.dev 被 CSP connect-src 拦截，且 pages.dev 国内不稳）；SW 跳过 /exlib/；媒体仍由独立 Pages 回源']},

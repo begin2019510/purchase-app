@@ -305,8 +305,10 @@ function formatDay(dayStr) {
 }
 
 function renderExpense(){
-  if(expenseViewMode==='calendar'){renderExpenseCalendar();return}
-  if(expenseViewMode==='week'){renderExpenseWeek();return}
+  if(typeof renderGlobalSearch==='function'&&renderGlobalSearch('expense'))return;
+  var _sqTop=document.getElementById('expenseSearch')?document.getElementById('expenseSearch').value.trim():'';
+  if(!_sqTop&&expenseViewMode==='calendar'){renderExpenseCalendar();return}
+  if(!_sqTop&&expenseViewMode==='week'){renderExpenseWeek();return}
   const thisMonth=getViewMonth();
   const isCur=thisMonth===getThisMonth();
   const monthWeeks=getMonthWeeks(thisMonth);
