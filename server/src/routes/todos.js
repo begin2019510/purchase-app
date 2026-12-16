@@ -124,8 +124,30 @@ router.get('/todos', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+async function handleTodoCleanup(req, res, next) {
+  try {
+    const uid = await H.resolveUserId(req.username);
+    if (!uid) return res.status(401).json({ error: '用户不存在' });
+    const mode = String((req.body || {}).mode || '');
+    let sql, params;
+    if (mode === 'recurring') {
+      sql = "DELETE FROM todos WHERE user_id = ? AND status = '已完成' AND `repeat` IN ('每天','每周','每月')";
+      params = [uid];
+    } else if (mode === 'legacy_purchase') {
+      sql = "DELETE FROM todos WHERE user_id = ? AND status IN ('已完成','已取消') AND link_type = '采购' " +
+        "AND (title LIKE '下单：%' OR title REGEXP '^第[0-9]+期还款')";
+      params = [uid];
+    } else {
+      return res.status(400).json({ error: '无效清理类型' });
+    }
+    const r = await db.exec(sql, params);
+    res.json({ ok: true, deleted: Number(r.affectedRows) || 0 });
+  } catch (e) { next(e); }
+}
+
 router.post('/todos', async (req, res, next) => {
   try {
+    if (req.query.action === 'cleanup') return handleTodoCleanup(req, res, next);
     const uid = await H.resolveUserId(req.username);
     if (!uid) return res.status(401).json({ error: '用户不存在' });
     const b = req.body || {};
@@ -331,26 +353,7 @@ router.patch('/todos', async (req, res, next) => {
 // 清理历史遗留：
 //   recurring       —— 已完成且带重复规则的旧实例（升级前每天打卡堆出来的那些）
 //   legacy_purchase —— 旧版采购功能自动生成的「下单：… / 第N期还款 …」已完成/已取消待办
-router.post('/todos/cleanup', async (req, res, next) => {
-  try {
-    const uid = await H.resolveUserId(req.username);
-    if (!uid) return res.status(401).json({ error: '用户不存在' });
-    const mode = String((req.body || {}).mode || '');
-    let sql, params;
-    if (mode === 'recurring') {
-      sql = "DELETE FROM todos WHERE user_id = ? AND status = '已完成' AND `repeat` IN ('每天','每周','每月')";
-      params = [uid];
-    } else if (mode === 'legacy_purchase') {
-      sql = "DELETE FROM todos WHERE user_id = ? AND status IN ('已完成','已取消') AND link_type = '采购' " +
-        "AND (title LIKE '下单：%' OR title REGEXP '^第[0-9]+期还款')";
-      params = [uid];
-    } else {
-      return res.status(400).json({ error: '无效清理类型' });
-    }
-    const r = await db.exec(sql, params);
-    res.json({ ok: true, deleted: Number(r.affectedRows) || 0 });
-  } catch (e) { next(e); }
-});
+router.post('/todos/cleanup', handleTodoCleanup);
 
 module.exports = router;
 module.exports._nextDue = nextDue;

@@ -77,7 +77,7 @@ try {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, username: 'smoke', user: { id: 1, name: 'smoke' } }) });
       return;
     }
-    if (p === '/api/todos/cleanup' && method === 'POST') {
+    if (p === '/api/todos' && method === 'POST' && url.searchParams.get('action') === 'cleanup') {
       const body = JSON.parse(req.postData() || '{}');
       cleanupCalls.push(body);
       const before = todos.length;
@@ -180,7 +180,7 @@ try {
   });
 
   const checks = [
-    ['version 3.2.29', r1.version === '3.2.29'],
+    ['version 3.2.30', r1.version === '3.2.30'],
     ['已完成筛选显示两个清理按钮及数量', r1.recBtnExists && r1.buttonsAll.length === 2 && r1.buttonsAll[0].includes('(2)') && r1.buttonsAll[1].includes('(2)'), JSON.stringify(r1)],
     ['分类器计数正确', r1.recCount === 2 && r1.legacyCount === 2],
     ['点击清理重复打卡：请求 mode=recurring', cleanupCalls[0] && cleanupCalls[0].mode === 'recurring', JSON.stringify(cleanupCalls)],

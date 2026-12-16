@@ -120,6 +120,9 @@ async function getRow(id) {
         !!(await getRow(keepReminder)) && !!(await getRow(keepPendingOrder)));
       const bad = await req('POST', '/api/todos/cleanup', { mode: 'unknown' });
       ok('非法清理类型 400', bad.status === 400, JSON.stringify(bad));
+      const aliasRow = await seed(uid, { title: '旧打卡', status: '已完成', repeat: '每天' });
+      const alias = await req('POST', '/api/todos?action=cleanup', { mode: 'recurring' });
+      ok('POST /api/todos?action=cleanup 兼容 CF 路由', alias.status === 200 && alias.body.ok && alias.body.deleted === 1 && (await getRow(aliasRow)) === null, JSON.stringify(alias));
       await db.exec('DELETE FROM todos WHERE user_id = ?', [uid]);
     }
   } catch (e) {

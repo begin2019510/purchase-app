@@ -791,10 +791,10 @@ async function runTodoCleanup(mode) {
   if (!confirm('彻底删除 ' + n + ' 条' + label + '？\n删除后不可恢复。')) return;
   try {
     var opts = { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getPin() }, body: JSON.stringify({ mode: mode }) };
-    var r = await fetch(TODO_API + '/cleanup', opts);
+    var r = await fetch(TODO_API + '?action=cleanup', opts);
     if (r.status === 401) {
       var nt = await refreshAccessToken();
-      if (nt) { opts.headers['Authorization'] = 'Bearer ' + nt; r = await fetch(TODO_API + '/cleanup', opts); }
+      if (nt) { opts.headers['Authorization'] = 'Bearer ' + nt; r = await fetch(TODO_API + '?action=cleanup', opts); }
     }
     var d = await r.json();
     if (!d || d.error) { toast('清理失败' + (d && d.error ? ': ' + d.error : '')); return; }

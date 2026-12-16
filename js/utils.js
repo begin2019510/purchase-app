@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.2.29";
+const APP_VERSION = "3.2.30";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+{v:'3.2.30',date:'2026-12-16',items:['修复待办清理按钮报错：清理接口改走现有 /api/todos?action=cleanup 路由（Cloudflare Pages 未映射 /api/todos/cleanup 子路径导致 405）；后端继续兼容 /api/todos/cleanup']},
 {v:'3.2.29',date:'2026-12-16',items:['待办重复任务完成续期后不再保留旧的已完成副本，避免每天打卡把「已完成」刷屏；已完成/全部筛选下新增「🧹 清理重复打卡」「🧹 清理旧下单/还款」一键清理（删除前确认、彻底删除不可恢复）']},
 {v:'3.2.28',date:'2026-12-16',items:['搜索分「普通 / 全局」：普通保持当前页/当月范围（记账月内搜索在周/日历视图也会自动按日视图出结果）；全局跨全部月份同时搜记账 + 采购，显示月份/来源并可点记账跳到当月、点采购打开详情，支持备注/分类/商家/状态和精确金额']},
 {v:'3.2.26',date:'2026-12-15',items:['修复动作库预览图「展示不全/只有一点」：缩略图 height 属性把方图撑成竖长条，且 Chrome 里卡片 button+overflow 会把网格行高压到 2px 只露一条——改为 height:auto 正方形图 + grid-auto-rows:min-content，名称/部位/整图完整显示']},
