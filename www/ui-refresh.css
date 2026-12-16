@@ -338,3 +338,8 @@ body.dark .search-mode-btn.active { background: var(--card); color: var(--text);
 .gs-empty { text-align: center; padding: 44px 18px; color: var(--muted); font-size: 13px; line-height: 1.8; }
 .gs-empty-ico { font-size: 30px; margin-bottom: 6px; }
 .gs-empty span { font-size: 11px; opacity: .8; }
+/* 待办已完成清理条 */
+.td3-clean { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 1100px; margin: 0 auto 4px; padding: 4px 2px 0; }
+.td3-clean-btn { border: 1px solid var(--ui-line, var(--border)); background: var(--ui-surface, var(--card)); color: var(--ui-secondary, var(--muted)); font: inherit; font-size: 12px; font-weight: 700; line-height: 1.2; padding: 8px 12px; border-radius: 999px; cursor: pointer; }
+.td3-clean-btn:active { transform: scale(.98); }
+body.dark .td3-clean-btn { background: var(--card); color: var(--text); }

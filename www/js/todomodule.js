@@ -90,6 +90,16 @@ function todoDueBucket(t) {
   return 'later';
 }
 
+function isRecurringDoneTodo(t) {
+  return t.status === '已完成' && t.repeat && t.repeat !== '无';
+}
+function isLegacyPurchaseTodo(t) {
+  if (t.status !== '已完成' && t.status !== '已取消') return false;
+  if (t.linkType !== '采购') return false;
+  var title = String(t.title || '');
+  return title.indexOf('下单：') === 0 || /^第\d+期还款/.test(title);
+}
+
 function renderTodo() {
   var el = document.getElementById('todoContent');
   if (!el) return;
@@ -172,6 +182,16 @@ function renderTodo() {
     html += '<button type="button" class="chip' + (active?' active':'') + '" aria-pressed="' + active + '" onclick="switchTodoFilter(\x27' + c + '\x27)">' + c + '</button>';
   });
   html += '</div></div>';
+
+  // 已完成里历史重复打卡 / 旧版采购下单·还款代办堆太多时，提供一键彻底清理
+  var recDoneCount = todoList.filter(isRecurringDoneTodo).length;
+  var legacyDoneCount = todoList.filter(isLegacyPurchaseTodo).length;
+  if ((todoFilter === '全部' || todoFilter === '已完成') && (recDoneCount || legacyDoneCount)) {
+    html += '<div class="td3-clean">';
+    if (recDoneCount) html += '<button type="button" class="td3-clean-btn" onclick="runTodoCleanup(\x27recurring\x27)">🧹 清理重复打卡 (' + recDoneCount + ')</button>';
+    if (legacyDoneCount) html += '<button type="button" class="td3-clean-btn" onclick="runTodoCleanup(\x27legacy_purchase\x27)">🧹 清理旧下单/还款 (' + legacyDoneCount + ')</button>';
+    html += '</div>';
+  }
 
   if (todoView === 'calendar') {
     html += buildCalendarHtml();
@@ -761,6 +781,29 @@ function getDueClass(dueDate, status) {
 
 function switchTodoView(v) { todoView = v; renderTodo(); }
 function switchTodoFilter(f) { todoFilter = f; renderTodo(); }
+
+async function runTodoCleanup(mode) {
+  var isRecurring = mode === 'recurring';
+  var list = todoList.filter(isRecurring ? isRecurringDoneTodo : isLegacyPurchaseTodo);
+  var n = list.length;
+  if (!n) { toast('没有可清理的待办'); return; }
+  var label = isRecurring ? '已完成重复任务（打卡等）' : '旧版「下单 / 还款」待办';
+  if (!confirm('彻底删除 ' + n + ' 条' + label + '？\n删除后不可恢复。')) return;
+  try {
+    var opts = { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getPin() }, body: JSON.stringify({ mode: mode }) };
+    var r = await fetch(TODO_API + '/cleanup', opts);
+    if (r.status === 401) {
+      var nt = await refreshAccessToken();
+      if (nt) { opts.headers['Authorization'] = 'Bearer ' + nt; r = await fetch(TODO_API + '/cleanup', opts); }
+    }
+    var d = await r.json();
+    if (!d || d.error) { toast('清理失败' + (d && d.error ? ': ' + d.error : '')); return; }
+    toast('已清理 ' + (d.deleted != null ? d.deleted : n) + ' 条');
+    await loadTodos();
+    syncTodoProjectUI();
+    render();
+  } catch(e) { toast('清理失败: ' + e.message); }
+}
 
 var editingTodoId = null;
 var todoSubtaskRows = [];
@@ -1428,7 +1471,14 @@ async function toggleTodoSubtask(todoId, index) {
     syncTodoProjectUI();
     await todoApi('PUT', { id: todoId, subtasks: newSubs });
     if (allDone) {
-      await todoApi('PUT', { id: todoId, status: '已完成', completedAt: t.completedAt });
+      var cr = await todoApi('PUT', { id: todoId, status: '已完成', completedAt: t.completedAt });
+      if (cr && cr.renewed) {
+        toast('✅ 已完成，已自动创建下一期');
+        await loadTodos();
+        syncTodoProjectUI();
+        render();
+        return;
+      }
     } else if (anyUndone) {
       await todoApi('PUT', { id: todoId, status: '进行中' });
     }

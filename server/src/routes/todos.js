@@ -260,12 +260,14 @@ router.put('/todos', async (req, res, next) => {
       if (claim && Number(r.affectedRows) !== 1) claimed = false;
     }
 
-    // 重复待办完成 → 自动续期下一条。只在「未完成 → 已完成」时触发，防止重复提交生成多条
+    // 重复待办完成 → 自动续期下一条。只在「未完成 → 已完成」时触发，防止重复提交生成多条。
+    // 续期成功后删掉旧已完成行，避免每天打卡在「已完成」里无限堆积
     let renewed = false;
     if (claimed && b.status === '已完成' && old.status !== '已完成' && old.repeat && old.repeat !== '无') {
       try {
         const src = { ...old, due_ms: cols.due_ms !== undefined ? cols.due_ms : old.due_ms, due_iso: cols.due_iso !== undefined ? cols.due_iso : old.due_iso };
         renewed = await insertRenewed(uid, src);
+        if (renewed) await db.exec('DELETE FROM todos WHERE id = ? AND user_id = ?', [old.id, uid]);
       } catch (e) { console.error('auto-renew:', e.message); }
     }
     res.json({ ok: true, renewed });
@@ -315,11 +317,38 @@ router.patch('/todos', async (req, res, next) => {
         if (claim && Number(r.affectedRows) !== 1) claimed = false;
       }
       if (claimed && b.status === '已完成' && old.status !== '已完成' && old.repeat && old.repeat !== '无') {
-        try { await insertRenewed(uid, old); } catch (e) { console.error('auto-renew:', e.message); }
+        try {
+          const renewed = await insertRenewed(uid, old);
+          if (renewed) await db.exec('DELETE FROM todos WHERE id = ? AND user_id = ?', [old.id, uid]);
+        } catch (e) { console.error('auto-renew:', e.message); }
       }
       results.push({ id, ok: true });
     }
     res.json({ ok: true, results });
+  } catch (e) { next(e); }
+});
+
+// 清理历史遗留：
+//   recurring       —— 已完成且带重复规则的旧实例（升级前每天打卡堆出来的那些）
+//   legacy_purchase —— 旧版采购功能自动生成的「下单：… / 第N期还款 …」已完成/已取消待办
+router.post('/todos/cleanup', async (req, res, next) => {
+  try {
+    const uid = await H.resolveUserId(req.username);
+    if (!uid) return res.status(401).json({ error: '用户不存在' });
+    const mode = String((req.body || {}).mode || '');
+    let sql, params;
+    if (mode === 'recurring') {
+      sql = "DELETE FROM todos WHERE user_id = ? AND status = '已完成' AND `repeat` IN ('每天','每周','每月')";
+      params = [uid];
+    } else if (mode === 'legacy_purchase') {
+      sql = "DELETE FROM todos WHERE user_id = ? AND status IN ('已完成','已取消') AND link_type = '采购' " +
+        "AND (title LIKE '下单：%' OR title REGEXP '^第[0-9]+期还款')";
+      params = [uid];
+    } else {
+      return res.status(400).json({ error: '无效清理类型' });
+    }
+    const r = await db.exec(sql, params);
+    res.json({ ok: true, deleted: Number(r.affectedRows) || 0 });
   } catch (e) { next(e); }
 });
 
