@@ -1,24 +1,75 @@
 /*
-  Cache-Control: no-cache, no-store, must-revalidate
   X-Content-Type-Options: nosniff
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Frame-Options: DENY
   Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
 
-/theme.css
-  Content-Type: text/css; charset=utf-8
-  Cache-Control: no-cache, no-store, must-revalidate
-
-/js/*.js
-  Content-Type: application/javascript; charset=utf-8
+# HTML 入口保持不进缓存/每次校验，确保发版后立刻拿到新版本引用
+/
+  Content-Type: text/html; charset=utf-8
   Cache-Control: no-cache, no-store, must-revalidate
 
 /index.html
   Content-Type: text/html; charset=utf-8
   Cache-Control: no-cache, no-store, must-revalidate
 
-/
+/chat.html
   Content-Type: text/html; charset=utf-8
   Cache-Control: no-cache, no-store, must-revalidate
-  Clear-Site-Data: "cache"
+
+/help
+  Content-Type: text/html; charset=utf-8
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/help.html
+  Content-Type: text/html; charset=utf-8
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/privacy
+  Content-Type: text/html; charset=utf-8
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/privacy.html
+  Content-Type: text/html; charset=utf-8
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/sw.js
+  Content-Type: application/javascript; charset=utf-8
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/manifest.json
+  Content-Type: application/manifest+json; charset=utf-8
+  Cache-Control: public, max-age=86400
+
+# 带 ?v= 版本号的静态资源：浏览器与 Cloudflare 边缘均可长期缓存
+/theme.css
+  Content-Type: text/css; charset=utf-8
+  Cache-Control: public, max-age=31536000, immutable
+
+/ui-refresh.css
+  Content-Type: text/css; charset=utf-8
+  Cache-Control: public, max-age=31536000, immutable
+
+/special-budget.css
+  Content-Type: text/css; charset=utf-8
+  Cache-Control: public, max-age=31536000, immutable
+
+/exercises.css
+  Content-Type: text/css; charset=utf-8
+  Cache-Control: public, max-age=31536000, immutable
+
+/chat.css
+  Content-Type: text/css; charset=utf-8
+  Cache-Control: public, max-age=86400
+
+/js/*
+  Content-Type: application/javascript; charset=utf-8
+  Cache-Control: public, max-age=31536000, immutable
+
+/icon-180.png
+  Cache-Control: public, max-age=86400
+/icon-192.png
+  Cache-Control: public, max-age=86400
+/icon-512.png
+  Cache-Control: public, max-age=86400
