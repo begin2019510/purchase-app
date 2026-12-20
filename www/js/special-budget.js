@@ -124,6 +124,10 @@ function sbOrderLabel(orderId) {
   var d = sbOrderDateText(o);
   return hit.need['名称'] + ' · ' + sbY(amt) + ' · ' + (o['状态'] || '') + (d ? ' · ' + d : '');
 }
+function sbOrderName(orderId) {
+  var hit = sbFindOrder(orderId);
+  return hit && hit.need ? hit.need['名称'] : '';
+}
 
 // ---------------- API ----------------
 async function sbApi(method, path, body, idemKey) {
@@ -716,7 +720,8 @@ function sbRenderDetail() {
             } else if (payableLinks.length > 1) {
               // 多张关联单余额都够时逐单付款：绑错单会导致退款时金额对不上。
               ops += payableLinks.map(function (l) {
-                return '<button type="button" class="sb-sched-btn pri" title="' + escAttr(sbOrderLabel(l.order_id)) + '" onclick="sbPaySchedule(' + s.id + ',' + s.seq + ',' + s.amount + ',' + l.order_id + ')">付单#' + l.order_id + '</button>';
+                var nm = sbOrderName(l.order_id);
+                return '<button type="button" class="sb-sched-btn pri" title="' + escAttr(sbOrderLabel(l.order_id)) + '" onclick="sbPaySchedule(' + s.id + ',' + s.seq + ',' + s.amount + ',' + l.order_id + ')">付单#' + l.order_id + (nm ? ' ' + esc(nm) : '') + '</button>';
               }).join(' ');
             } else {
               var payOrderId = payableLinks.length ? (',' + payableLinks[0].order_id) : '';

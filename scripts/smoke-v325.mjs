@@ -231,7 +231,7 @@ try {
   // ---------- 1. 试运行前：窗口外不能提交 ----------
   let page = await newPage('2026-11-28T10:00:00+08:00');
   await page.waitForSelector('.sb-hero-amount');
-  ok('前端版本 3.2.10', (await page.evaluate(() => (typeof APP_VERSION !== 'undefined' ? APP_VERSION : null))) === '3.2.10');
+  ok('前端版本 3.2.31', (await page.evaluate(() => (typeof APP_VERSION !== 'undefined' ? APP_VERSION : null))) === '3.2.31');
   ok('概览渲染年度剩余 ¥700.00', (await page.textContent('.sb-hero-amount')).includes('¥700.00'));
   await page.locator('.sb-tab', { hasText: '申请' }).click();
   ok('试运行前申请按钮禁用', await page.locator('button', { hasText: '提交申请' }).isDisabled());
@@ -507,7 +507,7 @@ try {
     return Array.from(document.querySelectorAll('#sbDetail .sb-sched-btn')).map(b => b.textContent).filter(t => t.indexOf('付单#') === 0);
   });
   ok('多采购单余额充足时逐单付款按钮按订单区分',
-    multiPay.length === 2 && multiPay.some(t => t === '付单#11') && multiPay.some(t => t === '付单#12'),
+    multiPay.length === 2 && multiPay.some(t => t === '付单#11 测试需求') && multiPay.some(t => t === '付单#12 测试需求'),
     JSON.stringify(multiPay));
 
   // 未绑定已付分期：即使仍有生效关联，也必须能按审批单退款。
