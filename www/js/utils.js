@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.2.32";
+const APP_VERSION = "3.3.0";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.3.0',date:'2026-12-21',items:['项目新增「交付物」：支持链接 / 图片 / 视频链接 / 文本，可选关联阶段，项目卡片显示数量；通关或结项后轻提示顺手记录']},
   {v:'3.2.32',date:'2026-12-20',items:['专项预算多单付款按钮显示对应采购单商品名（如「付单#71 电热毯」），不再只显示数字编号']},
 {v:'3.2.30',date:'2026-12-16',items:['修复待办清理按钮报错：清理接口改走现有 /api/todos?action=cleanup 路由（Cloudflare Pages 未映射 /api/todos/cleanup 子路径导致 405）；后端继续兼容 /api/todos/cleanup']},
 {v:'3.2.29',date:'2026-12-16',items:['待办重复任务完成续期后不再保留旧的已完成副本，避免每天打卡把「已完成」刷屏；已完成/全部筛选下新增「🧹 清理重复打卡」「🧹 清理旧下单/还款」一键清理（删除前确认、彻底删除不可恢复）']},

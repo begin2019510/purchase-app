@@ -304,6 +304,7 @@
       h += '<div class="pj2-meta">';
       if (st.week && st.week.target > 0) h += '<span class="' + (st.week.met ? 'trk-met' : '') + '">本周 ' + nf(st.week.value) + '/' + nf(st.week.target) + ' ' + esc(st.week.unit || '') + (st.week.met ? ' ✅' : '') + '</span>';
       if (st.milestoneTotal) h += '<span>里程碑 ' + st.milestoneDone + '/' + st.milestoneTotal + '</span>';
+      if ((p.deliverables || []).length) h += '<span>📦 ' + p.deliverables.length + ' 交付物</span>';
       if (st.streak > 1) h += '<span>🔥 连续 ' + st.streak + ' 周</span>';
       if (st.overdueDays > 0) h += '<span class="pj2-tag late">超期 ' + st.overdueDays + ' 天</span>';
       else if (st.daysLeft != null) h += '<span>' + (st.daysLeft >= 0 ? '还剩 ' + st.daysLeft + ' 天' : '目标日期已过') + '</span>';
@@ -330,6 +331,7 @@
       h += '<div class="trk-bcard-meta">';
       h += '<span>' + (st.goal && st.goal.kind === 'milestone' ? '🎖 ' + st.milestoneDone + '/' + st.milestoneTotal : '目标 ' + pctOf(pct) + '%') + '</span>';
       if (st.week && st.week.target > 0) h += '<span class="' + (st.week.met ? 'trk-met' : '') + '">本周 ' + nf(st.week.value) + '/' + nf(st.week.target) + '</span>';
+      if ((p.deliverables || []).length) h += '<span>📦 ' + p.deliverables.length + ' 交付物</span>';
       if (st.streak > 1) h += '<span>🔥' + st.streak + '</span>';
       if (st.overdueDays > 0) h += '<span class="trk-late">超期 ' + st.overdueDays + ' 天</span>';
       h += '</div>';
@@ -535,12 +537,16 @@
     h += '<button type="button" class="pj2-tab' + (_detail.tab === 'todos' ? ' active' : '') + '" onclick="App.tracker.setTab(\'todos\')">待办' + (_todosForP.length ? '<em>' + _openForP + '/' + _todosForP.length + '</em>' : '') + '</button>';
     h += '<button type="button" class="pj2-tab' + (_detail.tab === 'money' ? ' active' : '') + '" onclick="App.tracker.setTab(\'money\')">账本</button>';
     h += '<button type="button" class="pj2-tab' + (_detail.tab === 'stats' ? ' active' : '') + '" onclick="App.tracker.setTab(\'stats\')">统计</button>';
+    var _pjForDeliv = pjEntryOf(_detail.projectId) || project;
+    var _delivN = ((_pjForDeliv && _pjForDeliv.deliverables) || []).length;
+    h += '<button type="button" class="pj2-tab' + (_detail.tab === 'deliverables' ? ' active' : '') + '" onclick="App.tracker.setTab(\'deliverables\')">交付物' + (_delivN ? '<em>' + _delivN + '</em>' : '') + '</button>';
     h += '</div>';
     h += '<div class="pj2-tabbody trk-tabbody">';
     if (_detail.tab === 'records') h += renderRecordsTab(ov);
     else if (_detail.tab === 'todos') h += renderTodosTab(ov, closed);
     else if (_detail.tab === 'money') h += renderMoneyTab(ov);
     else if (_detail.tab === 'stats') h += renderDashboard(ov);
+    else if (_detail.tab === 'deliverables') h += App.project.renderDeliverablesTab(_pjForDeliv || project);
     else h += renderTodayTab(ov, closed);
     h += '</div>';
 
@@ -551,7 +557,7 @@
     if (tab === 'checkin') return 'today';
     if (tab === 'table' || tab === 'kanban') return 'records';
     if (tab === 'dashboard') return 'stats';
-    return ['today', 'records', 'todos', 'money', 'stats'].indexOf(tab) >= 0 ? tab : 'today';
+    return ['today', 'records', 'todos', 'money', 'stats', 'deliverables'].indexOf(tab) >= 0 ? tab : 'today';
   }
 
   function setTab(tab) {
@@ -1648,6 +1654,9 @@
         afterChange(pid);
         if (_detail) _detail.tab = 'dashboard';
         if (typeof loadProjects === 'function') loadProjects().then(function() { if (document.getElementById('projectContent')) renderProject(); });
+        setTimeout(function() {
+          if (_detail && _detail.projectId === pid && typeof pjPromptDeliverables === 'function') pjPromptDeliverables(pid, '项目已结项！');
+        }, 80);
       }).catch(function(e) {
         _closing = false;
         if (btn) btn.disabled = false;

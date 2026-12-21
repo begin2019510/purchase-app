@@ -370,6 +370,24 @@ CREATE TABLE IF NOT EXISTS phase_items (
   KEY idx_project_phase (project_id, phase_idx)
 ) ENGINE=InnoDB;
 
+-- 项目交付物（链接/图片/视频/文本；phase_idx 可空=项目级）
+CREATE TABLE IF NOT EXISTS project_deliverables (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  project_id BIGINT UNSIGNED NOT NULL,
+  phase_idx TINYINT NULL,
+  type VARCHAR(10) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  url VARCHAR(2000) NOT NULL DEFAULT '',
+  image_ref VARCHAR(500) NOT NULL DEFAULT '',
+  note TEXT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_pd_user_project (user_id, project_id),
+  KEY idx_pd_project (project_id)
+) ENGINE=InnoDB;
+
 -- ===== 特殊预算 v3.2.0/v3.2.1（与 server/scripts/migrate-special-budget*.js 保持一致）=====
 -- 年度规则配置（按年度+版本，修改不覆盖历史）
 CREATE TABLE IF NOT EXISTS special_budget_rules (

@@ -14,6 +14,10 @@ var projectBoardGroup = 'status'; // status | type
 var projectFilterOpen = false;
 var _pjEditType = 'plan';
 var _pjIsEditingProject = false;
+// 项目交付物表单状态
+var _pjDelivForm = {}; // projectId -> true
+var _delivEditing = null;
+var _delivDraft = { type: 'link', image: '', imageChanged: false, existingImage: '', preview: '' };
 
 function pjErrorText(e) {
   return (e && e.message) ? e.message : '网络错误';
@@ -653,6 +657,7 @@ function renderProjectCard(p) {
   h += pjDueHtml(p.dueDate, p.status);
   if (spend > 0) h += '<span>💰 ' + pjMoney(spend) + '</span>';
   if (openTodos > 0) h += '<span>☑ ' + openTodos + ' 待办</span>';
+  if ((p.deliverables || []).length) h += '<span>📦 ' + p.deliverables.length + ' 交付物</span>';
   if (overdue.length) {
     h += '<span class="pj2-tag late">逾期 ' + overdue.length + ' 步</span>';
   }
@@ -1110,6 +1115,7 @@ function openProjectDetail(id, opts) {
   var p = projectList.find(function(x) { return x.id === id; });
   if (!p) return;
   opts = opts || {};
+  if (_pjDetailId && _pjDetailId !== id) { _delivEditing = null; _pjDelivForm[_pjDetailId] = false; }
   // 长期跟踪：完全独立的 表格 / 看板 / 仪表盘 详情
   if (pjTypeOf(p) === 'track') {
     _pjDetailId = id;
@@ -1120,7 +1126,7 @@ function openProjectDetail(id, opts) {
   _pjDetailId = id;
   if (selectedPhase[id] === undefined) selectedPhase[id] = pjDefaultPhase(p);
   else if (selectedPhase[id] >= 0 && pjActivePhaseIdxs(p).indexOf(selectedPhase[id]) < 0) selectedPhase[id] = pjDefaultPhase(p);
-  if (['phases', 'money'].indexOf(projectDetailTab) < 0) projectDetailTab = 'phases';
+  if (['phases', 'money', 'deliverables'].indexOf(projectDetailTab) < 0) projectDetailTab = 'phases';
 
   var st = pjPhaseStats(p);
   var color = p.color || '#6366f1';
@@ -1150,6 +1156,7 @@ function openProjectDetail(id, opts) {
   html += '<div class="pj2-tabs">';
   html += '<button class="pj2-tab' + (projectDetailTab === 'phases' ? ' active' : '') + '" onclick="App.project.setTab(\'phases\')">阶段<em>' + st.done + '/' + st.denom + (openTodos ? ' · ☑' + openTodos : '') + '</em></button>';
   html += '<button class="pj2-tab' + (projectDetailTab === 'money' ? ' active' : '') + '" onclick="App.project.setTab(\'money\')">账本<em>' + pjMoney(totalSpend) + '</em></button>';
+  html += '<button class="pj2-tab' + (projectDetailTab === 'deliverables' ? ' active' : '') + '" onclick="App.project.setTab(\'deliverables\')">交付物<em>' + ((p.deliverables || []).length || '') + '</em></button>';
   html += '</div>';
 
   html += '<div class="pj2-tabbody">' + renderProjectTabContent(p, projectDetailTab) + '</div>';
@@ -1161,18 +1168,20 @@ function openProjectDetail(id, opts) {
 function closeProjectDetail() {
   var overlay = document.getElementById('projectDetailOverlay');
   if (overlay) overlay.classList.remove('active');
+  _delivEditing = null;
   _pjDetailId = null;
   if (typeof App !== 'undefined' && App.tracker && App.tracker.onDetailClosed) App.tracker.onDetailClosed();
 }
 
 function setProjectTab(tab) {
-  if (['phases', 'money'].indexOf(tab) < 0) tab = 'phases';
+  if (['phases', 'money', 'deliverables'].indexOf(tab) < 0) tab = 'phases';
   projectDetailTab = tab;
   if (_pjDetailId) openProjectDetail(_pjDetailId);
 }
 
 function renderProjectTabContent(p, tab) {
   if (tab === 'money') return renderProjectMoneyTab(p);
+  if (tab === 'deliverables') return renderDeliverablesTab(p);
   return renderProjectPhasesTab(p);
 }
 
@@ -1191,6 +1200,315 @@ function renderProjectTodoRow(t, projectId, done) {
     + '<div class="pj2-todo-main"><div class="pj2-todo-title">' + esc(t.title) + '</div>'
     + (metaHtml ? '<div class="pj2-todo-meta">' + metaHtml + '</div>' : '')
     + '</div><span class="pj2-chev">›</span></div>';
+}
+
+// ---- 项目交付物（链接/图片/视频/文本）----
+function pjDeliverableIcon(t) {
+  return ({ link: '🔗', image: '🖼️', video: '🎬', text: '📝' }[t] || '📦');
+}
+function pjDeliverableTypeLabel(t) {
+  return ({ link: '链接', image: '图片', video: '视频', text: '文本' }[t] || '交付物');
+}
+function pjDelivImgUrl(ref) {
+  if (!ref) return '';
+  ref = String(ref);
+  if (ref.indexOf('kv:') === 0) {
+    return API_BASE + '/api/images?key=' + encodeURIComponent(ref.slice(3)) + '&token=' + encodeURIComponent(getPin());
+  }
+  return ref;
+}
+function pjDelivResetDraft() {
+  _delivDraft = { type: 'link', image: '', imageChanged: false, existingImage: '', preview: '' };
+}
+function pjDelivSetPreview(src) {
+  var box = document.getElementById('delivImgPreview');
+  if (!box) return;
+  if (!src) {
+    box.innerHTML = '<span class="pj2-deliv-nohint">尚未选择图片</span>';
+    return;
+  }
+  var url = String(src).indexOf('data:') === 0 ? src : pjDelivImgUrl(src);
+  box.innerHTML = '<img src="' + escAttr(url) + '" alt=""><button type="button" class="pj2-deliv-imgclear" onclick="App.project.delivClearImage()">移除</button>';
+}
+function pjDelivRefresh(projectId) {
+  var p = projectList.find(function(x) { return x.id === projectId; });
+  if (!p) return;
+  if (pjTypeOf(p) === 'track') {
+    if (typeof App !== 'undefined' && App.tracker && App.tracker.setTab && _pjDetailId === projectId) {
+      App.tracker.setTab('deliverables');
+    } else {
+      openProjectDetail(projectId);
+    }
+    return;
+  }
+  projectDetailTab = 'deliverables';
+  var overlay = document.getElementById('projectDetailOverlay');
+  if (overlay && overlay.classList.contains('active')) openProjectDetail(projectId, { keepTab: true });
+}
+function renderDeliverablesTab(p) {
+  p = p || {};
+  var list = Array.isArray(p.deliverables) ? p.deliverables : [];
+  var formOpen = !!_pjDelivForm[p.id] || !!_delivEditing;
+  var h = '<div class="pj2-deliv-top">';
+  h += '<div class="pj2-subhead">项目交付物 <span>' + list.length + '</span></div>';
+  if (!formOpen) h += '<button type="button" class="pj-btn pj-btn-primary pj2-deliv-add" onclick="App.project.openDeliverableForm(\'' + escAttr(p.id) + '\')">＋ 添加</button>';
+  h += '</div>';
+  if (formOpen) h += renderDeliverablesFormHtml(p);
+  if (!list.length) {
+    if (!formOpen) {
+      h += '<div class="pj2-deliv-empty"><div class="ico">📦</div><b>还没有交付物</b><span>把成品链接、图片、视频或文字总结收在这里</span>'
+        + '<button type="button" class="pj-btn pj-btn-secondary" onclick="App.project.openDeliverableForm(\'' + escAttr(p.id) + '\')">＋ 记录第一条</button></div>';
+    }
+    return h;
+  }
+  h += '<div class="pj2-deliv-list">';
+  list.forEach(function(d) { h += renderDeliverableCard(p, d); });
+  h += '</div>';
+  return h;
+}
+function renderDeliverablesFormHtml(p) {
+  var d = _delivEditing || {};
+  var isEdit = !!_delivEditing;
+  var type = _delivDraft.type || d.type || 'link';
+  var showUrl = type === 'link' || type === 'video';
+  var showImg = type === 'image' || type === 'video';
+  var previewRef = _delivDraft.preview || d.image || '';
+  var previewSrc = previewRef ? (String(previewRef).indexOf('data:') === 0 ? previewRef : pjDelivImgUrl(previewRef)) : '';
+  var h = '<div class="pj2-deliv-form">';
+  h += '<div class="pj2-deliv-formhead"><b>' + (isEdit ? '编辑交付物' : '添加交付物') + '</b>'
+    + '<button type="button" class="pj2-icon-btn" onclick="App.project.cancelDeliverableForm(\'' + escAttr(p.id) + '\')" aria-label="取消">✕</button></div>';
+
+  h += '<label class="pj2-deliv-field"><span>类型</span><select id="delivType" class="pjf-input" onchange="App.project.delivTypeChange()">';
+  [['link', '🔗 链接'], ['image', '🖼️ 图片'], ['video', '🎬 视频链接'], ['text', '📝 文本']].forEach(function(t) {
+    h += '<option value="' + t[0] + '"' + (t[0] === type ? ' selected' : '') + '>' + t[1] + '</option>';
+  });
+  h += '</select></label>';
+
+  h += '<label class="pj2-deliv-field"><span>标题</span><input id="delivTitle" class="pjf-input" maxlength="200" placeholder="例如：成品链接 / 现场照片 / 总结" value="' + escAttr(d.title || '') + '"></label>';
+  h += '<label class="pj2-deliv-field" id="delivUrlField" style="' + (showUrl ? '' : 'display:none') + '"><span>链接</span><input id="delivUrl" class="pjf-input" maxlength="2000" inputmode="url" placeholder="https://..." value="' + escAttr(d.url || '') + '"></label>';
+
+  h += '<div class="pj2-deliv-field" id="delivImgField" style="' + (showImg ? '' : 'display:none') + '"><span id="delivImgLabel">' + (type === 'video' ? '封面图（可选）' : '图片') + '</span>';
+  h += '<div class="pj2-deliv-imgrow"><div class="pj2-deliv-preview" id="delivImgPreview">'
+    + (previewSrc ? '<img src="' + escAttr(previewSrc) + '" alt=""><button type="button" class="pj2-deliv-imgclear" onclick="App.project.delivClearImage()">移除</button>' : '<span class="pj2-deliv-nohint">尚未选择图片</span>')
+    + '</div><div class="pj2-deliv-imgbtns"><button type="button" class="pj-btn pj-btn-secondary" onclick="document.getElementById(\'delivImageInput\').click()">选择图片</button>'
+    + '<input type="file" id="delivImageInput" accept="image/*" style="display:none" onchange="App.project.delivPickImage(this)"></div></div></div>';
+
+  h += '<label class="pj2-deliv-field"><span>备注</span><textarea id="delivNote" class="pjf-input pj2-deliv-note" rows="3" maxlength="4000" placeholder="' + (type === 'text' ? '写点内容总结…' : '补充说明（可选）') + '">' + esc(d.note || '') + '</textarea></label>';
+
+  if (pjTypeOf(p) === 'plan') {
+    var active = pjActivePhaseIdxs(p);
+    if (active.length) {
+      h += '<label class="pj2-deliv-field"><span>关联阶段（可选）</span><select id="delivPhase" class="pjf-input"><option value="">不关联阶段</option>';
+      active.forEach(function(i) {
+        var ph = (p.phases || [])[i] || { idx: i };
+        var sel = d.phaseIdx != null && Number(d.phaseIdx) === Number(i) ? ' selected' : '';
+        h += '<option value="' + i + '"' + sel + '>' + esc(pjStepTitle(ph, i)) + '</option>';
+      });
+      h += '</select></label>';
+    }
+  }
+
+  h += '<div class="pj2-deliv-formactions"><button type="button" class="pj-btn pj-btn-secondary" onclick="App.project.cancelDeliverableForm(\'' + escAttr(p.id) + '\')">取消</button>'
+    + '<button type="button" class="pj-btn pj-btn-primary" onclick="App.project.saveDeliverable(\'' + escAttr(p.id) + '\')">' + (isEdit ? '保存' : '添加') + '</button></div>';
+  h += '</div>';
+  return h;
+}
+function renderDeliverableCard(p, d) {
+  var type = d.type || 'link';
+  var img = pjDelivImgUrl(d.image);
+  var h = '<div class="pj2-deliv-card' + (type === 'image' ? ' is-image' : '') + '">';
+  if (type === 'image' && img) {
+    h += '<button type="button" class="pj2-deliv-thumb" onclick="showFullscreenImg(\'' + escAttr(img) + '\')" aria-label="查看图片"><img src="' + escAttr(img) + '" alt="' + escAttr(d.title || '') + '" loading="lazy"></button>';
+  } else if (type === 'video' && img) {
+    h += '<div class="pj2-deliv-thumb video-cover"><img src="' + escAttr(img) + '" alt="" loading="lazy" onclick="showFullscreenImg(\'' + escAttr(img) + '\')"><span class="play">▶</span></div>';
+  }
+  h += '<div class="pj2-deliv-main">';
+  h += '<div class="pj2-deliv-title"><span class="ico">' + pjDeliverableIcon(type) + '</span><b>' + esc(d.title || '') + '</b></div>';
+  if (type === 'link' || type === 'video') {
+    if (/^https?:\/\//i.test(d.url || '')) {
+      h += '<a class="pj2-deliv-link" href="' + escAttr(d.url) + '" target="_blank" rel="noopener noreferrer">' + esc(d.url) + '</a>';
+    }
+  }
+  if (type === 'text' && d.note) h += '<div class="pj2-deliv-text">' + esc(d.note) + '</div>';
+  else if (d.note) h += '<div class="pj2-deliv-note">' + esc(d.note) + '</div>';
+  var meta = [];
+  if (pjTypeOf(p) === 'plan' && d.phaseIdx != null) meta.push(pjPhaseLabelFor(p, Number(d.phaseIdx)));
+  meta.push(pjDeliverableTypeLabel(type));
+  if (d.createdAt) meta.push(pjDateShort(d.createdAt));
+  h += '<div class="pj2-deliv-meta">' + esc(meta.join(' · ')) + '</div>';
+  h += '</div>';
+  h += '<div class="pj2-deliv-ops">';
+  if (type === 'link' || type === 'video') {
+    if (/^https?:\/\//i.test(d.url || '')) h += '<a class="pj2-deliv-op" href="' + escAttr(d.url) + '" target="_blank" rel="noopener noreferrer" title="打开链接">↗</a>';
+    h += '<button type="button" class="pj2-deliv-op" data-url="' + escAttr(d.url || '') + '" onclick="App.project.copyDeliverableLink(this)" title="复制链接">⧉</button>';
+  }
+  h += '<button type="button" class="pj2-deliv-op" onclick="App.project.editDeliverable(\'' + escAttr(p.id) + '\',\'' + escAttr(d.id) + '\')" title="编辑">✎</button>';
+  h += '<button type="button" class="pj2-deliv-op danger" onclick="App.project.deleteDeliverable(\'' + escAttr(p.id) + '\',\'' + escAttr(d.id) + '\')" title="删除">🗑</button>';
+  h += '</div></div>';
+  return h;
+}
+function pjOpenDeliverableForm(projectId, d) {
+  _delivEditing = d || null;
+  _delivDraft = {
+    type: d ? (d.type || 'link') : 'link',
+    image: '',
+    imageChanged: false,
+    existingImage: d ? (d.image || '') : '',
+    preview: d ? (d.image || '') : '',
+  };
+  _pjDelivForm[projectId] = true;
+  pjDelivRefresh(projectId);
+}
+function pjEditDeliverable(projectId, did) {
+  var p = projectList.find(function(x) { return x.id === projectId; });
+  var d = ((p && p.deliverables) || []).find(function(x) { return x.id === did; });
+  if (!d) { toast('这条交付物不存在'); return; }
+  pjOpenDeliverableForm(projectId, d);
+}
+function pjCancelDeliverableForm(projectId) {
+  _delivEditing = null;
+  _pjDelivForm[projectId] = false;
+  pjDelivResetDraft();
+  pjDelivRefresh(projectId);
+}
+function pjDelivTypeChange() {
+  var sel = document.getElementById('delivType');
+  if (!sel) return;
+  var t = sel.value;
+  _delivDraft.type = t;
+  var showUrl = t === 'link' || t === 'video';
+  var showImg = t === 'image' || t === 'video';
+  var uf = document.getElementById('delivUrlField');
+  if (uf) uf.style.display = showUrl ? '' : 'none';
+  var imf = document.getElementById('delivImgField');
+  if (imf) imf.style.display = showImg ? '' : 'none';
+  var lbl = document.getElementById('delivImgLabel');
+  if (lbl) lbl.textContent = t === 'video' ? '封面图（可选）' : '图片';
+  var note = document.getElementById('delivNote');
+  if (note) note.placeholder = t === 'text' ? '写点内容总结…' : '补充说明（可选）';
+}
+function pjDelivPickImage(input) {
+  var f = input && input.files && input.files[0];
+  if (input) input.value = '';
+  if (!f) return;
+  if (!/^image\//.test(f.type || '')) { toast('请选择图片文件'); return; }
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var img = new Image();
+    img.onload = function() {
+      try {
+        var data = _compressToDataUrl(img);
+        _delivDraft.image = data;
+        _delivDraft.imageChanged = true;
+        _delivDraft.preview = data;
+        pjDelivSetPreview(data);
+      } catch (err) { toast('图片处理失败'); }
+    };
+    img.onerror = function() { toast('图片读取失败'); };
+    img.src = e.target.result;
+  };
+  reader.onerror = function() { toast('图片读取失败'); };
+  reader.readAsDataURL(f);
+}
+function pjDelivClearImage() {
+  _delivDraft.image = '';
+  _delivDraft.imageChanged = true;
+  _delivDraft.preview = '';
+  pjDelivSetPreview('');
+}
+async function pjSaveDeliverable(projectId) {
+  var typeEl = document.getElementById('delivType');
+  var type = typeEl ? typeEl.value : (_delivDraft.type || 'link');
+  var titleEl = document.getElementById('delivTitle');
+  var title = titleEl ? titleEl.value.trim() : '';
+  if (!title) { toast('请填写标题'); return; }
+  if (title.length > 200) { toast('标题过长'); return; }
+  var urlEl = document.getElementById('delivUrl');
+  var url = urlEl ? urlEl.value.trim() : '';
+  if (type === 'link' || type === 'video') {
+    if (!url) { toast('请填写链接地址'); return; }
+    if (!/^https?:\/\/\S+$/i.test(url)) { toast('链接需以 http:// 或 https:// 开头'); return; }
+    if (url.length > 2000) { toast('链接过长'); return; }
+  }
+  var noteEl = document.getElementById('delivNote');
+  var note = noteEl ? noteEl.value : '';
+  var phaseIdx = null;
+  var phEl = document.getElementById('delivPhase');
+  if (phEl && phEl.value !== '') phaseIdx = Number(phEl.value);
+  var body = { type: type, title: title, note: note, phaseIdx: phaseIdx };
+  if (type === 'link' || type === 'video') body.url = url;
+  if (type === 'image') {
+    if (_delivDraft.imageChanged) {
+      if (!_delivDraft.image) { toast('请上传图片'); return; }
+      body.image = _delivDraft.image;
+    } else if (!_delivEditing || !_delivEditing.image) {
+      toast('请上传图片'); return;
+    }
+  } else if (type === 'video') {
+    if (_delivDraft.imageChanged) body.image = _delivDraft.image || '';
+  } else {
+    body.image = '';
+  }
+  if (_delivEditing) body.id = _delivEditing.id;
+  else body.projectId = projectId;
+  var btn = document.querySelector('.pj2-deliv-formactions .pj-btn-primary');
+  if (btn) { if (btn.disabled) return; btn.disabled = true; }
+  try {
+    await pjRequest(_delivEditing ? 'PUT' : 'POST', '/api/deliverables', body);
+    _delivEditing = null;
+    _pjDelivForm[projectId] = false;
+    pjDelivResetDraft();
+    await loadProjects();
+    renderProject();
+    toast('已保存');
+    pjDelivRefresh(projectId);
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    toast('保存失败: ' + pjErrorText(e));
+  }
+}
+async function pjDeleteDeliverable(projectId, did) {
+  if (!confirm('删除这条交付物？')) return;
+  try {
+    await pjRequest('DELETE', '/api/deliverables?id=' + encodeURIComponent(did));
+    if (_delivEditing && _delivEditing.id === did) { _delivEditing = null; pjDelivResetDraft(); }
+    _pjDelivForm[projectId] = false;
+    await loadProjects();
+    renderProject();
+    toast('已删除');
+    pjDelivRefresh(projectId);
+  } catch (e) {
+    toast('删除失败: ' + pjErrorText(e));
+  }
+}
+function pjCopyDeliverableLink(btn) {
+  var url = btn && btn.getAttribute ? btn.getAttribute('data-url') : '';
+  if (!url) return;
+  function fallback() {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast('已复制链接');
+    } catch (e) { toast('复制失败，请长按链接复制'); }
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(function() { toast('已复制链接'); }, fallback);
+  } else fallback();
+}
+function pjPromptDeliverables(projectId, label) {
+  var p = projectList.find(function(x) { return x.id === projectId; });
+  if (!p) return;
+  var n = (p.deliverables || []).length;
+  var ask = '🏁 ' + (label || '项目已通关！') + '\n'
+    + (n ? '要不要再补充一条交付物？' : '要不要顺手记录一下项目交付物（链接、图片、视频或总结）？');
+  if (!confirm(ask)) return;
+  pjOpenDeliverableForm(projectId, null);
 }
 
 // ---- C3：通关总结页 ----
@@ -1267,7 +1585,9 @@ function renderClearSummary(p) {
     html += '</div>';
   }
 
+  var delivCount = (p.deliverables || []).length;
   html += '<div class="pj2-clear-actions">'
+    + '<button class="pj-btn pj-btn-secondary" type="button" onclick="App.project.setTab(\'deliverables\')">📦 交付物' + (delivCount ? ' ' + delivCount : '') + '</button>'
     + '<button class="pj-btn pj-btn-secondary" type="button" onclick="App.project.setTab(\'money\')">看账本</button>'
     + '<button class="pj-btn pj-btn-secondary" type="button" onclick="App.project.archiveProject(\'' + p.id + '\')">🗄️ 归档</button>'
     + '</div>';
@@ -1805,6 +2125,7 @@ async function setPhase(projectId, idx, status) {
     toast(msg);
     projectDetailTab = 'phases';
     await refreshProjectUI(projectId, nextIdx);
+    if (status === 'done' && r && r.projectStatus === '已完成') pjPromptDeliverables(projectId);
   } catch (e) {
     toast('操作失败: ' + pjErrorText(e));
   }
@@ -2004,6 +2325,17 @@ App.project = {
   selectPhase: selectPhase,
   setTab: setProjectTab,
   setPhase: setPhase,
+  renderDeliverablesTab: renderDeliverablesTab,
+  openDeliverableForm: pjOpenDeliverableForm,
+  editDeliverable: pjEditDeliverable,
+  cancelDeliverableForm: pjCancelDeliverableForm,
+  delivTypeChange: pjDelivTypeChange,
+  delivPickImage: pjDelivPickImage,
+  delivClearImage: pjDelivClearImage,
+  saveDeliverable: pjSaveDeliverable,
+  deleteDeliverable: pjDeleteDeliverable,
+  copyDeliverableLink: pjCopyDeliverableLink,
+  promptDeliverables: pjPromptDeliverables,
   renamePhase: renamePhase,
   renderProjColors: renderProjColors,
   pickColor: pickColor,

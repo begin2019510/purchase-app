@@ -3188,3 +3188,52 @@ body.audit-open{overflow:hidden}
   .dash-kpi-num{font-size:19px}
   .dash-edit-actions .btn{min-width:0;flex:1 1 45%}
 }
+
+/* ===== 项目交付物（v3.3.0）===== */
+.pj2-deliv-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.pj2-deliv-top .pj2-subhead{margin:0}
+.pj2-deliv-add{width:auto;min-height:38px;padding:0 14px;font-size:13px;flex-shrink:0}
+.pj2-deliv-form{background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px}
+.pj2-deliv-formhead{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--text)}
+.pj2-deliv-formhead .pj2-icon-btn{width:30px;height:30px;min-height:30px}
+.pj2-deliv-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.pj2-deliv-field>span{font-size:11.5px;font-weight:700;color:var(--muted)}
+.pj2-deliv-note{resize:vertical;min-height:84px;line-height:1.5}
+.pj2-deliv-imgrow{display:flex;gap:10px;align-items:flex-start}
+.pj2-deliv-preview{position:relative;width:118px;height:88px;border-radius:10px;border:1px dashed var(--border);background:var(--card);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}
+.pj2-deliv-preview img{width:100%;height:100%;object-fit:cover;display:block}
+.pj2-deliv-nohint{font-size:11px;color:var(--muted);text-align:center;padding:0 8px}
+.pj2-deliv-imgclear{position:absolute;top:4px;right:4px;border:none;background:rgba(0,0,0,.58);color:#fff;font-size:10px;font-weight:700;border-radius:7px;padding:3px 6px;cursor:pointer;font-family:inherit}
+.pj2-deliv-imgbtns{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.pj2-deliv-imgbtns .pj-btn{width:100%;min-height:38px;padding:0 12px;font-size:13px}
+.pj2-deliv-formactions{display:flex;gap:8px;margin-top:2px}
+.pj2-deliv-formactions .pj-btn{flex:1;min-height:42px;font-size:14px}
+.pj2-deliv-empty{text-align:center;padding:30px 14px;border:1px dashed var(--border);border-radius:14px;background:var(--bg);color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:6px}
+.pj2-deliv-empty .ico{font-size:28px}
+.pj2-deliv-empty b{color:var(--text);font-size:14px}
+.pj2-deliv-empty span{font-size:12px;line-height:1.5}
+.pj2-deliv-empty .pj-btn{margin-top:6px;min-height:40px;font-size:13px;width:auto;padding:0 16px}
+.pj2-deliv-list{display:flex;flex-direction:column;gap:10px}
+.pj2-deliv-card{display:flex;gap:10px;background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:10px;min-width:0}
+.pj2-deliv-card.is-image{flex-wrap:wrap}
+.pj2-deliv-thumb{width:74px;height:74px;border-radius:10px;overflow:hidden;border:none;padding:0;background:var(--border);flex-shrink:0;cursor:pointer;position:relative;display:block}
+.pj2-deliv-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.pj2-deliv-card.is-image .pj2-deliv-thumb{width:100%;height:170px;border-radius:11px}
+.pj2-deliv-thumb .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;text-shadow:0 1px 6px rgba(0,0,0,.6);background:rgba(0,0,0,.18);pointer-events:none}
+.pj2-deliv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.pj2-deliv-title{display:flex;align-items:flex-start;gap:5px;font-size:13.5px;line-height:1.4;color:var(--text);min-width:0}
+.pj2-deliv-title .ico{flex-shrink:0}
+.pj2-deliv-title b{font-weight:800;word-break:break-word;min-width:0}
+.pj2-deliv-link{display:block;font-size:11.5px;color:var(--pri);text-decoration:none;word-break:break-all;line-height:1.45}
+.pj2-deliv-note,.pj2-deliv-text{font-size:12px;color:var(--muted);line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.pj2-deliv-text{color:var(--text);background:var(--card);border-radius:9px;padding:8px 10px}
+.pj2-deliv-meta{font-size:10.5px;color:var(--muted);margin-top:2px}
+.pj2-deliv-ops{display:flex;flex-direction:column;gap:4px;flex-shrink:0;align-items:center}
+.pj2-deliv-op{width:30px;height:30px;border:none;border-radius:8px;background:var(--card);color:var(--muted);font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;font-family:inherit;padding:0}
+.pj2-deliv-op:active{opacity:.65}
+.pj2-deliv-op.danger{color:var(--orange)}
+@media(max-width:420px){
+  .pj2-clear-actions{flex-wrap:wrap}
+  .pj2-clear-actions .pj-btn{flex:1 1 40%}
+  .trk-tabs .pj2-tab{font-size:12px;padding-left:0;padding-right:0}
+}

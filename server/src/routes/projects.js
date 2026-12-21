@@ -6,15 +6,50 @@ const db = require('../db');
 const H = require('../lib/helpers');
 const T = require('../lib/tracker');
 const A = require('../lib/expense-audit');
+const IMG = require('../lib/images');
 const { requireAuth, guard, clientIP } = require('../middleware');
 
 const router = express.Router();
-router.use(guard(['projects', 'phases', 'phase-items']));
+router.use(guard(['projects', 'phases', 'phase-items', 'deliverables']));
 
 const PHASE_COUNT = 6;
 const PROJECT_STATUSES = ['进行中', '已完成', '已归档'];
 const COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 const MAX_BUDGET = 1e9;
+const DELIV_TYPES = ['link', 'image', 'video', 'text'];
+
+function deliverableBase(r) {
+  return {
+    id: 'dlv_' + r.id,
+    projectId: 'rec_' + r.project_id,
+    phaseIdx: r.phase_idx == null ? null : Number(r.phase_idx),
+    type: r.type,
+    title: r.title || '',
+    url: r.url || '',
+    image: r.image_ref || '',
+    note: r.note || '',
+    sortOrder: Number(r.sort_order) || 0,
+    createdAt: r.created_ms != null ? Number(r.created_ms) : (r.created_at ? new Date(r.created_at).getTime() : null),
+  };
+}
+function parseDelivUrl(raw) {
+  const u = String(raw || '').trim();
+  if (!u) return { error: '请填写链接地址' };
+  if (u.length > 2000) return { error: '链接过长' };
+  try {
+    const parsed = new URL(u);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { error: '仅支持 http/https 链接' };
+  } catch (e) { return { error: '链接格式不正确' }; }
+  return { url: u };
+}
+function isSafeImageData(v) {
+  return typeof v === 'string' && /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(v);
+}
+async function cleanupImageRef(username, uid, ref) {
+  if (ref && String(ref).startsWith('kv:')) {
+    try { await IMG.deleteImage(username, String(ref).slice(3), uid); } catch (e) {}
+  }
+}
 
 // 返回 null / 数字 / NaN；调用方负责把 NaN 转成 400，避免把 NaN 写进 MySQL 触发 500
 function dueMsOf(v) {
@@ -72,7 +107,7 @@ router.get('/projects', async (req, res, next) => {
     if (!projects.length) return res.json([]);
 
     const weekStart = bjWeekStartStr(Date.now());
-    const [phases, items, pSpend, eSpend, pLedger, eLedger, recordStats, trackRows] = await Promise.all([
+    const [phases, items, pSpend, eSpend, pLedger, eLedger, recordStats, trackRows, delivRows] = await Promise.all([
       db.query('SELECT * FROM project_phases WHERE project_id IN (SELECT id FROM projects WHERE user_id = ?) ORDER BY project_id, phase_idx', [uid]),
       db.query('SELECT * FROM phase_items WHERE project_id IN (SELECT id FROM projects WHERE user_id = ?) ORDER BY project_id, phase_idx, sort_order, id', [uid]),
       db.query("SELECT n.project_id, n.phase_idx, SUM(o.price_paid*o.qty) AS amt FROM purchase_orders o JOIN purchase_needs n ON n.id = o.need_id WHERE o.user_id = ? AND o.budget_type <> 'special' AND n.project_id IS NOT NULL AND o.status IN ('已下单','已到','已归档') GROUP BY n.project_id, n.phase_idx", [uid]),
@@ -82,6 +117,7 @@ router.get('/projects', async (req, res, next) => {
       db.query("SELECT project_id, COUNT(*) AS cnt, MAX(record_date) AS last_date, SUM(CASE WHEN record_date >= ? THEN 1 ELSE 0 END) AS week_cnt FROM project_records WHERE user_id = ? GROUP BY project_id", [weekStart, uid]),
       // 跟踪项目的目标进度/本周达标/连续周数需要完整记录；项目数量预期很少，整块拉一次
       db.query("SELECT id, project_id, record_date, data FROM project_records WHERE user_id = ? AND project_id IN (SELECT id FROM projects WHERE user_id = ? AND project_type = 'track') ORDER BY project_id, record_date, id", [uid, uid]),
+      db.query("SELECT d.*, UNIX_TIMESTAMP(d.created_at) * 1000 AS created_ms FROM project_deliverables d JOIN projects p ON p.id = d.project_id WHERE p.user_id = ? ORDER BY d.project_id, d.sort_order, d.id", [uid]),
     ]);
 
     const spendMap = {}; // pid -> {buy, exp, phases:{idx:{buy,exp}}}
@@ -119,6 +155,7 @@ router.get('/projects', async (req, res, next) => {
       const o = rowToProject(p);
       o.phases = [];
       o.items = [];
+      o.deliverables = [];
       o.spend = spendMap[p.id] || { buy: 0, exp: 0, phases: {} };
       o.ledger = [];
       o.recordCount = (recMap[p.id] && recMap[p.id].recordCount) || 0;
@@ -176,6 +213,10 @@ router.get('/projects', async (req, res, next) => {
         done: !!it.done,
         note: it.note || '',
       });
+    }
+    for (const d of delivRows) {
+      const o = byProject[d.project_id]; if (!o) continue;
+      o.deliverables.push(deliverableBase(d));
     }
     res.json(projects.map(p => byProject[p.id]));
   } catch (e) { next(e); }
@@ -634,6 +675,153 @@ router.delete('/phase-items', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// ===== 项目交付物 =====
+router.post('/deliverables', async (req, res, next) => {
+  let savedImage = '';
+  let uid = null;
+  try {
+    uid = await H.resolveUserId(req.username);
+    if (!uid) return res.status(401).json({ error: '用户不存在' });
+    const b = req.body || {};
+    const pid = projectIdNum(b.projectId);
+    if (!pid) return res.status(400).json({ error: 'bad projectId' });
+    const own = await db.one('SELECT id FROM projects WHERE id = ? AND user_id = ?', [pid, uid]);
+    if (!own) return res.status(404).json({ error: 'not found' });
+    const type = String(b.type || '');
+    if (!DELIV_TYPES.includes(type)) return res.status(400).json({ error: 'bad type' });
+    const title = String(b.title || '').trim();
+    if (!title) return res.status(400).json({ error: '请填写标题' });
+    if (title.length > 200) return res.status(400).json({ error: '标题过长' });
+    let url = '';
+    if (type === 'link' || type === 'video') {
+      const pu = parseDelivUrl(b.url);
+      if (pu.error) return res.status(400).json({ error: pu.error });
+      url = pu.url;
+    }
+    let phaseIdx = null;
+    if (b.phaseIdx !== undefined && b.phaseIdx !== null && b.phaseIdx !== '') {
+      const n = Number(b.phaseIdx);
+      if (!Number.isInteger(n) || n < 0 || n >= PHASE_COUNT) return res.status(400).json({ error: 'bad phaseIdx' });
+      phaseIdx = n;
+    }
+    let imageRef = '';
+    if (type === 'image' || type === 'video') {
+      if (b.image !== undefined && b.image !== null && b.image !== '') {
+        if (!isSafeImageData(b.image)) return res.status(400).json({ error: '图片格式不支持' });
+        imageRef = await IMG.saveDataImage(req.username, uid, b.image, 'dlv');
+        savedImage = imageRef;
+      } else if (type === 'image') {
+        return res.status(400).json({ error: '图片交付物需要上传图片' });
+      }
+    }
+    const mx = await db.one('SELECT COALESCE(MAX(sort_order),0) AS m FROM project_deliverables WHERE project_id = ?', [pid]);
+    let sortOrder = Number(mx && mx.m) || 0;
+    if (b.sortOrder !== undefined && b.sortOrder !== null && Number.isFinite(Number(b.sortOrder))) sortOrder = Number(b.sortOrder);
+    else sortOrder += 10;
+    const [ins] = await db.pool.query(
+      'INSERT INTO project_deliverables (user_id, project_id, phase_idx, type, title, url, image_ref, note, sort_order) VALUES (?,?,?,?,?,?,?,?,?)',
+      [uid, pid, phaseIdx, type, title, url, imageRef, String(b.note || '').slice(0, 4000), sortOrder]);
+    savedImage = '';
+    const row = await db.one('SELECT d.*, UNIX_TIMESTAMP(d.created_at) * 1000 AS created_ms FROM project_deliverables d WHERE d.id = ?', [ins.insertId]);
+    res.json({ ok: true, id: 'dlv_' + ins.insertId, deliverable: row ? deliverableBase(row) : null });
+  } catch (e) {
+    if (savedImage && uid) await cleanupImageRef(req.username, uid, savedImage);
+    next(e);
+  }
+});
+
+router.put('/deliverables', async (req, res, next) => {
+  try {
+    const uid = await H.resolveUserId(req.username);
+    if (!uid) return res.status(401).json({ error: '用户不存在' });
+    const b = req.body || {};
+    const m = /^dlv_(\d+)$/.exec(String(b.id || ''));
+    if (!m) return res.status(400).json({ error: 'bad id' });
+    const did = Number(m[1]);
+    const row = await db.one(
+      'SELECT d.* FROM project_deliverables d JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_id = ?',
+      [did, uid]);
+    if (!row) return res.status(404).json({ error: 'not found' });
+
+    const type = b.type !== undefined ? String(b.type) : row.type;
+    if (!DELIV_TYPES.includes(type)) return res.status(400).json({ error: 'bad type' });
+    const title = b.title !== undefined ? String(b.title || '').trim() : (row.title || '');
+    if (!title) return res.status(400).json({ error: '请填写标题' });
+    if (title.length > 200) return res.status(400).json({ error: '标题过长' });
+
+    let url = '';
+    if (type === 'link' || type === 'video') {
+      const pu = parseDelivUrl(b.url !== undefined ? b.url : row.url);
+      if (pu.error) return res.status(400).json({ error: pu.error });
+      url = pu.url;
+    }
+
+    let imageRef = row.image_ref || '';
+    let newSavedImage = '';
+    const imagesToDelete = [];
+    if (b.image !== undefined) {
+      if (b.image === '' || b.image === null) {
+        if (imageRef) { imagesToDelete.push(imageRef); imageRef = ''; }
+      } else if (isSafeImageData(b.image)) {
+        newSavedImage = await IMG.saveDataImage(req.username, uid, b.image, 'dlv');
+        if (imageRef) imagesToDelete.push(imageRef);
+        imageRef = newSavedImage;
+      } else {
+        return res.status(400).json({ error: '图片格式不支持' });
+      }
+    }
+    if (type !== 'image' && type !== 'video') {
+      if (imageRef) {
+        if (imagesToDelete.indexOf(imageRef) < 0) imagesToDelete.push(imageRef);
+        imageRef = '';
+      }
+    }
+    if (type === 'image' && !imageRef) {
+      if (newSavedImage) await cleanupImageRef(req.username, uid, newSavedImage);
+      return res.status(400).json({ error: '图片交付物需要上传图片' });
+    }
+
+    let phaseIdx = row.phase_idx == null ? null : Number(row.phase_idx);
+    if (b.phaseIdx !== undefined) {
+      if (b.phaseIdx === null || b.phaseIdx === '') phaseIdx = null;
+      else {
+        const n = Number(b.phaseIdx);
+        if (!Number.isInteger(n) || n < 0 || n >= PHASE_COUNT) {
+          if (newSavedImage) await cleanupImageRef(req.username, uid, newSavedImage);
+          return res.status(400).json({ error: 'bad phaseIdx' });
+        }
+        phaseIdx = n;
+      }
+    }
+    const note = b.note !== undefined ? String(b.note || '').slice(0, 4000) : (row.note || '');
+    const sortOrder = (b.sortOrder !== undefined && b.sortOrder !== null && Number.isFinite(Number(b.sortOrder)))
+      ? Number(b.sortOrder) : (Number(row.sort_order) || 0);
+
+    await db.exec(
+      'UPDATE project_deliverables SET phase_idx = ?, type = ?, title = ?, url = ?, image_ref = ?, note = ?, sort_order = ? WHERE id = ?',
+      [phaseIdx, type, title, url, imageRef, note, sortOrder, did]);
+    for (const ref of imagesToDelete) {
+      if (ref !== imageRef) await cleanupImageRef(req.username, uid, ref);
+    }
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+router.delete('/deliverables', async (req, res, next) => {
+  try {
+    const uid = await H.resolveUserId(req.username);
+    if (!uid) return res.status(401).json({ error: '用户不存在' });
+    const m = /^dlv_(\d+)$/.exec(String(req.query.id || ''));
+    if (!m) return res.status(400).json({ error: 'bad id' });
+    const row = await db.one(
+      'SELECT d.image_ref FROM project_deliverables d JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_id = ?',
+      [Number(m[1]), uid]);
+    await db.exec('DELETE d FROM project_deliverables d JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_id = ?', [Number(m[1]), uid]);
+    if (row && row.image_ref) await cleanupImageRef(req.username, uid, row.image_ref);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 // ===== 删除项目（事务级联阶段/子项；钱与待办解除关联）=====
 router.delete('/projects', async (req, res, next) => {
   const conn = await db.pool.getConnection();
@@ -647,8 +835,10 @@ router.delete('/projects', async (req, res, next) => {
       await conn.rollback();
       return res.json({ ok: true });
     }
+    const [delivRows] = await conn.query('SELECT image_ref FROM project_deliverables WHERE project_id = ?', [pid]);
     await conn.query('DELETE FROM project_phases WHERE project_id = ?', [pid]);
     await conn.query('DELETE FROM phase_items WHERE project_id = ?', [pid]);
+    await conn.query('DELETE FROM project_deliverables WHERE project_id = ?', [pid]);
     await conn.query('DELETE FROM project_records WHERE project_id = ? AND user_id = ?', [pid, uid]);
     await conn.query('UPDATE purchase_needs SET project_id = NULL, phase_idx = NULL WHERE project_id = ? AND user_id = ?', [pid, uid]);
     await conn.query('UPDATE purchases SET project_id = NULL, phase_idx = NULL WHERE project_id = ? AND user_id = ?', [pid, uid]); // 旧表冻结备份一并解绑
@@ -667,6 +857,9 @@ router.delete('/projects', async (req, res, next) => {
     await conn.query('UPDATE todos SET project_id = NULL, phase_idx = NULL WHERE user_id = ? AND (project_id = ? OR project_id = ?)', [uid, 'rec_' + pid, String(pid)]);
     await conn.query('DELETE FROM projects WHERE id = ? AND user_id = ?', [pid, uid]);
     await conn.commit();
+    for (const dr of delivRows) {
+      if (dr && dr.image_ref) await cleanupImageRef(req.username, uid, dr.image_ref);
+    }
     res.json({ ok: true });
   } catch (e) {
     try { await conn.rollback(); } catch (x) {}
