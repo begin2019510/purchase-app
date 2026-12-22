@@ -422,7 +422,8 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
       html+=`<div class="swipe-container"><div class="swipe-actions swipe-actions-left"><span>删除</span></div><article class="ex-entry ex-entry-modern swipe-card" data-id="${escAttr(e.id)}" data-type="expense">${thumbHtml}<div class="ex-entry-icon" style="background:${cc}22;color:${cc}" aria-hidden="true">${catIcon(e['分类']||'其他')}</div>
         <div class="ex-entry-info"><div class="ex-entry-cat">${esc(e['分类']||'其他')}${typeBadge}${splitBadge}</div>${e['日期']&&e['日期'].includes('T')?`<div class="ex-entry-note ex-entry-time">${esc(e['日期'].slice(11,16))}</div>`:''}${e['备注']?`<div class="ex-entry-note">${esc(e['备注'])}</div>`:''}</div>
         <div class="ex-entry-amount a-num ${isOut?'ex-amount-out':'ex-amount-in'}">${isOut?'-':'+'}¥${Number(e['金额']||0).toFixed(2)}</div>
-        <button type="button" class="ex-entry-del" data-expense-edit="${escAttr(e.id)}" title="编辑" aria-label="编辑记账：${escAttr(e['备注']||e['分类']||'记录')}">⋯</button></article></div>`;
+        <button type="button" class="ex-entry-del" data-expense-edit="${escAttr(e.id)}" title="编辑" aria-label="编辑记账：${escAttr(e['备注']||e['分类']||'记录')}">✏️</button>
+        <button type="button" class="ex-entry-del ex-entry-delete" data-expense-del="${escAttr(e.id)}" title="删除" aria-label="删除记账：${escAttr(e['备注']||e['分类']||'记录')}">🗑️</button></article></div>`;
     });
     html+=`</div></div>`;
   }
@@ -898,6 +899,8 @@ function openExpenseModal(id, projectId, phaseIdx){
     var _phi=_ex?(_ex['阶段']):(phaseIdx===undefined?null:phaseIdx);
     if(typeof fillProjectPhaseSelects==='function')fillProjectPhaseSelects('eProject','ePhase',_pid,_phi);
   }catch(e){}
+  const _delBtn=document.getElementById('eDeleteBtn');
+  if(_delBtn)_delBtn.style.display=id?'':'none';
   document.getElementById('expenseOverlay').classList.add('active');
 }
 function closeExpenseModal(){document.getElementById('expenseOverlay').classList.remove('active')}
@@ -1010,8 +1013,15 @@ async function saveExpense(){
   currentImages=[];currentImageData='';currentImageKey='';
   if((projectId||oldProjectId)&&typeof refreshProjectsAfterLinkedMoney==='function') await refreshProjectsAfterLinkedMoney();
 }
-async function delExpense(id){
-  if(!confirm('确定删除？'))return;
+async function deleteExpenseFromEdit(){
+  const id=document.getElementById('eEditId').value;
+  if(!id)return;
+  if(!confirm('确定删除这条记账？'))return;
+  closeExpenseModal();
+  await delExpense(id,true);
+}
+async function delExpense(id,skipConfirm){
+  if(!skipConfirm&&!confirm('确定删除？'))return;
   var _old=expenses.find(function(x){return x.id===id});
   expenses=expenses.filter(function(x){return x.id!==id});
   render();
@@ -1110,6 +1120,8 @@ App.expense.closeExpenseModal = closeExpenseModal;
 App.expense.exportExpenses = exportExpenses;
 App.expense.deleteExpenseImage = deleteExpenseImage;
 App.expense.saveExpense = saveExpense;
+App.expense.deleteExpenseFromEdit = deleteExpenseFromEdit;
+App.expense.delExpense = delExpense;
 App.expense.expenseImageList = expenseImageList;
 App.expense.expenseImageSrc = expenseImageSrc;
 App.expense.expenseThumbsHtml = expenseThumbsHtml;

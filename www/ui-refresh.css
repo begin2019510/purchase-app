@@ -269,7 +269,8 @@ span.chip { cursor: default; }
 .ex-entry-modern .ex-entry-note { line-height: 1.4; }
 .ex-entry-time { color: var(--ui-accent); font-size: 11px; font-weight: 620; }
 .ex-entry-modern .ex-entry-amount { font-size: 15px; font-weight: 650; }
-.ex-entry-modern .ex-entry-del { opacity: .6; min-width: 36px; min-height: 36px; border-radius: 10px; }
+.ex-entry-modern .ex-entry-del { opacity: .6; min-width: 34px; min-height: 36px; padding: 4px 2px; border-radius: 10px; }
+.ex-entry-modern .ex-entry-delete { color: #e5484d; opacity: .72; }
 .ex-entry-modern .a-badge { margin-left: 4px; }
 .ex-entry-modern .a-badge:first-child { margin-left: 6px; }
 .ex-section-title { margin: 0 0 12px; }

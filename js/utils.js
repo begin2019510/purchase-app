@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.4.1";
+const APP_VERSION = "3.4.2";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.4.2',date:'2026-12-22',items:['记账记录删除修复：列表每条记录新增可见的编辑/删除按钮（不再只靠左滑），编辑弹窗内新增「删除」按钮；删除后同步刷新关联项目']},
   {v:'3.4.1',date:'2026-12-22',items:['底部标签栏改为苹果 Liquid Glass 风格：悬浮胶囊底栏、半透明磨砂玻璃（背景模糊 + 饱和度增强）、高光描边与柔和投影；当前标签为独立磨砂胶囊高亮，适配浅色/深色模式与系统降低透明度设置']},
   {v:'3.4.0',date:'2026-12-22',items:['统计页新增「AI 支出分析」：按月生成结构化月度报告（总体结论/亮点/分类解读/预算执行/风险/建议），并支持针对当月继续追问；分析只读账本数据，不会修改任何记录','可配置 AI 模型供应商：支持小米 MiMo、DeepSeek、通义千问、Kimi、OpenAI 及自定义 OpenAI 兼容接口；API Key 服务端加密存储、页面不回显明文，支持测试连接、默认供应商切换','服务端采用只读统计快照 + 单工具只读 CLI（白名单命令，无 shell、无写操作），报告按数据与模型配置自动缓存，账本变化时提示重新生成','清理主 App 内旧 AI 入口与代码（预算/项目/待办旧 AI 解析等），保留「和 Claude 对话」独立功能']},
   {v:'3.3.0',date:'2026-12-21',items:['项目新增「交付物」：支持链接 / 图片 / 视频链接 / 文本，可选关联阶段，项目卡片显示数量；通关或结项后轻提示顺手记录']},
