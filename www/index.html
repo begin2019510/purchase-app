@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-version" content="3.3.0">
+<meta name="app-version" content="3.4.0">
 <title>个人管家</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#f5f6fa">
@@ -13,14 +13,15 @@
 <meta name="apple-mobile-web-app-title" content="个人管家">
 <link rel="apple-touch-icon" href="icon-180.png" sizes="180x180">
 <style>html,body{background:#f5f6fa}body.dark{background:#000}@media(prefers-color-scheme:dark){html:not(.light){background:#000}}</style>
-<link rel="stylesheet" href="theme.css?v=3.3.0">
-<link rel="stylesheet" href="ui-refresh.css?v=3.3.0">
-<link rel="stylesheet" href="special-budget.css?v=3.3.0">
-<link rel="stylesheet" href="exercises.css?v=3.3.0">
+<link rel="stylesheet" href="theme.css?v=3.4.0">
+<link rel="stylesheet" href="ui-refresh.css?v=3.4.0">
+<link rel="stylesheet" href="special-budget.css?v=3.4.0">
+<link rel="stylesheet" href="exercises.css?v=3.4.0">
+<link rel="stylesheet" href="ai-expense.css?v=3.4.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="3.3.0">
-<script src="js/sortable.min.js?v=3.3.0" defer></script>
+<meta http-equiv="Expires" content="3.4.0">
+<script src="js/sortable.min.js?v=3.4.0" defer></script>
 </head>
 <body>
 <!-- 开屏：加载期间显示随机每日小贴士；关键数据就绪且 ≥1.2s 后淡出（点按可跳过，4.5s 兜底） -->
@@ -110,7 +111,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 </script>
 <script>
 (function(){
-  var V='3.3.0';
+  var V='3.4.0';
   try{ sessionStorage.setItem('app_ver',V); }catch(e){}
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(function(reg){
@@ -276,6 +277,11 @@ body.dark #splash{background:#000;color:#e8e8ea}
         <div class="settings-label">和 Claude 对话</div>
         <div class="settings-arrow">›</div>
       </div>
+      <div class="settings-item" id="settingsItemAi" onclick="settingsAction('ai')">
+        <div class="settings-icon">🤖</div>
+        <div class="settings-label">AI 支出分析</div>
+        <div class="settings-arrow">›</div>
+      </div>
       <div class="settings-item" onclick="settingsAction('agent')">
         <div class="settings-icon">🔗</div>
         <div class="settings-label">连接 Agent（MCP）</div>
@@ -375,13 +381,6 @@ body.dark #splash{background:#000;color:#e8e8ea}
         <button class="ex-view-btn" id="viewListBtn" onclick="switchExpenseView('day')">📋 日视图</button>
         <button class="ex-view-btn" id="viewCalBtn" onclick="switchExpenseView('calendar')">📅 日历</button>
       </div>
-    <div class="ai-bar" id="aiBar">
-      <div class="ai-input-row">
-        <input class="ai-input" id="aiInput" placeholder="说句话就能记账: 午饭35、打车28..." onkeydown="if(event.key==='Enter')sendAI()">
-        <button class="ai-send" id="aiSendBtn" onclick="sendAI()">✨</button>
-      </div>
-      <div id="aiResult"></div>
-    </div>
   </div>
   <div class="ptr-wrapper">
     <div class="ptr-indicator"><div class="ptr-spinner"></div><div class="ptr-text"></div></div>
@@ -404,22 +403,6 @@ body.dark #splash{background:#000;color:#e8e8ea}
     <div class="ptr-indicator"><div class="ptr-spinner"></div>
   <div class="ptr-text"></div></div>
     <div class="container stats-page">
-      <div class="ai-analysis" id="aiAnalysis">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-          <h3 class="ai-analysis-title">AI 助手</h3>
-          <button onclick="clearChatHistory()" style="font-size:11px;color:var(--muted);background:none;border:none;cursor:pointer;padding:4px 8px;border-radius:6px">🗑️ 清空</button>
-        </div>
-        <div id="statsChatArea" class="chat-area"></div>
-        <div class="ai-input-row" style="margin-top:10px">
-          <input class="ai-input" id="statsAIInput" placeholder="问我任何问题: 这个月奶茶花了多少..." onkeydown="if(event.key===&#39;Enter&#39;)queryAI()">
-          <button class="ai-send" onclick="queryAI()">💬</button>
-        </div>
-        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-          <button class="ai-confirm-btn primary" onclick="runAIAnalysis()" style="flex:1;min-width:80px">📊 财务分析</button>
-          <button class="ai-confirm-btn primary" onclick="runAIProfile()" style="flex:1;min-width:80px">🧠 消费画像</button>
-          <button class="ai-confirm-btn primary" onclick="generateTodoSuggestions()" style="flex:1;min-width:80px">🤖 待办建议</button>
-        </div>
-      </div>
       <div id="statsContent"></div>
     </div>
   </div>
@@ -576,7 +559,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
       <div class="form-group"><label>所属项目</label><select id="eProject"><option value="">无</option></select></div>
       <div class="form-group"><label>阶段</label><select id="ePhase"><option value="">不指定阶段</option></select></div>
     </div>
-    <div class="form-group"><label>备注</label><input id="eNote" placeholder="可选" oninput="onNoteInput()"><div id="aiCatSuggest" style="display:none;margin-top:6px;padding:8px 10px;background:var(--pri-light);border-radius:8px;font-size:12px;cursor:pointer;transition:.15s" onclick="applyAICat()"><span id="aiCatText"></span></div></div>
+    <div class="form-group"><label>备注</label><input id="eNote" placeholder="可选"></div>
     <div class="form-group"><label>图片 <span style="color:var(--muted);font-size:11px">（选填，最多 9 张）</span></label>
       <div style="display:none;margin-bottom:8px" id="eImageWrap"><div id="eImageStrip"></div><button type="button" onclick="deleteExpenseImage()" style="display:block;margin-top:4px;padding:2px 8px;font-size:11px;color:#f87171;background:none;border:1px solid #f87171;border-radius:4px;cursor:pointer">🗑️ 删除全部图片</button></div>
       <div id="imageSizeInfo" style="font-size:11px;color:var(--muted);margin-bottom:8px;display:none"></div>
@@ -769,27 +752,27 @@ body.dark #splash{background:#000;color:#e8e8ea}
       <div id="todoDetailBody"></div>
     </div>
   </div>
-<script src="js/utils.js?v=3.3.0" defer></script>
-<script src="js/auth.js?v=3.3.0" defer></script>
-<script src="js/api.js?v=3.3.0" defer></script>
-<script src="js/stats.js?v=3.3.0" defer></script>
-<script src="js/expense.js?v=3.3.0" defer></script>
-<script src="js/savings.js?v=3.3.0" defer></script>
-<script src="js/needs.js?v=3.3.0" defer></script>
-<script src="js/special-budget.js?v=3.3.0" defer></script>
-<script src="js/pivot.js?v=3.3.0" defer></script>
-<script src="js/dashboard.js?v=3.3.0" defer></script>
-<script src="js/audit.js?v=3.3.0" defer></script>
-<script src="js/items.js?v=3.3.0" defer></script>
-<script src="js/ai.js?v=3.3.0" defer></script>
-<script src="js/claude.js?v=3.3.0" defer></script>
-<script src="js/budget.js?v=3.3.0" defer></script>
-<script src="js/todomodule.js?v=3.3.0" defer></script>
-  <script src="js/project.js?v=3.3.0" defer></script>
-  <script src="js/tracker.js?v=3.3.0" defer></script>
-<script src="js/app.js?v=3.3.0" defer></script>
-<script src="js/globalsearch.js?v=3.3.0" defer></script>
-<script src="js/exercises.js?v=3.3.0" defer></script>
+<script src="js/utils.js?v=3.4.0" defer></script>
+<script src="js/auth.js?v=3.4.0" defer></script>
+<script src="js/api.js?v=3.4.0" defer></script>
+<script src="js/stats.js?v=3.4.0" defer></script>
+<script src="js/expense.js?v=3.4.0" defer></script>
+<script src="js/savings.js?v=3.4.0" defer></script>
+<script src="js/needs.js?v=3.4.0" defer></script>
+<script src="js/special-budget.js?v=3.4.0" defer></script>
+<script src="js/pivot.js?v=3.4.0" defer></script>
+<script src="js/dashboard.js?v=3.4.0" defer></script>
+<script src="js/audit.js?v=3.4.0" defer></script>
+<script src="js/items.js?v=3.4.0" defer></script>
+<script src="js/claude.js?v=3.4.0" defer></script>
+<script src="js/ai-expense.js?v=3.4.0" defer></script>
+<script src="js/budget.js?v=3.4.0" defer></script>
+<script src="js/todomodule.js?v=3.4.0" defer></script>
+  <script src="js/project.js?v=3.4.0" defer></script>
+  <script src="js/tracker.js?v=3.4.0" defer></script>
+<script src="js/app.js?v=3.4.0" defer></script>
+<script src="js/globalsearch.js?v=3.4.0" defer></script>
+<script src="js/exercises.js?v=3.4.0" defer></script>
 
 
 
@@ -798,13 +781,6 @@ body.dark #splash{background:#000;color:#e8e8ea}
 <!-- Export buttons -->
 <button id="exportCsvBtn" style="display:none"></button>
 <button id="exportTsvBtn" style="display:none"></button>
-<!-- Eval modal missing elements -->
-<div id="evalModalChat" style="display:none"></div>
-<input id="evalModalInput" type="text" style="display:none">
-<button id="evalModalSendBtn" style="display:none"></button>
-<input id="evalReasonInput" type="text" style="display:none">
-<input id="evalBudgetMin" type="number" style="display:none">
-<input id="evalBudgetMax" type="number" style="display:none">
 
 <!-- 预算设置弹窗 -->
 <div class="modal-overlay" id="budgetOverlay" onclick="if(event.target===this)closeBudgetModal()">
@@ -851,8 +827,6 @@ body.dark #splash{background:#000;color:#e8e8ea}
       <div id="weekBudgetCards"></div>
     </div>
     
-    <div id="budgetAiResult" style="display:none;margin:8px 0;padding:12px;background:var(--bg);border-radius:12px;font-size:13px;line-height:1.6"></div>
-    <button class="btn" style="width:100%;margin-bottom:10px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:none;padding:10px;border-radius:12px;font-size:13px;font-weight:700" onclick="analyzeBudget()">🤖 AI 智能分析预算</button>
     <div class="btn-row">
       <button class="btn btn-secondary" onclick="closeBudgetModal()">取消</button>
       <button class="btn btn-primary" onclick="saveBudget()">保存</button>
@@ -1146,13 +1120,12 @@ body.dark #splash{background:#000;color:#e8e8ea}
       </div>
       <div class="pjf-group" id="projectStepsGroup">
         <label>步骤规划（可选）</label>
-        <textarea id="projectSteps" class="pjf-input" rows="4" placeholder="用自然语言描述这个项目怎么推进，例如：&#10;想学驾照，先去报名体检，然后刷题考科一，再练车考科三，最后拿证。报名大概几百，练车可能要三千多。"></textarea>
+        <textarea id="projectSteps" class="pjf-input" rows="4" placeholder="这里可以记录项目推进想法（仅供自己参考，不参与步骤统计）"></textarea>
         <div class="pjf-step-bar">
-          <button type="button" class="btn btn-primary pjf-step-btn" id="pjParseStepsBtn" onclick="App.project.parseSteps()">🤖 AI 拆成步骤</button>
           <button type="button" class="btn btn-secondary pjf-step-btn" onclick="App.project.addStepRow()">＋ 手动加一步</button>
         </div>
         <div id="pjStepsPreview" class="pj-steps-struct" style="display:none"></div>
-        <div class="pjf-hint">写一段话点「AI 拆成步骤」，App 会整理成 1–6 步结构（名称+预算），生成后可改；也可手动加。最后一步固定排到第 6 槽，中间空位标未使用、不占进度。</div>
+        <div class="pjf-hint">点「＋ 手动加一步」添加 1–6 步结构（名称+预算+计划天数），生成后可改。最后一步固定排到第 6 槽，中间空位标未使用、不占进度。</div>
       </div>
       <div class="pjf-group" id="projectBudgetGroup">
         <label>目标预算（可选）</label>

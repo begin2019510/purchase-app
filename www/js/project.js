@@ -685,8 +685,8 @@ function pickColor(c) {
   renderProjColors(c);
 }
 
-// ===== 步骤规划：自然语言 → 结构（可编辑预览）=====
-var _pjStructuredSteps = []; // [{name, budget, plannedDays}]，新建时由 AI 拆解或手动维护
+// ===== 步骤规划：结构化步骤（可编辑预览）=====
+var _pjStructuredSteps = []; // [{name, budget, plannedDays}]，新建时手动维护
 
 function pjRenderStepsPreview() {
   var box = document.getElementById('pjStepsPreview');
@@ -811,41 +811,6 @@ function pjClearSteps() {
   pjRenderStepsPreview();
   var el = document.getElementById('projectSteps');
   if (el) el.value = '';
-}
-
-async function pjParseSteps(opts) {
-  opts = opts || {};
-  var btn = document.getElementById('pjParseStepsBtn');
-  var raw = (document.getElementById('projectSteps') || {}).value || '';
-  raw = raw.trim();
-  var name = (document.getElementById('projectName') || {}).value || '';
-  if (!raw) { if (!opts.silent) toast('先写一段规划描述，再点 AI 拆解'); return null; }
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ 拆解中…'; }
-  try {
-    var res = await aiRequest('parse-steps', { text: raw, projectName: name.trim() });
-    if (!res || !res.ok || !res.data || !Array.isArray(res.data.steps) || !res.data.steps.length) {
-      throw new Error((res && res.error) || '没能拆出步骤');
-    }
-    _pjStructuredSteps = res.data.steps.slice(0, 6).map(function(s) {
-      var pd = s.plannedDays;
-      if (pd == null || pd === '' || !isFinite(Number(pd)) || Number(pd) < 1) pd = null;
-      else pd = Math.min(30, Math.max(1, Math.round(Number(pd))));
-      return {
-        name: String(s.name || '').trim().slice(0, 50),
-        budget: (s.budget == null || s.budget === '' || !isFinite(Number(s.budget)) || Number(s.budget) < 0) ? null : Number(s.budget),
-        plannedDays: pd,
-      };
-    }).filter(function(s) { return !!s.name; });
-    if (!_pjStructuredSteps.length) throw new Error('没能拆出步骤');
-    pjRenderStepsPreview();
-    if (!opts.silent) toast('已拆成 ' + _pjStructuredSteps.length + ' 步，可改后保存');
-    return _pjStructuredSteps.slice();
-  } catch (e) {
-    if (!opts.silent) toast('拆解失败: ' + pjErrorText(e));
-    throw e;
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '🤖 AI 拆成步骤'; }
-  }
 }
 
 function pjCollectSteps() {
@@ -1011,24 +976,10 @@ async function saveProject() {
     } catch (e) { toast('更新失败: ' + pjErrorText(e)); return; }
   }
 
-  // 步骤：优先用预览里的结构化结果；只写了自然语言则先 AI 拆成结构，拆不动不让静默丢掉。
+  // 步骤：只使用预览里的结构化结果；自然语言说明不参与步骤统计。
   var steps = [];
   if (!editing) {
     steps = pjCollectSteps();
-    if (!steps.length) {
-      var stepsEl = document.getElementById('projectSteps');
-      var raw = stepsEl ? stepsEl.value.trim() : '';
-      if (raw) {
-        try {
-          await pjParseSteps({ silent: true });
-          steps = pjCollectSteps();
-        } catch (e) {
-          toast('步骤规划还没整理成结构。请点「AI 拆成步骤」，或手动加一步、清空规划描述后再保存');
-          return;
-        }
-        if (!steps.length) { toast('步骤规划里没有有效步骤，请检查名称'); return; }
-      }
-    }
     if (steps.length > 6) { toast('最多规划 6 步'); return; }
   }
 
@@ -1748,22 +1699,6 @@ function renderPhaseBody(p, idx, ph) {
     html += '<button class="pj-btn pj-btn-ghost" type="button" onclick="App.project.setPhase(\'' + id + '\',' + idx + ',\'todo\')">恢复这一步</button>';
   }
   html += '</div>';
-  html += '<div class="pj2-ai-next">';
-  html += '<button class="pj-btn pj-btn-ghost pj2-ai-next-btn" type="button" onclick="App.project.suggestNext(\'' + id + '\',' + idx + ')">✨ AI 建议下一步</button>';
-  var sugKey = id + ':' + idx;
-  var sug = _pjSuggestions[sugKey];
-  if (sug && sug.length) {
-    html += '<div class="pj2-ai-next-list">';
-    sug.forEach(function(s, si) {
-      html += '<button type="button" class="pj2-ai-next-item" onclick="App.project.suggestToTodo(\'' + id + '\',' + idx + ',' + si + ')">'
-        + '<b>' + esc(s.title) + '</b>'
-        + (s.detail ? '<span>' + esc(s.detail) + '</span>' : '')
-        + '<i>加入待办</i>'
-        + '</button>';
-    });
-    html += '</div>';
-  }
-  html += '</div>';
   if (!canSkip && st !== 'done' && st !== 'skipped') {
     html += '<div class="pj2-p5-hint">' + (idx === 0 ? '第 1 步' : '第 6 步') + '必须完成，不能跳过</div>';
   }
@@ -2259,52 +2194,6 @@ function fillProjectPhaseSelects(projSelId, phaseSelId, projId, phaseIdx) {
   rebuild();
 }
 
-// AI 建议下一步（按 project:phase 缓存）
-var _pjSuggestions = {};
-async function pjSuggestNext(projectId, phaseIdx) {
-  var p = projectList.find(function(x) { return x.id === projectId; });
-  if (!p) return;
-  var phases = p.phases || [];
-  var ph = phases[phaseIdx] || {};
-  var key = projectId + ':' + phaseIdx;
-  try {
-    toast('AI 正在想下一步…');
-    var openTodos = pjPhaseTodos(p, phaseIdx)
-      .filter(function(t) { return t.status !== '已完成' && t.status !== '已删除' && t.status !== '已取消'; })
-      .map(function(t) { return t.title; });
-    var donePhases = phases.filter(function(x) { return x && x.status === 'done'; })
-      .map(function(x) { return pjStepTitle(x, Number(x.idx) || 0); });
-    var res = await aiRequest('suggest-next', {
-      projectName: p.name,
-      description: p.description || '',
-      phaseName: pjStepTitle(ph, phaseIdx),
-      openTodos: openTodos,
-      donePhases: donePhases,
-    });
-    if (!res || !res.ok || !res.data || !Array.isArray(res.data.suggestions) || !res.data.suggestions.length) {
-      throw new Error((res && res.error) || '没有建议');
-    }
-    _pjSuggestions[key] = res.data.suggestions.slice(0, 3);
-    pjRerenderDetail(projectId);
-  } catch (e) {
-    toast('建议失败: ' + pjErrorText(e));
-  }
-}
-
-function pjSuggestToTodo(projectId, phaseIdx, sugIdx) {
-  var list = _pjSuggestions[projectId + ':' + phaseIdx] || [];
-  var s = list[Number(sugIdx)];
-  if (!s || !s.title) return;
-  var title = String(s.title).trim();
-  var input = document.getElementById('pjQuickTodo_' + phaseIdx);
-  if (input) {
-    input.value = title;
-    pjCreateProjectTodo(projectId, title, null, input, null, phaseIdx);
-  } else {
-    pjCreateProjectTodo(projectId, title, null, null, null, phaseIdx);
-  }
-}
-
 App.project = {
   loadProjects: loadProjects,
   renderProject: renderProject,
@@ -2313,7 +2202,6 @@ App.project = {
   openProjectModal: openProjectModal,
   closeProjectModal: closeProjectModal,
   saveProject: saveProject,
-  parseSteps: pjParseSteps,
   addStepRow: pjAddStepRow,
   removeStepRow: pjRemoveStepRow,
   clearSteps: pjClearSteps,
@@ -2344,8 +2232,6 @@ App.project = {
   quickAddPurchase: quickAddPurchase,
   quickAddExpense: quickAddExpense,
   quickAddTodo: quickAddTodo,
-  suggestNext: pjSuggestNext,
-  suggestToTodo: pjSuggestToTodo,
   rememberTodoCategory: rememberTodoCategory,
   togglePhaseSettings: togglePhaseSettings,
   toggleTodo: toggleProjectTodo,

@@ -35,6 +35,8 @@ module.exports = {
   // 线上由 CF 验 token 后用 X-Auth-User + X-Service-Token 转发到本服务。
   JWT_SECRET: srvEnv.JWT_SECRET,
   SERVICE_TOKEN: srvEnv.SERVICE_TOKEN,  // CF Functions → 本服务内网鉴权
+  // AI 供应商 API Key 加密密钥；未单独配置时由 JWT_SECRET 派生（生产建议独立设置）
+  AI_ENCRYPTION_KEY: process.env.PURCHASE_AI_ENCRYPTION_KEY || srvEnv.AI_ENCRYPTION_KEY || '',
   PORT: Number(process.env.PURCHASE_PORT || srvEnv.API_PORT || 3500),
   // 特殊预算功能开关（v3.2.0 默认关闭）。生产需在 server.env 显式设置
   // SPECIAL_BUDGET_ENABLED=1 才开放；关闭时 /api/special-budget/* 一律 404。

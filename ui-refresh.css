@@ -63,7 +63,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .container { max-width: 760px; padding-left: 18px !important; padding-right: 18px !important; }
 .section-title { color: var(--ui-muted); font-size: 12px; font-weight: 680; letter-spacing: .035em; padding-top: 18px; }
 .card, .stat-card, .ex-section, .ex-total-card, .week-card, .pj2-card, .project-card,
-.todo-card, .todo-item, .ai-analysis, .ai-suggestion-card {
+.todo-card, .todo-item {
   background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: var(--ui-radius-md);
   box-shadow: var(--ui-shadow); transition: border-color var(--ui-fast) ease, box-shadow var(--ui-fast) ease, transform var(--ui-fast) var(--ui-ease);
 }
@@ -92,12 +92,12 @@ span.chip { cursor: default; }
 .ex-view-btn { border-radius: 10px; transition: background var(--ui-fast) ease, color var(--ui-fast) ease, box-shadow var(--ui-fast) ease; }
 .ex-view-btn.active { background: var(--ui-surface); box-shadow: 0 1px 4px rgba(25,30,55,.09); }
 .ex-entry { border-bottom-color: var(--ui-line); }
-.ex-budget, .mini-card, .cal-day-detail, .ai-result, .ai-input { border-radius: var(--ui-radius-sm); }
+.ex-budget, .mini-card, .cal-day-detail { border-radius: var(--ui-radius-sm); }
 .stat-card, .ex-total-card { padding: 18px; }
 .pj2-card, .todo-card { margin: 10px 14px; overflow: hidden; }
 .pj2-card { border-radius: var(--ui-radius-md); }
-.gantt-view-btn, .pj-btn, .btn, .a-btn, .ai-confirm-btn { border-radius: 12px; transition: transform var(--ui-fast) var(--ui-ease), background var(--ui-fast) ease, opacity var(--ui-fast) ease; }
-.pj-btn:active, .btn:active, .a-btn:active, .ai-confirm-btn:active { transform: scale(.98); }
+.gantt-view-btn, .pj-btn, .btn, .a-btn { border-radius: 12px; transition: transform var(--ui-fast) var(--ui-ease), background var(--ui-fast) ease, opacity var(--ui-fast) ease; }
+.pj-btn:active, .btn:active, .a-btn:active { transform: scale(.98); }
 .fab { box-shadow: 0 5px 18px rgba(88,101,217,.25); transition: transform var(--ui-fast) var(--ui-ease), box-shadow var(--ui-fast) ease; }
 .fab:active { transform: scale(.94); }
 

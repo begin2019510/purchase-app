@@ -16,8 +16,6 @@ function syncSearchScopeUI() {
   if (expTab) {
     var vt = expTab.querySelector('.ex-view-toggle');
     if (vt) vt.style.display = isGlobal ? 'none' : '';
-    var ab = document.getElementById('aiBar');
-    if (ab) ab.style.display = isGlobal ? 'none' : '';
   }
 }
 

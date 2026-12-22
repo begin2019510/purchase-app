@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.3.0";
+const APP_VERSION = "3.4.0";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.4.0',date:'2026-12-22',items:['统计页新增「AI 支出分析」：按月生成结构化月度报告（总体结论/亮点/分类解读/预算执行/风险/建议），并支持针对当月继续追问；分析只读账本数据，不会修改任何记录','可配置 AI 模型供应商：支持小米 MiMo、DeepSeek、通义千问、Kimi、OpenAI 及自定义 OpenAI 兼容接口；API Key 服务端加密存储、页面不回显明文，支持测试连接、默认供应商切换','服务端采用只读统计快照 + 单工具只读 CLI（白名单命令，无 shell、无写操作），报告按数据与模型配置自动缓存，账本变化时提示重新生成','清理主 App 内旧 AI 入口与代码（预算/项目/待办旧 AI 解析等），保留「和 Claude 对话」独立功能']},
   {v:'3.3.0',date:'2026-12-21',items:['项目新增「交付物」：支持链接 / 图片 / 视频链接 / 文本，可选关联阶段，项目卡片显示数量；通关或结项后轻提示顺手记录']},
   {v:'3.2.32',date:'2026-12-20',items:['专项预算多单付款按钮显示对应采购单商品名（如「付单#71 电热毯」），不再只显示数字编号']},
 {v:'3.2.30',date:'2026-12-16',items:['修复待办清理按钮报错：清理接口改走现有 /api/todos?action=cleanup 路由（Cloudflare Pages 未映射 /api/todos/cleanup 子路径导致 405）；后端继续兼容 /api/todos/cleanup']},

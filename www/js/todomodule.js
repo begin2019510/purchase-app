@@ -1707,7 +1707,7 @@ function cancelLocalNotification(todo) {
 }
 
 function parseNaturalInput(text) {
-  var result = { title: text, dueDate: null, priority: null, repeat: null, tags: [], needAI: false };
+  var result = { title: text, dueDate: null, priority: null, repeat: null, tags: [] };
   
   // Extract tags: #tagname
   var tagMatch = text.match(/#([一-龥a-zA-Z0-9_]+)/g);
@@ -1770,12 +1770,6 @@ function parseNaturalInput(text) {
     result.dueDate.setHours(h, mi, 0, 0);
   }
   
-  // Check if AI is needed (fuzzy expressions)
-  var fuzzyWords = ['左右', '大概', '月底', '年前', '过几天', '近几天', '改天', '有空'];
-  if (fuzzyWords.some(function(w){ return text.indexOf(w) >= 0; })) {
-    result.needAI = true;
-  }
-  
   return result;
 }
 
@@ -1805,21 +1799,6 @@ function onTodoTitleInput(value) {
       if (todoTags.indexOf(tag) < 0) { todoTags.push(tag); renderTagChips(); }
     });
     chipEl.innerHTML = chips;
-    // AI fallback for fuzzy expressions
-    if (parsed.needAI && typeof todoApi !== 'undefined') {
-      var aiBody = { action: 'parse-todo', text: value };
-      fetch(API_BASE + '/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (typeof getPin === 'function' ? getPin() : '') }, body: JSON.stringify(aiBody) })
-        .then(function(r){ return r.json(); })
-        .then(function(data) {
-          if (data.dueDate) { var _d = new Date(data.dueDate + 'T00:00:00'); document.getElementById('todoDueDate').value = _d.getFullYear()+'-'+String(_d.getMonth()+1).padStart(2,'0')+'-'+String(_d.getDate()).padStart(2,'0')+'T00:00'; }
-          if (data.priority) { document.getElementById('todoPriority').value = data.priority; }
-          if (data.repeat) { document.getElementById('todoRepeat').value = data.repeat; }
-          if (data.tags) { data.tags.forEach(function(tag){ if (todoTags.indexOf(tag)<0) { todoTags.push(tag); renderTagChips(); } }); }
-          // Update NLP chips
-          var ce = document.getElementById('nlpChips'); if (ce) ce.innerHTML += '<span class="nlp-chip">🤖 AI解析</span>';
-        })
-        .catch(function(){})
-    }
   }, 500);
 }
 

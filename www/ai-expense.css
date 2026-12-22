@@ -1,0 +1,107 @@
+/* AI 支出分析 + 供应商设置（v3.4.0）：独立前缀 aix-，不改动特殊预算/交付物样式 */
+.aix-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow-1)}
+.aix-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.aix-title{font-size:14px;font-weight:800;line-height:1.3}
+.aix-sub{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:2px}
+.aix-linkbtn{border:1px solid var(--border);background:var(--bg);color:var(--pri);border-radius:9px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;min-height:34px}
+.aix-linkbtn:active{transform:scale(.97)}
+.aix-provider-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.aix-provider-row label{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
+.aix-select{flex:1;min-width:140px;min-height:40px;padding:8px 10px;border:1.5px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);font-size:14px;outline:none}
+.aix-select:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+.aix-provider-meta{font-size:11px;color:var(--muted);margin-left:2px}
+.aix-note{font-size:11px;color:var(--muted);line-height:1.55}
+.aix-cta{background:var(--bg);border:1px dashed var(--border);border-radius:13px;padding:13px;text-align:center;margin-bottom:10px}
+.aix-cta-title{font-size:13px;font-weight:700;margin-bottom:4px}
+.aix-cta-sub{font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:10px}
+.aix-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:8px 13px;border-radius:11px;border:1.5px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;line-height:1.2}
+.aix-btn:active:not(:disabled){transform:scale(.98)}
+.aix-btn:disabled{opacity:.5;cursor:not-allowed}
+.aix-btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.aix-btn.soft{background:var(--pri-light);border-color:transparent;color:var(--pri)}
+.aix-btn.danger{color:#dc2626;border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.06)}
+.aix-btn.sm{min-height:32px;padding:5px 9px;font-size:11.5px;border-radius:9px}
+.aix-btn.block{width:100%}
+.aix-btn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.aix-loading{display:flex;align-items:center;gap:8px;padding:14px 4px;color:var(--muted);font-size:12px}
+.aix-spin{width:15px;height:15px;border:2px solid var(--border);border-top-color:var(--pri);border-radius:50%;animation:aixSpin .8s linear infinite;flex-shrink:0}
+@keyframes aixSpin{to{transform:rotate(360deg)}}
+.aix-err{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.25);color:#b91c1c;border-radius:12px;padding:9px 11px;font-size:12px;line-height:1.55;margin-bottom:9px;overflow-wrap:anywhere}
+.aix-warn{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:#92400e;border-radius:12px;padding:9px 11px;font-size:12px;line-height:1.55;margin-bottom:9px}
+.aix-ok{background:rgba(16,185,129,.09);border:1px solid rgba(16,185,129,.28);color:#047857;border-radius:12px;padding:9px 11px;font-size:12px;line-height:1.55;margin-bottom:9px}
+body.dark .aix-err{background:rgba(153,27,27,.22);border-color:rgba(248,113,113,.32);color:#fca5a5}
+body.dark .aix-warn{background:rgba(146,64,14,.22);border-color:rgba(251,191,36,.3);color:#fcd34d}
+body.dark .aix-ok{background:rgba(6,95,70,.22);border-color:rgba(52,211,153,.3);color:#6ee7b7}
+.aix-meta-line{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:11px;color:var(--muted);margin:2px 0 9px}
+.aix-pill{display:inline-block;padding:2px 7px;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:10px;font-weight:700;color:var(--muted)}
+.aix-pill.pri{color:var(--pri);border-color:rgba(99,102,241,.3);background:var(--pri-light)}
+.aix-report-empty{background:var(--bg);border-radius:13px;padding:14px;text-align:center;margin-bottom:9px}
+.aix-report-empty .t{font-size:13px;font-weight:700;margin-bottom:4px}
+.aix-report-empty .s{font-size:11px;color:var(--muted);line-height:1.55;margin-bottom:10px}
+.aix-report{display:flex;flex-direction:column;gap:9px}
+.aix-block{background:var(--bg);border-radius:12px;padding:11px 12px}
+.aix-block-title{font-size:12px;font-weight:800;margin-bottom:5px;color:var(--text)}
+.aix-block-text{font-size:13px;line-height:1.65;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+.aix-block-text.small{font-size:12px}
+.aix-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
+.aix-list li{font-size:12.5px;line-height:1.6;color:var(--text);padding-left:15px;position:relative;overflow-wrap:anywhere}
+.aix-list li:before{content:'•';position:absolute;left:2px;color:var(--pri);font-weight:800}
+.aix-list.risk li:before{content:'!';color:#d97706;font-weight:900}
+.aix-list.sugg li:before{content:'✓';color:#059669;font-weight:900;font-size:11px}
+.aix-cat-row{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--border);font-size:12px;line-height:1.55}
+.aix-cat-row:first-child{border-top:none;padding-top:0}
+.aix-cat-name{font-weight:800;min-width:62px;max-width:110px;flex-shrink:0;overflow-wrap:anywhere}
+.aix-cat-obs{flex:1;color:var(--muted);overflow-wrap:anywhere}
+.aix-chat-wrap{margin-top:11px;padding-top:11px;border-top:1px dashed var(--border)}
+.aix-chat-title{font-size:12px;font-weight:800;margin-bottom:7px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.aix-chat-title button{border:none;background:none;color:var(--muted);font-size:11px;cursor:pointer;padding:2px 4px}
+.aix-chat-list{display:flex;flex-direction:column;gap:8px;max-height:380px;overflow-y:auto;margin-bottom:8px;-webkit-overflow-scrolling:touch}
+.aix-msg{max-width:92%;border-radius:13px;padding:8px 11px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.aix-msg.user{align-self:flex-end;background:var(--pri);color:#fff;border-bottom-right-radius:5px}
+.aix-msg.assistant{align-self:flex-start;background:var(--bg);color:var(--text);border:1px solid var(--border);border-bottom-left-radius:5px}
+.aix-msg-meta{display:block;font-size:10px;opacity:.68;margin-top:4px;white-space:normal}
+.aix-msg.loading{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.aix-presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.aix-preset-chip{border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:600;cursor:pointer}
+.aix-preset-chip:active{transform:scale(.97)}
+.aix-chat-input-row{display:flex;gap:8px;align-items:flex-end}
+.aix-textarea{flex:1;min-height:42px;max-height:120px;padding:10px 12px;border:1.5px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);font-size:15px;font-family:inherit;line-height:1.45;resize:vertical;outline:none;box-sizing:border-box}
+.aix-textarea:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+.aix-send-btn{min-height:42px;min-width:62px;padding:8px 13px;border-radius:12px;border:none;background:var(--pri);color:#fff;font-size:13px;font-weight:800;cursor:pointer;flex-shrink:0}
+.aix-send-btn:disabled{opacity:.45;cursor:not-allowed}
+.aix-foot{font-size:10.5px;color:var(--muted);line-height:1.55;margin-top:10px}
+
+/* 供应商设置弹窗 */
+.aix-set-modal{max-width:520px;max-height:88vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.aix-set-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.aix-set-head h2{font-size:17px;font-weight:800;text-align:left;margin:0}
+.aix-set-close{border:none;background:var(--bg);color:var(--muted);border-radius:10px;width:34px;height:34px;font-size:18px;cursor:pointer;flex-shrink:0}
+.aix-set-intro{font-size:11.5px;color:var(--muted);line-height:1.6;margin-bottom:10px}
+.aix-pcard{border:1px solid var(--border);background:var(--bg);border-radius:13px;padding:11px 12px;margin-bottom:9px}
+.aix-pcard.editing{border-color:var(--pri);box-shadow:0 0 0 2px rgba(99,102,241,.1)}
+.aix-pcard-head{display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.aix-pcard-name{font-size:13.5px;font-weight:800;margin-right:auto;overflow-wrap:anywhere}
+.aix-pcard-meta{font-size:11px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
+.aix-pcard-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.aix-badge{display:inline-block;padding:2px 6px;border-radius:7px;font-size:10px;font-weight:800;background:var(--pri-light);color:var(--pri);white-space:nowrap}
+.aix-badge.gray{background:rgba(107,114,128,.12);color:var(--muted)}
+.aix-badge.green{background:rgba(16,185,129,.13);color:#047857}
+.aix-badge.orange{background:rgba(245,158,11,.15);color:#92400e}
+body.dark .aix-badge.green{color:#6ee7b7}
+body.dark .aix-badge.orange{color:#fbbf24}
+.aix-form{border:1px solid var(--border);background:var(--card);border-radius:14px;padding:12px;margin:10px 0}
+.aix-form-title{font-size:13px;font-weight:800;margin-bottom:9px}
+.aix-field{margin-bottom:9px}
+.aix-field label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+.aix-field input,.aix-field select{width:100%;box-sizing:border-box;min-height:42px;padding:9px 11px;border:1.5px solid var(--border);border-radius:11px;background:var(--card);color:var(--text);font-size:15px;font-family:inherit;outline:none}
+.aix-field input:focus,.aix-field select:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+.aix-field .hint{font-size:10.5px;color:var(--muted);line-height:1.5;margin-top:3px}
+.aix-check{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;line-height:1.5;margin:8px 0;cursor:pointer}
+.aix-check input{margin-top:2px;flex-shrink:0;width:16px;height:16px}
+.aix-check .hint{display:block;font-size:10.5px;color:var(--muted);line-height:1.45;margin-top:1px}
+.aix-test-msg{font-size:11.5px;line-height:1.5;margin-top:6px;overflow-wrap:anywhere}
+@media (max-width:480px){
+  .aix-card{padding:12px}
+  .aix-msg{max-width:96%}
+  .aix-chat-list{max-height:320px}
+}

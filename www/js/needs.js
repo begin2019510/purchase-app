@@ -39,6 +39,36 @@ function needMonthOf(v) {
   return m ? m[1] : thisMonthBJ();
 }
 // kv: 引用 → 可展示 URL
+// ===== Purchase Image Upload =====
+var purchaseImageData = {};
+function handlePurchaseImage(input, prefix) {
+  var file = input.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var img = new Image();
+    img.onload = function() {
+      var canvas = document.createElement('canvas');
+      var MAX = 1600;
+      var w = img.width, h = img.height;
+      if (w > MAX || h > MAX) {
+        if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+        else { w = Math.round(w * MAX / h); h = MAX; }
+      }
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      purchaseImageData[prefix] = canvas.toDataURL('image/jpeg', 0.92);
+      var preview = document.getElementById(prefix + 'ImagePreview');
+      var wrap = document.getElementById(prefix + 'ImageWrap');
+      var sizeInfo = document.getElementById(prefix + 'ImageSize');
+      if (preview) preview.src = purchaseImageData[prefix];
+      if (wrap) wrap.style.display = 'block';
+      if (sizeInfo) { var kb = Math.round(purchaseImageData[prefix].length * 0.75 / 1024); sizeInfo.textContent = kb + 'KB'; }
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
 function needImgSrc(ref) {
   if (!ref || String(ref).startsWith('{')) return '';
   if (String(ref).startsWith('kv:')) return API_BASE + '/api/images?key=' + encodeURIComponent(String(ref).slice(3)) + '&token=' + encodeURIComponent(getPin());

@@ -8,7 +8,9 @@
     "start": "node src/index.js",
     "test:special-budget": "node test/cloudflare-special-budget-proxy.test.js && node test/special-budget-rules.test.js && node test/special-budget-migrate.test.js && node test/special-budget-migrate-v321.test.js && node test/special-budget-api.test.js && node test/special-budget-approvals.test.js && node test/special-budget-writes-api.test.js && node test/special-budget-funds.test.js && node test/special-budget-funds-api.test.js && node test/special-budget-ledger-api.test.js && node test/special-budget-monitor-api.test.js && node test/special-budget-access.test.js",
     "migrate:special-budget": "node scripts/migrate-special-budget.js",
-    "migrate:special-budget:v321": "node scripts/migrate-special-budget-v321.js"
+    "migrate:special-budget:v321": "node scripts/migrate-special-budget-v321.js",
+    "migrate:ai": "node scripts/migrate-ai.js",
+    "test:ai": "node test/ai.test.js"
   },
   "dependencies": {
     "express": "^4.19.2",
