@@ -18,6 +18,7 @@ var AIX = {
   month: null,
   repMonth: null,
   report: null,
+  reportCollapsed: null,
   meta: null,
   stale: false,
   repLoading: false,
@@ -223,6 +224,7 @@ function aixGenerateReport(force) {
     AIX.meta = d.meta || null;
     AIX.stale = !!d.stale;
     AIX.repLoading = false;
+    aixSetReportCollapsed(false);
     if (typeof toast === 'function') toast(d.cached ? '已使用缓存报告' : '报告已生成');
     aixRender();
   });
@@ -315,6 +317,24 @@ function aixListHtml(items, cls) {
   }).join('') + '</ul>';
 }
 
+function aixIsReportCollapsed() {
+  if (AIX.reportCollapsed === null || AIX.reportCollapsed === undefined) {
+    try { AIX.reportCollapsed = localStorage.getItem('aix_report_collapsed') === '1'; }
+    catch (e) { AIX.reportCollapsed = false; }
+  }
+  return !!AIX.reportCollapsed;
+}
+
+function aixSetReportCollapsed(v) {
+  AIX.reportCollapsed = !!v;
+  try { localStorage.setItem('aix_report_collapsed', AIX.reportCollapsed ? '1' : '0'); } catch (e) {}
+}
+
+function aixToggleReport() {
+  aixSetReportCollapsed(!aixIsReportCollapsed());
+  aixRender();
+}
+
 function aixReportHtml() {
   var month = AIX.month || aixBjNowMonth();
   var html = '';
@@ -355,7 +375,14 @@ function aixReportHtml() {
   if (meta.model) html += '<span>' + esc(meta.model) + '</span>';
   if (meta.generatedAt) html += '<span>' + esc(aixFmtTime(meta.generatedAt)) + '</span>';
   if (Array.isArray(meta.toolCalls) && meta.toolCalls.length) html += '<span>只读查询 ' + meta.toolCalls.length + ' 次</span>';
+  var collapsed = aixIsReportCollapsed();
+  html += '<button type="button" class="aix-collapse-btn" onclick="aixToggleReport()" aria-expanded="' + (collapsed ? 'false' : 'true') + '">'
+    + (collapsed ? '展开 ▼' : '收起 ▲') + '</button>';
   html += '</div>';
+  if (collapsed) {
+    if (rep.summary) html += '<div class="aix-collapsed-summary">' + esc(rep.summary) + '</div>';
+    return html;
+  }
   if (AIX.stale) {
     html += '<div class="aix-warn">账本数据或模型配置在这份报告生成后有变化，建议重新生成以获得最新结论。</div>';
   }
@@ -844,6 +871,7 @@ window.AIX = AIX;
 window.renderAiExpenseSection = renderAiExpenseSection;
 window.aixGenerateReport = aixGenerateReport;
 window.aixReloadReport = aixReloadReport;
+window.aixToggleReport = aixToggleReport;
 window.aixReloadAll = aixReloadAll;
 window.aixSelectProvider = aixSelectProvider;
 window.aixAskPreset = aixAskPreset;
