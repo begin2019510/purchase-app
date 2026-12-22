@@ -19,6 +19,14 @@
   --ui-ease: cubic-bezier(.2,.75,.25,1);
   --ui-fast: 150ms;
   --ui-medium: 230ms;
+  /* Liquid Glass bottom tab bar */
+  --lg-nav-bg: linear-gradient(180deg, rgba(255,255,255,.78) 0%, rgba(255,255,255,.56) 100%);
+  --lg-nav-border: rgba(255,255,255,.68);
+  --lg-nav-shadow: 0 12px 32px rgba(25,30,55,.16), 0 2px 8px rgba(25,30,55,.08), inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(25,30,55,.05);
+  --lg-nav-sheen: linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 48%);
+  --lg-item-color: #6b6f7d;
+  --lg-pill-bg: linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.70) 100%);
+  --lg-pill-shadow: 0 1px 2px rgba(25,30,55,.08), 0 4px 12px rgba(88,101,217,.16), inset 0 1px 0 rgba(255,255,255,.98), inset 0 0 0 1px rgba(88,101,217,.15);
   --bg: var(--ui-bg);
   --card: var(--ui-surface);
   --text: var(--ui-ink);
@@ -51,12 +59,72 @@ button { -webkit-tap-highlight-color: transparent; }
 .tabs { background: transparent; border: 0; gap: 5px; padding: 6px max(16px,calc((100vw - 1020px)/2)) !important; }
 .tab { border: 0; border-radius: 11px; color: var(--ui-muted); padding: 10px 12px !important; font-size: 13px !important; transition: color var(--ui-fast) ease, background var(--ui-fast) ease, transform var(--ui-fast) ease; }
 .tab.active { color: var(--ui-accent); background: var(--ui-accent-soft); }
-.bottom-nav { background: rgba(255,255,255,.97); border-top: 1px solid var(--ui-line); box-shadow: 0 -5px 22px rgba(25,30,55,.035); padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
-.nav-item { color: #868996; border-radius: 14px; min-height: 48px; transition: color var(--ui-fast) ease, background var(--ui-fast) ease, transform var(--ui-fast) var(--ui-ease); }
-.nav-item.active { background: var(--ui-accent-soft); color: var(--ui-accent); }
+/* Liquid Glass floating tab bar (Apple iOS 26 style) */
+.bottom-nav {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  width: auto;
+  max-width: 520px;
+  margin: 0 auto;
+  gap: 4px;
+  padding: 6px !important;
+  border: 1px solid var(--lg-nav-border);
+  border-radius: 28px;
+  background: var(--lg-nav-bg);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  backdrop-filter: blur(26px) saturate(190%);
+  box-shadow: var(--lg-nav-shadow);
+  overflow: hidden;
+  isolation: isolate;
+}
+.bottom-nav::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: var(--lg-nav-sheen);
+  pointer-events: none;
+}
+.nav-item {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 46px;
+  padding: 5px 2px 4px;
+  gap: 1px;
+  color: var(--lg-item-color);
+  border-radius: 21px;
+  background: transparent !important;
+  transition: color var(--ui-fast) ease, background var(--ui-fast) ease, box-shadow var(--ui-fast) ease, transform var(--ui-fast) var(--ui-ease);
+}
+.nav-item .nav-label { color: inherit; opacity: .92; }
+.nav-item.active {
+  color: var(--ui-accent);
+  background: var(--lg-pill-bg) !important;
+  box-shadow: var(--lg-pill-shadow) !important;
+  border-radius: 21px !important;
+}
 .nav-item.active .nav-icon { transform: none; filter: none; }
-.nav-item.active .nav-label { color: var(--ui-accent); font-weight: 700; }
-.nav-item:active { transform: scale(.96); }
+.nav-item.active .nav-label { color: var(--ui-accent); opacity: 1; font-weight: 700; }
+.nav-item:active { transform: scale(.95); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bottom-nav { background: rgba(255,255,255,.94); }
+  body.dark .bottom-nav { background: rgba(34,36,45,.95); }
+}
+@media (prefers-color-scheme: dark) {
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root:not(.light):not([data-theme="light"]):not(.dark) .bottom-nav { background: rgba(34,36,45,.95); }
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .bottom-nav { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255,255,255,.96); }
+  body.dark .bottom-nav, :root[data-theme="dark"] .bottom-nav { background: rgba(34,36,45,.97); }
+  :root:not(.light):not([data-theme="light"]):not(.dark) .bottom-nav { background: rgba(34,36,45,.97); }
+}
 
 /* Grouped content, purchase/todo/project cards and finance surfaces
    注：theme.css 的 Phase-0 覆盖大量使用 !important，这里同值加 !important 才能成为最终生效的一层。 */
@@ -254,13 +322,32 @@ body.dark, :root[data-theme="dark"] {
   --ui-ink: #f2f2f6; --ui-secondary: #d1d2da; --ui-muted: #989aa7; --ui-red: #ff686d;
   --ui-line: rgba(220,222,240,.10); --ui-accent: #929aff; --ui-accent-soft: rgba(146,154,255,.14);
   --ui-shadow: 0 2px 10px rgba(0,0,0,.13), 0 12px 30px rgba(0,0,0,.08);
+  --lg-nav-bg: linear-gradient(180deg, rgba(56,58,69,.72) 0%, rgba(34,36,45,.62) 100%);
+  --lg-nav-border: rgba(255,255,255,.16);
+  --lg-nav-shadow: 0 14px 36px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.18), inset 0 -1px 0 rgba(0,0,0,.25);
+  --lg-nav-sheen: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,0) 48%);
+  --lg-item-color: #a6a9b6;
+  --lg-pill-bg: linear-gradient(180deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,.08) 100%);
+  --lg-pill-shadow: 0 2px 10px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.22), inset 0 0 0 1px rgba(146,154,255,.22);
   --bg: var(--ui-bg); --card: var(--ui-surface); --text: var(--ui-ink); --text-2: var(--ui-secondary);
   --muted: var(--ui-muted); --border: var(--ui-line); --pri: var(--ui-accent); --pri-light: var(--ui-accent-soft);
   color-scheme: dark;
 }
 body.dark .header { color: var(--ui-ink); background: var(--ui-bg) !important; }
 body.dark .header h1, body.dark .header-actions button { color: var(--ui-ink); }
-body.dark .bottom-nav { background: rgba(28,29,35,.97); }
+body.dark .bottom-nav, :root[data-theme="dark"] .bottom-nav {
+  background: var(--lg-nav-bg);
+  border-color: var(--lg-nav-border);
+  box-shadow: var(--lg-nav-shadow);
+}
+body.dark .nav-item, :root[data-theme="dark"] .nav-item { color: var(--lg-item-color); }
+body.dark .nav-item.active, :root[data-theme="dark"] .nav-item.active {
+  color: var(--ui-accent) !important;
+  background: var(--lg-pill-bg) !important;
+  box-shadow: var(--lg-pill-shadow) !important;
+  border-radius: 21px !important;
+}
+body.dark .nav-item.active .nav-label, :root[data-theme="dark"] .nav-item.active .nav-label { color: var(--ui-accent); }
 body.dark .search-input, body.dark .settings-group, body.dark .settings-panel { background: var(--ui-surface); }
 @media (prefers-color-scheme: dark) {
   :root:not(.light):not([data-theme="light"]):not(.dark) {
@@ -268,24 +355,38 @@ body.dark .search-input, body.dark .settings-group, body.dark .settings-panel { 
     --ui-ink: #f2f2f6; --ui-secondary: #d1d2da; --ui-muted: #989aa7; --ui-red: #ff686d;
     --ui-line: rgba(220,222,240,.10); --ui-accent: #929aff; --ui-accent-soft: rgba(146,154,255,.14);
     --ui-shadow: 0 2px 10px rgba(0,0,0,.13), 0 12px 30px rgba(0,0,0,.08);
+    --lg-nav-bg: linear-gradient(180deg, rgba(56,58,69,.72) 0%, rgba(34,36,45,.62) 100%);
+    --lg-nav-border: rgba(255,255,255,.16);
+    --lg-nav-shadow: 0 14px 36px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.18), inset 0 -1px 0 rgba(0,0,0,.25);
+    --lg-nav-sheen: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,0) 48%);
+    --lg-item-color: #a6a9b6;
+    --lg-pill-bg: linear-gradient(180deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,.08) 100%);
+    --lg-pill-shadow: 0 2px 10px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.22), inset 0 0 0 1px rgba(146,154,255,.22);
     --bg: var(--ui-bg); --card: var(--ui-surface); --text: var(--ui-ink); --text-2: var(--ui-secondary);
     --muted: var(--ui-muted); --border: var(--ui-line); --pri: var(--ui-accent); --pri-light: var(--ui-accent-soft);
     color-scheme: dark;
   }
   :root:not(.light):not([data-theme="light"]):not(.dark) .header { color: var(--ui-ink); background: var(--ui-bg) !important; }
   :root:not(.light):not([data-theme="light"]):not(.dark) .header h1 { color: var(--ui-ink); }
-  :root:not(.light):not([data-theme="light"]):not(.dark) .bottom-nav { background: rgba(28,29,35,.97); }
+  :root:not(.light):not([data-theme="light"]):not(.dark) .bottom-nav {
+    background: var(--lg-nav-bg);
+    border-color: var(--lg-nav-border);
+    box-shadow: var(--lg-nav-shadow);
+  }
+  :root:not(.light):not([data-theme="light"]):not(.dark) .nav-item { color: var(--lg-item-color); }
 }
 
 /* Narrow phones, tablet and desktop */
 @media (max-width: 767px) {
-  body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  body { padding-bottom: calc(92px + env(safe-area-inset-bottom)) !important; }
   .header { position: sticky; top: 0; }
   .container { padding-left: 14px !important; padding-right: 14px !important; }
   .search-bar { padding-left: 14px; padding-right: 14px; }
   .chips { padding-left: 14px !important; padding-right: 14px !important; }
-  .bottom-nav { padding-left: max(8px,env(safe-area-inset-left)); padding-right: max(8px,env(safe-area-inset-right)); }
-  .nav-item { min-width: 0; flex: 1 1 20%; }
+  .nav-item { min-width: 0; flex: 1 1 0; }
+  .fab { bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
+  .fab-quick { bottom: calc(138px + env(safe-area-inset-bottom)) !important; }
+  #projectContent { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
   .modal-overlay { align-items: flex-end; padding: 0; }
   /* 无 header 的 sheet 才补安全区 padding；有 .modal-header 的由 theme.css 置 0，避免双份空条 */
   .modal-overlay .modal:not(:has(.modal-header)) { width: 100%; max-width: 620px; max-height: min(92dvh, 900px); margin: 0 auto; border-radius: 22px 22px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
