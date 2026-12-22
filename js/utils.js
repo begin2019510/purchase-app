@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.4.3";
+const APP_VERSION = "3.4.4";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.4.4',date:'2026-12-22',items:['AI 支出分析新增「工具调用详情」：报告和追问回复里可展开查看每次只读 queries 的命令、成功/失败状态与返回内容预览，可随时折叠；报告详情开关会记住']},
   {v:'3.4.3',date:'2026-12-22',items:['AI 支出分析报告新增「收起/展开」按钮：收起点后仅保留报告标题信息和两行摘要，不再占满统计页；收起状态会记住，重新生成报告时自动展开']},
   {v:'3.4.2',date:'2026-12-22',items:['记账记录删除修复：列表每条记录新增可见的编辑/删除按钮（不再只靠左滑），编辑弹窗内新增「删除」按钮；删除后同步刷新关联项目']},
   {v:'3.4.1',date:'2026-12-22',items:['底部标签栏改为苹果 Liquid Glass 风格：悬浮胶囊底栏、半透明磨砂玻璃（背景模糊 + 饱和度增强）、高光描边与柔和投影；当前标签为独立磨砂胶囊高亮，适配浅色/深色模式与系统降低透明度设置']},

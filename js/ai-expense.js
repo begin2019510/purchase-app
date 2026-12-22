@@ -19,6 +19,7 @@ var AIX = {
   repMonth: null,
   report: null,
   reportCollapsed: null,
+  reportToolsOpen: null,
   meta: null,
   stale: false,
   repLoading: false,
@@ -335,6 +336,57 @@ function aixToggleReport() {
   aixRender();
 }
 
+function aixToolsOpen() {
+  if (AIX.reportToolsOpen === null || AIX.reportToolsOpen === undefined) {
+    try { AIX.reportToolsOpen = localStorage.getItem('aix_tools_open') === '1'; }
+    catch (e) { AIX.reportToolsOpen = false; }
+  }
+  return !!AIX.reportToolsOpen;
+}
+
+function aixSetToolsOpen(v) {
+  AIX.reportToolsOpen = !!v;
+  try { localStorage.setItem('aix_tools_open', AIX.reportToolsOpen ? '1' : '0'); } catch (e) {}
+}
+
+function aixToggleTools() {
+  aixSetToolsOpen(!aixToolsOpen());
+  aixRender();
+}
+
+function aixFmtToolPreview(s) {
+  if (s === null || s === undefined || s === '') return '';
+  try { return JSON.stringify(JSON.parse(s), null, 2); } catch (e) { return String(s); }
+}
+
+function aixToolCallsHtml(tcs) {
+  if (!Array.isArray(tcs) || !tcs.length) return '';
+  var html = '';
+  tcs.forEach(function (tc, idx) {
+    if (!tc || typeof tc !== 'object') return;
+    if (tc.fallback) {
+      var label = tc.fallback === 'compact_retry' ? '精简模式重试（未调用工具）' : String(tc.fallback);
+      html += '<div class="aix-tool-item"><div class="aix-tool-head"><span class="aix-tool-idx">' + (idx + 1) + '</span><span class="aix-tool-cmd">' + esc(label) + '</span></div></div>';
+      return;
+    }
+    var ok = tc.ok !== false;
+    var cmd = tc.command !== undefined && tc.command !== null && tc.command !== ''
+      ? String(tc.command)
+      : (tc.tool ? String(tc.tool) : '（空命令）');
+    html += '<div class="aix-tool-item">'
+      + '<div class="aix-tool-head"><span class="aix-tool-idx">' + (idx + 1) + '</span>'
+      + '<span class="aix-tool-status ' + (ok ? 'ok' : 'fail') + '">' + (ok ? '成功' : '失败') + '</span>'
+      + '<code class="aix-tool-cmd">' + esc(cmd) + '</code></div>';
+    if (tc.preview) {
+      html += '<pre class="aix-tool-preview">' + esc(aixFmtToolPreview(tc.preview)) + (tc.truncated ? '\n…（内容过长，已截断）' : '') + '</pre>';
+    } else {
+      html += '<div class="aix-tool-empty">旧记录未保存返回内容</div>';
+    }
+    html += '</div>';
+  });
+  return html;
+}
+
 function aixReportHtml() {
   var month = AIX.month || aixBjNowMonth();
   var html = '';
@@ -382,6 +434,14 @@ function aixReportHtml() {
   if (collapsed) {
     if (rep.summary) html += '<div class="aix-collapsed-summary">' + esc(rep.summary) + '</div>';
     return html;
+  }
+  if (Array.isArray(meta.toolCalls) && meta.toolCalls.length) {
+    var toolsOpen = aixToolsOpen();
+    html += '<div class="aix-tools">'
+      + '<button type="button" class="aix-tools-toggle" onclick="aixToggleTools()" aria-expanded="' + (toolsOpen ? 'true' : 'false') + '">'
+      + '🔧 工具调用详情（' + meta.toolCalls.length + ' 次）' + (toolsOpen ? ' ▲' : ' ▼') + '</button>';
+    if (toolsOpen) html += '<div class="aix-tools-panel">' + aixToolCallsHtml(meta.toolCalls) + '</div>';
+    html += '</div>';
   }
   if (AIX.stale) {
     html += '<div class="aix-warn">账本数据或模型配置在这份报告生成后有变化，建议重新生成以获得最新结论。</div>';
@@ -440,9 +500,16 @@ function aixChatHtml() {
       var mm = m.meta || {};
       var metaBits = [];
       if (mm.model) metaBits.push(mm.model);
-      if (Array.isArray(mm.toolCalls) && mm.toolCalls.length) metaBits.push('只读查询 ' + mm.toolCalls.length + ' 次');
+      var hasTools = Array.isArray(mm.toolCalls) && mm.toolCalls.length > 0;
+      if (hasTools) metaBits.push('只读查询 ' + mm.toolCalls.length + ' 次');
+      var msgTools = '';
+      if (hasTools) {
+        msgTools = '<details class="aix-msg-tools"><summary>查看工具调用详情（' + mm.toolCalls.length + ' 次）</summary>'
+          + aixToolCallsHtml(mm.toolCalls) + '</details>';
+      }
       html += '<div class="aix-msg assistant">' + esc(m.content)
         + (metaBits.length ? '<span class="aix-msg-meta">' + esc(metaBits.join(' · ')) + '</span>' : '')
+        + msgTools
         + '</div>';
     }
   });
@@ -872,6 +939,7 @@ window.renderAiExpenseSection = renderAiExpenseSection;
 window.aixGenerateReport = aixGenerateReport;
 window.aixReloadReport = aixReloadReport;
 window.aixToggleReport = aixToggleReport;
+window.aixToggleTools = aixToggleTools;
 window.aixReloadAll = aixReloadAll;
 window.aixSelectProvider = aixSelectProvider;
 window.aixAskPreset = aixAskPreset;
