@@ -624,6 +624,9 @@ function sbRenderDetail() {
   unboundPaid = sbRound2(unboundPaid);
   var approved = a.approved_amount == null ? 0 : sbNum(a.approved_amount);
   var h = '<div class="sb-detail-head"><div class="t">' + esc(a.purpose || SB_TYPE_LABEL[a.type]) + '</div>' + sbStatusChip(a.status) + '<button type="button" class="sb-icon-btn" onclick="sbCloseDetail()">✕</button></div>';
+  if (typeof aixIsAdmin === 'function' && aixIsAdmin()) {
+    h += '<div class="sb-detail-ai"><button type="button" class="sb-btn" onclick="openAiReview(\'special\',' + Number(a.id) + ')">🤖 AI 评审</button></div>';
+  }
   h += '<div class="sb-kv">'
     + '<div class="k">编号</div><div class="v">' + esc(a.approval_no || '') + '</div>'
     + '<div class="k">类型</div><div class="v">' + esc(SB_TYPE_LABEL[a.type] || a.type) + (a.installments > 1 ? ' · ' + a.installments + ' 期' : '') + '</div>'

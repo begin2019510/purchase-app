@@ -728,6 +728,9 @@ function openDetailModal(id) {
 
   // ===== footer =====
   html += '<div class="nd-actions" style="margin-top:16px">';
+  if (typeof aixIsAdmin === 'function' && aixIsAdmin()) {
+    html += '<button type="button" class="nd-btn m" onclick="openAiReview(\'need\',\'' + escAttr(needId) + '\')">🤖 AI 评审</button>';
+  }
   if (st === '对比中' || st === '已定点') {
     html += '<button type="button" class="nd-btn m" onclick="closeDetailModal();openNeedEdit(\'' + escAttr(needId) + '\')">✏️ 编辑需求</button>';
     html += '<button type="button" class="nd-btn r" onclick="needCancel(\'' + escAttr(needId) + '\')">❌ 取消需求</button>';

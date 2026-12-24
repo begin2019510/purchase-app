@@ -3,7 +3,8 @@ function getPin(){return localStorage.getItem('auth_token')||''}
 function setPin(p){localStorage.setItem('auth_token',p)}
 function getRefreshToken(){return localStorage.getItem('refresh_token')||''}
 function setRefreshToken(t){localStorage.setItem('refresh_token',t)}
-function clearTokens(){localStorage.removeItem('auth_token');localStorage.removeItem('refresh_token');localStorage.removeItem('auth_user');clearUserCache();if(typeof claudeSyncAdminVis==='function')claudeSyncAdminVis()}
+function authStoreUser(d){if(!d)return;if(d.username)localStorage.setItem('auth_user',d.username);try{localStorage.setItem('auth_is_admin',(d.isAdmin===true||d.username==='admin')?'1':'0')}catch(e){}if(typeof claudeSyncAdminVis==='function')claudeSyncAdminVis();if(typeof aiSyncAdminVis==='function')aiSyncAdminVis()}
+function clearTokens(){localStorage.removeItem('auth_token');localStorage.removeItem('refresh_token');localStorage.removeItem('auth_user');try{localStorage.removeItem('auth_is_admin')}catch(e){}clearUserCache();if(typeof claudeSyncAdminVis==='function')claudeSyncAdminVis();if(typeof aiSyncAdminVis==='function')aiSyncAdminVis()}
 function clearUserCache(){try{Object.keys(localStorage).forEach(function(k){if(k.indexOf('cache_')===0)localStorage.removeItem(k)})}catch(e){}}
 function setAuthLocked(on){
   var s=document.getElementById('authScreen');
@@ -36,6 +37,7 @@ async function refreshAccessToken() {
       if (d.ok && d.token) {
         setPin(d.token);
         setRefreshToken(d.refreshToken);
+        if (typeof authStoreUser === 'function') authStoreUser(d);
         return d.token;
       }
       return null;
@@ -55,7 +57,7 @@ async function doLoginAPI(username,password){
   try{
     const r=await fetch(API_BASE + '/api/auth?action=login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
     const d=await r.json();
-    if(d.ok&&d.token){setPin(d.token);if(d.refreshToken)setRefreshToken(d.refreshToken);clearUserCache();if(d.username)localStorage.setItem('auth_user',d.username);setAuthLocked(false);if(d.username==='admin'){var _ab=document.getElementById('adminBtn');if(_ab)_ab.style.display='';}if(typeof claudeSyncAdminVis==='function')claudeSyncAdminVis();loadAll();}
+    if(d.ok&&d.token){setPin(d.token);if(d.refreshToken)setRefreshToken(d.refreshToken);clearUserCache();authStoreUser(d);setAuthLocked(false);if(d.username==='admin'||d.isAdmin===true){var _ab=document.getElementById('adminBtn');if(_ab)_ab.style.display='';}loadAll();}
     else{document.getElementById('authError').textContent=d.error||'登录失败'}
   }catch(e){document.getElementById('authError').textContent='网络错误'}
 }
@@ -68,7 +70,7 @@ async function doRegister(){
   try{
     const r=await fetch(API_BASE + '/api/auth?action=register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password,inviteCode})});
     const d=await r.json();
-    if(d.ok&&d.token){setPin(d.token);if(d.refreshToken)setRefreshToken(d.refreshToken);clearUserCache();if(d.username)localStorage.setItem('auth_user',d.username);setAuthLocked(false);loadAll();}
+    if(d.ok&&d.token){setPin(d.token);if(d.refreshToken)setRefreshToken(d.refreshToken);clearUserCache();authStoreUser(d);setAuthLocked(false);loadAll();}
     else{document.getElementById('regError').textContent=d.error||'注册失败'}
   }catch(e){document.getElementById('regError').textContent='网络错误'}
 }
@@ -171,9 +173,9 @@ async function verifyAndLoad(){
     }
     const d=await r.json();
     console.log('VERIFY: OK, user='+d.username+', starting loadAll');
-    if(d.username)localStorage.setItem('auth_user',d.username);
+    authStoreUser(d);
     setAuthLocked(false);
-    if(d.username==='admin'){var _ab=document.getElementById('adminBtn');if(_ab)_ab.style.display='';}
+    if(d.username==='admin'||d.isAdmin===true){var _ab=document.getElementById('adminBtn');if(_ab)_ab.style.display='';}
     loadAll();
   }catch(e){
     console.log('VERIFY: EXCEPTION: '+e.message);

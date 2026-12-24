@@ -272,7 +272,7 @@ function renderStats() { console.log('renderStats START');
     + '</div>';
 
   // ===== AI 支出分析（月度报告 + 追问，挂载后由 ai-expense.js 渲染）=====
-  html += '<div id="aiExpenseMount"></div>';
+  if (typeof aixIsAdmin === 'function' && aixIsAdmin()) html += '<div id="aiExpenseMount"></div>';
 
   // ===== 审计入口（勾稽对账 · 差异定位 · 变更留痕）=====
   html += '<div class="pv-entry dash-entry" onclick="openAudit()" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openAudit()}" aria-label="打开审计">'
@@ -545,7 +545,7 @@ function renderStats() { console.log('renderStats START');
   html += '</div>';
 
   document.getElementById('statsContent').innerHTML = html;
-  if (typeof renderAiExpenseSection === 'function') {
+  if (typeof aixIsAdmin === 'function' && aixIsAdmin() && typeof renderAiExpenseSection === 'function') {
     try { renderAiExpenseSection(thisMonth); } catch (e) { console.error('renderAiExpenseSection', e); }
   }
   // Trigger animations

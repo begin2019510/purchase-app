@@ -6,7 +6,8 @@ var AIX_STORAGE_PROVIDER = 'ai_provider_id';
 var AIX_DEFAULT_QUESTIONS = [
   '本月支出主要花在哪里？',
   '和上个月相比有什么变化？',
-  '预算执行得怎么样？有哪些可以省？'
+  '预算执行得怎么样？有哪些可以省？',
+  '特殊预算现在还剩多少？'
 ];
 
 var AIX = {
@@ -32,8 +33,27 @@ var AIX = {
   chatErrByMonth: {},
   draft: '',
   seq: 0,
-  set: null
+  set: null,
+  review: null
 };
+
+// 管理员可见性：AI 功能当前仅 admin 账号可用（服务端 /api/ai/* 同样 403 兜底）
+function aixIsAdmin() {
+  try {
+    var f = localStorage.getItem('auth_is_admin');
+    if (f === '1') return true;
+    if (f === '0') return false;
+    return localStorage.getItem('auth_user') === 'admin';
+  } catch (e) { return false; }
+}
+function aiSyncAdminVis() {
+  var el = document.getElementById('settingsItemAi');
+  if (el) el.style.display = aixIsAdmin() ? '' : 'none';
+}
+(function () {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aiSyncAdminVis);
+  else aiSyncAdminVis();
+})();
 
 function aixBjNowMonth() {
   try { return getThisMonth(); } catch (e) { return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7); }
@@ -56,6 +76,7 @@ function aixErrMsg(r) {
 }
 
 async function aixFetch(method, path, body, timeoutMs) {
+  if (!aixIsAdmin()) return { ok: false, status: 403, code: 'AI_ADMIN_ONLY', error: 'AI 功能仅限管理员使用' };
   var url = API_BASE + '/api/ai' + path;
   var headers = { 'Authorization': 'Bearer ' + getPin() };
   var opts = { method: method, headers: headers, cache: 'no-store' };
@@ -288,10 +309,18 @@ function aixSendChat(text) {
       return;
     }
     var d = r.data || {};
+    var props = Array.isArray(d.proposals) ? d.proposals.map(function (p) {
+      if (!p || typeof p !== 'object') return null;
+      var copy = {};
+      for (var k in p) { if (Object.prototype.hasOwnProperty.call(p, k)) copy[k] = p[k]; }
+      copy._status = 'pending';
+      return copy;
+    }).filter(Boolean) : [];
     c.push({
       role: 'assistant',
       content: String(d.answer || ''),
-      meta: d.meta || null
+      meta: d.meta || null,
+      proposals: props
     });
     if (AIX.month === month) aixRender();
   });
@@ -508,6 +537,7 @@ function aixChatHtml() {
           + aixToolCallsHtml(mm.toolCalls) + '</details>';
       }
       html += '<div class="aix-msg assistant">' + esc(m.content)
+        + aixProposalsHtml(m)
         + (metaBits.length ? '<span class="aix-msg-meta">' + esc(metaBits.join(' · ')) + '</span>' : '')
         + msgTools
         + '</div>';
@@ -520,7 +550,7 @@ function aixChatHtml() {
   if (err) html += '<div class="aix-err">' + esc(err) + '</div>';
   var disabled = loading ? ' disabled' : '';
   html += '<div class="aix-chat-input-row">'
-    + '<textarea class="aix-textarea" id="aixChatInput" rows="1" maxlength="1000" placeholder="继续问，例如：10 月牛肉面花了几次？" oninput="AIX.draft=this.value" onkeydown="aixChatKeydown(event)">' + esc(AIX.draft) + '</textarea>'
+    + '<textarea class="aix-textarea" id="aixChatInput" rows="1" maxlength="1000" placeholder="例如：记一笔午饭 25 元 / 评审最近一条采购需求 / 10 月牛肉面花了几次？" oninput="AIX.draft=this.value" onkeydown="aixChatKeydown(event)">' + esc(AIX.draft) + '</textarea>'
     + '<button class="aix-send-btn" onclick="aixSendChat()"' + disabled + '>' + (loading ? '…' : '发送') + '</button>'
     + '</div>';
   html += '<div class="aix-note" style="margin-top:5px">Enter 发送，Shift+Enter 换行 · 对话按月份分别保留，仅本次打开页面期间有效</div>';
@@ -535,6 +565,298 @@ function aixChatKeydown(e) {
     aixSendChat();
   }
 }
+
+// ---------- 记账草稿卡片（模型只生成草稿，用户确认后才写入） ----------
+function aixFindProposal(id) {
+  var months = Object.keys(AIX.convos || {});
+  for (var i = 0; i < months.length; i++) {
+    var arr = AIX.convos[months[i]] || [];
+    for (var j = 0; j < arr.length; j++) {
+      var ps = arr[j] && arr[j].proposals;
+      if (!Array.isArray(ps)) continue;
+      for (var k = 0; k < ps.length; k++) {
+        if (ps[k] && ps[k].id === id) return { month: months[i], message: arr[j], proposal: ps[k] };
+      }
+    }
+  }
+  return null;
+}
+
+function aixProposalsHtml(m) {
+  if (!m || !Array.isArray(m.proposals) || !m.proposals.length) return '';
+  var html = '';
+  m.proposals.forEach(function (p) {
+    if (!p || typeof p !== 'object') return;
+    var pl = p.payload || {};
+    var st = p._status || 'pending';
+    var badge = st === 'done' ? '<span class="aix-prop-status done">✅ 已记账</span>'
+      : st === 'saving' ? '<span class="aix-prop-status">⏳ 记账中…</span>'
+      : st === 'cancelled' ? '<span class="aix-prop-status muted">已取消</span>'
+      : st === 'error' ? '<span class="aix-prop-status err">写入失败</span>'
+      : '<span class="aix-prop-status warn">待确认</span>';
+    html += '<div class="aix-prop" data-prop="' + escAttr(p.id || '') + '">'
+      + '<div class="aix-prop-head"><span class="aix-prop-title">📝 记账草稿</span>' + badge + '</div>'
+      + '<div class="aix-prop-grid">'
+      + '<div><span>类型</span><b>' + esc(pl.type || '支出') + '</b></div>'
+      + '<div><span>金额</span><b>' + esc('¥' + Number(pl.amount || 0).toFixed(2)) + '</b></div>'
+      + '<div><span>日期</span><b>' + esc(pl.date || '') + '</b></div>'
+      + '<div><span>分类</span><b>' + esc(pl.category || '其他') + '</b></div>'
+      + (pl.note ? '<div class="wide"><span>备注</span><b>' + esc(pl.note) + '</b></div>' : '')
+      + (pl.projectId ? '<div class="wide"><span>关联项目</span><b>' + esc(pl.projectId) + '</b></div>' : '')
+      + '</div>';
+    if (st === 'pending') {
+      html += '<div class="aix-prop-note">确认前不会写入账本；确认后将按上方字段记入你的账本。</div>'
+        + '<div class="aix-prop-actions">'
+        + '<button type="button" class="aix-btn pri sm" onclick="aixConfirmProposal(\'' + escAttr(p.id || '') + '\')">✅ 确认记账</button>'
+        + '<button type="button" class="aix-btn sm" onclick="aixCancelProposal(\'' + escAttr(p.id || '') + '\')">取消</button>'
+        + '</div>';
+    } else if (st === 'saving') {
+      html += '<div class="aix-prop-note"><span class="aix-spin"></span> 正在写入账本，请稍候…</div>';
+    } else if (st === 'done') {
+      html += '<div class="aix-prop-note">已写入账本' + (p.savedId ? '（记录 ' + esc(p.savedId) + '）' : '') + '。</div>';
+    } else if (st === 'cancelled') {
+      html += '<div class="aix-prop-note">草稿已取消，未写入任何数据。</div>';
+    } else if (st === 'error') {
+      html += '<div class="aix-prop-error">' + esc(p.error || '写入失败，请重试') + '</div>';
+      if (p._retryable !== false) {
+        html += '<div class="aix-prop-actions">'
+          + '<button type="button" class="aix-btn pri sm" onclick="aixRetryProposal(\'' + escAttr(p.id || '') + '\')">重试确认</button>'
+          + '<button type="button" class="aix-btn sm" onclick="aixCancelProposal(\'' + escAttr(p.id || '') + '\')">放弃草稿</button>'
+          + '</div>';
+      }
+    }
+    html += '</div>';
+  });
+  return html;
+}
+
+function aixRetryProposal(id) {
+  var hit = aixFindProposal(id);
+  if (!hit) return;
+  hit.proposal._status = 'pending';
+  hit.proposal.error = null;
+  aixRender();
+  aixConfirmProposal(id);
+}
+
+async function aixConfirmProposal(id) {
+  var hit = aixFindProposal(id);
+  if (!hit) return;
+  var p = hit.proposal;
+  if (p._status === 'saving' || p._status === 'done') return;
+  var pl = p.payload || {};
+  if (!(Number(pl.amount) > 0)) { toast('草稿金额无效'); return; }
+  p._status = 'saving';
+  p.error = null;
+  aixRender();
+  try {
+    var body = {
+      amount: Number(pl.amount),
+      type: pl.type || '支出',
+      date: pl.date || '',
+      category: pl.category || '其他',
+      note: pl.note || '',
+      projectId: pl.projectId || '',
+      phaseIdx: (pl.phaseIdx === undefined ? null : pl.phaseIdx)
+    };
+    var res = typeof expenseApi === 'function' ? await expenseApi('POST', body) : { error: '记账接口不可用' };
+    if (res && (res.error || res.ok === false)) {
+      p._status = 'error';
+      p.error = String(res.error || '写入失败，请稍后重试');
+      p._retryable = true;
+      aixRender();
+      toast('记账失败：' + p.error);
+      return;
+    }
+    p._status = 'done';
+    p.savedId = (res && (res.id || (res.data && res.data.id))) || '';
+    aixRender();
+    toast('已记账，已写入账本');
+    try {
+      var fresh = await expenseApi('GET');
+      if (Array.isArray(fresh)) {
+        expenses = fresh;
+        if (typeof setCachedData === 'function') setCachedData('expenses', fresh);
+      }
+    } catch (e) {}
+    if (typeof render === 'function') {
+      try { render(); } catch (e) {}
+    }
+    if (pl.projectId && typeof refreshProjectsAfterLinkedMoney === 'function') {
+      try { await refreshProjectsAfterLinkedMoney(); } catch (e) {}
+    }
+    if (AIX.repMonth === (AIX.month || aixBjNowMonth())) {
+      try { aixLoadReport(AIX.month || aixBjNowMonth()); } catch (e) {}
+    }
+  } catch (e) {
+    p._status = 'error';
+    p.error = (e && e.message) ? String(e.message) : '网络异常，写入失败';
+    p._retryable = true;
+    aixRender();
+    toast('记账失败：' + p.error);
+  }
+}
+
+function aixCancelProposal(id) {
+  var hit = aixFindProposal(id);
+  if (!hit) return;
+  if (hit.proposal._status === 'saving' || hit.proposal._status === 'done') return;
+  hit.proposal._status = 'cancelled';
+  aixRender();
+}
+
+// ---------- AI 评审（采购需求 / 特殊预算申请） ----------
+function aixEnsureReviewOverlay() {
+  if (document.getElementById('aixReviewOverlay')) return;
+  var html = '<div class="modal-overlay" id="aixReviewOverlay" onclick="if(event.target===this)aixCloseReview()">'
+    + '<div class="modal aix-review-modal" role="dialog" aria-modal="true" aria-label="AI 评审">'
+    + '<div class="aix-set-head"><h2>🤖 AI 评审</h2><button type="button" class="aix-set-close" onclick="aixCloseReview()" aria-label="关闭">✕</button></div>'
+    + '<div id="aixReviewBox"></div></div></div>';
+  var wrap = document.createElement('div');
+  wrap.innerHTML = html;
+  while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
+}
+
+function openAiReview(kind, id, title) {
+  if (!aixIsAdmin()) { toast('AI 功能仅限管理员使用'); return; }
+  aixEnsureReviewOverlay();
+  AIX.review = {
+    kind: String(kind || ''), id: String(id || ''), title: String(title || ''),
+    loading: false, error: null, data: null, providerId: null
+  };
+  var ov = document.getElementById('aixReviewOverlay');
+  if (ov) ov.classList.add('active');
+  aixRenderReview();
+  aixLoadProviders(false).then(function () {
+    if (!AIX.review) return;
+    var prov = aixSelectedProvider();
+    if (prov) {
+      AIX.review.providerId = prov.id;
+      if (!AIX.review.data && !AIX.review.loading) aixRunReview();
+    } else {
+      aixRenderReview();
+    }
+  });
+}
+
+function aixCloseReview() {
+  var ov = document.getElementById('aixReviewOverlay');
+  if (ov) ov.classList.remove('active');
+}
+
+function aixReviewProviderChange(v) {
+  if (!AIX.review) return;
+  AIX.review.providerId = v;
+  for (var i = 0; i < (AIX.providers || []).length; i++) {
+    if (String(AIX.providers[i].id) === String(v)) {
+      AIX.providerId = AIX.providers[i].id;
+      try { localStorage.setItem(AIX_STORAGE_PROVIDER, String(AIX.providers[i].id)); } catch (e) {}
+      break;
+    }
+  }
+}
+
+function aixRunReview() {
+  if (!AIX.review) return;
+  if (!aixIsAdmin()) { AIX.review.error = 'AI 功能仅限管理员使用'; aixRenderReview(); return; }
+  var prov = null;
+  for (var i = 0; i < (AIX.providers || []).length; i++) {
+    if (String(AIX.providers[i].id) === String(AIX.review.providerId)) { prov = AIX.providers[i]; break; }
+  }
+  if (!prov) prov = aixSelectedProvider();
+  if (!prov) { AIX.review.error = '请先配置 AI 模型供应商'; aixRenderReview(); return; }
+  AIX.review.providerId = prov.id;
+  AIX.review.loading = true;
+  AIX.review.error = null;
+  AIX.review.data = null;
+  aixRenderReview();
+  aixFetch('POST', '/review', {
+    kind: AIX.review.kind,
+    id: AIX.review.id,
+    providerId: prov.id
+  }, 80000).then(function (r) {
+    if (!AIX.review) return;
+    AIX.review.loading = false;
+    if (!r.ok) {
+      AIX.review.error = aixErrMsg(r);
+      aixRenderReview();
+      return;
+    }
+    AIX.review.data = r.data || null;
+    aixRenderReview();
+  }, function () {
+    if (!AIX.review) return;
+    AIX.review.loading = false;
+    AIX.review.error = '网络异常，评审失败';
+    aixRenderReview();
+  });
+}
+
+function aixReviewList(title, cls, items) {
+  if (!Array.isArray(items) || !items.length) return '';
+  return '<div class="aix-review-block"><div class="aix-review-block-title">' + esc(title) + '</div><ul class="aix-list ' + esc(cls || '') + '">'
+    + items.map(function (x) { return '<li>' + esc(String(x)) + '</li>'; }).join('') + '</ul></div>';
+}
+
+function aixRenderReview() {
+  var box = document.getElementById('aixReviewBox');
+  var st = AIX.review;
+  if (!box || !st) return;
+  var kindLabel = st.kind === 'need' ? '采购需求' : '特殊预算申请';
+  var h = '<div class="aix-review-sub">' + esc(kindLabel) + (st.title ? ' · ' + esc(st.title) : '') + ' · 只读分析</div>';
+  var provs = AIX.providers || [];
+  if (provs.length) {
+    h += '<div class="aix-provider-row"><label for="aixReviewProvider">模型</label><select class="aix-select" id="aixReviewProvider" onchange="aixReviewProviderChange(this.value)">';
+    provs.forEach(function (p) {
+      h += '<option value="' + escAttr(p.id) + '"' + (String(p.id) === String(st.providerId) ? ' selected' : '') + '>' + esc(p.name) + ' · ' + esc(p.model) + '</option>';
+    });
+    h += '</select></div>';
+  } else if (!AIX.providersLoading) {
+    h += '<div class="aix-warn">还没有配置 AI 模型供应商，请先在 AI 助手设置里添加。</div>'
+      + '<div class="aix-btn-row" style="margin-bottom:9px"><button type="button" class="aix-btn pri sm" onclick="aixCloseReview();openAiSettings()">⚙ 配置模型供应商</button></div>';
+  }
+  if (st.loading) {
+    h += '<div class="aix-loading"><span class="aix-spin"></span>AI 正在读取数据并按规则评审，请稍候…</div>';
+  } else if (st.error) {
+    h += '<div class="aix-err">' + esc(st.error) + '</div>'
+      + '<div class="aix-btn-row"><button type="button" class="aix-btn pri sm" onclick="aixRunReview()">重试评审</button></div>';
+  } else if (st.data) {
+    var d = st.data || {};
+    var rev = d.review || {};
+    var subj = d.subject || {};
+    if (subj.title) h += '<div class="aix-review-subject">评审对象：<b>' + esc(subj.title) + '</b></div>';
+    var verdict = String(rev.verdict || '信息不足');
+    var vcls = verdict === '支持' ? 'ok' : verdict === '不建议' ? 'bad' : verdict === '谨慎支持' ? 'warn' : 'muted';
+    h += '<div class="aix-review-verdict ' + vcls + '"><span class="v">' + esc(verdict) + '</span><span class="s">建议评分 ' + esc(String(rev.score == null ? '—' : rev.score)) + '/100</span></div>';
+    h += '<div class="aix-review-summary">' + esc(rev.summary || '') + '</div>';
+    h += aixReviewList('关键依据', '', rev.reasons);
+    h += aixReviewList('风险与疑点', 'risk', rev.risks);
+    h += aixReviewList('可执行建议', 'sugg', rev.suggestions);
+    h += aixReviewList('待确认问题', 'risk', rev.questions);
+    var mm = d.meta || {};
+    var bits = [];
+    if (mm.model) bits.push(mm.model);
+    if (Array.isArray(mm.toolCalls) && mm.toolCalls.length) bits.push('只读查询 ' + mm.toolCalls.length + ' 次');
+    h += '<div class="aix-note" style="margin-top:8px">评审仅为 AI 辅助建议，不会自动批准、记账或修改任何数据；请以实际数据与流程规则为准。</div>';
+    if (bits.length) h += '<div class="aix-msg-meta">' + esc(bits.join(' · ')) + '</div>';
+    if (Array.isArray(mm.toolCalls) && mm.toolCalls.length) {
+      h += '<details class="aix-msg-tools"><summary>查看只读查询详情（' + mm.toolCalls.length + ' 次）</summary>' + aixToolCallsHtml(mm.toolCalls) + '</details>';
+    }
+    h += '<div class="aix-btn-row" style="margin-top:10px"><button type="button" class="aix-btn sm" onclick="aixRunReview()">🔄 重新评审</button>'
+      + '<button type="button" class="aix-btn sm" onclick="aixCloseReview()">关闭</button></div>';
+  } else {
+    h += '<div class="aix-note">准备中…</div>';
+  }
+  box.innerHTML = h;
+}
+
+window.aixConfirmProposal = aixConfirmProposal;
+window.aixCancelProposal = aixCancelProposal;
+window.aixRetryProposal = aixRetryProposal;
+window.openAiReview = openAiReview;
+window.aixCloseReview = aixCloseReview;
+window.aixRunReview = aixRunReview;
+window.aixReviewProviderChange = aixReviewProviderChange;
 
 function aixReloadAll() {
   AIX.providers = null;
@@ -562,8 +884,8 @@ function aixReloadReport() {
 function aixSectionHtml() {
   var month = AIX.month || aixBjNowMonth();
   var html = '<article class="aix-card" id="aixCard">';
-  html += '<div class="aix-head"><div class="aix-title">🤖 AI 支出分析'
-    + '<span class="aix-sub">' + esc(month) + ' · 只读模型配置 · 月度报告 + 追问</span></div>'
+  html += '<div class="aix-head"><div class="aix-title">🤖 AI 助手'
+    + '<span class="aix-sub">' + esc(month) + ' · App 专属分析 · 记账草稿 · 需求/特批评审</span></div>'
     + '<button type="button" class="aix-linkbtn" onclick="openAiSettings()">⚙ 模型设置</button></div>';
 
   if (AIX.providersLoading && !AIX.providers) {
@@ -590,7 +912,7 @@ function aixSectionHtml() {
 
   html += aixReportHtml();
   if (AIX.providers && AIX.providers.length) html += aixChatHtml();
-  html += '<div class="aix-foot">口径与页面一致：总支出 = 直购 + 分期月供 + 一般记账 + 特批净现金；模型只做只读分析，不修改账本。报告按账本数据 + 模型配置自动缓存，数据变化后提示重新生成。</div>';
+  html += '<div class="aix-foot">口径与页面一致：总支出 = 直购 + 分期月供 + 一般记账 + 特批净现金。模型本身不写库：帮记账只生成待确认草稿，点击确认后才通过记账接口写入并留日志；采购需求/特殊预算评审只是辅助建议，不会自动审批。</div>';
   html += '</article>';
   return html;
 }
@@ -608,6 +930,7 @@ function aixEnsureSetOverlay() {
 }
 
 function openAiSettings() {
+  if (!aixIsAdmin()) { toast('AI 功能仅限管理员使用'); return; }
   aixEnsureSetOverlay();
   AIX.set = {
     loading: true, error: null,
@@ -919,6 +1242,7 @@ function aixRenderSet() {
 
 // 统计页接入：渲染 AI 区块并触发当月报告加载
 function renderAiExpenseSection(month) {
+  if (!aixIsAdmin()) return;
   var mount = document.getElementById('aiExpenseMount');
   if (!mount) return;
   month = month || (typeof getViewMonth === 'function' ? getViewMonth() : aixBjNowMonth());
@@ -935,6 +1259,8 @@ function renderAiExpenseSection(month) {
 
 // 切换统计月份时若 AI 区块不在 DOM（如正在其他 tab）不主动发请求；下次渲染 stats 时按月份加载
 window.AIX = AIX;
+window.aixIsAdmin = aixIsAdmin;
+window.aiSyncAdminVis = aiSyncAdminVis;
 window.renderAiExpenseSection = renderAiExpenseSection;
 window.aixGenerateReport = aixGenerateReport;
 window.aixReloadReport = aixReloadReport;

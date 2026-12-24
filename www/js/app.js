@@ -1155,7 +1155,7 @@ function settingsAction(action){
   switch(action){
     case 'specialBudget': openSpecialBudget(); break;
     case 'claude': openClaudeChat(); break;
-    case 'ai': if (typeof openAiSettings === 'function') openAiSettings(); break;
+    case 'ai': if (typeof aixIsAdmin === 'function' && !aixIsAdmin()) { toast('AI 功能仅限管理员使用'); break; } if (typeof openAiSettings === 'function') openAiSettings(); break;
     case 'agent': openAgentLink(); break;
     case 'workMode': openWorkModeLink(); break;
     case 'changePassword': openChangePassword(); break;
