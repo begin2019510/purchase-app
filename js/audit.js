@@ -91,6 +91,11 @@
         name: '一般剩余 = 可用 − 一般已用',
         expect: (p.available || 0) - (p.generalUsed || 0),
         actual: p.generalRemaining
+      },
+      {
+        name: '总支出 = 直购 + 分期 + 记账 + 特批',
+        expect: (p.directPurchaseSpend || 0) + (p.installmentDeduction || 0) + (p.expenseSpend || 0) + (p.specialSpend || 0),
+        actual: p.totalSpend
       }
     ];
     rows.forEach(function (r) { r.pass = ok(r.expect, r.actual); });

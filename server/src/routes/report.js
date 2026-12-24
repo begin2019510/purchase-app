@@ -168,7 +168,7 @@ async function computeForUser(u, period) {
     }
     let topDay = null;
     for (const kv of Object.entries(days)) if (!topDay || kv[1] > topDay[1]) topDay = kv;
-    // 合计 = 一般采（直购+月供）+ 一般记 + 特批净现金；与前端 totalSpend+installment 同口径
+    // 合计 = 一般采（直购+月供）+ 一般记 + 特批净现金；与前端 totalSpend 同口径
     return {
       buy, exp,
       total: buy + exp + sc.cash,

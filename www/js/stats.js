@@ -367,19 +367,20 @@ function renderStats() { console.log('renderStats START');
       html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🧾 特批净现金</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + specialSpend.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">单独统计 · 不占一般剩余</div></div>';
       html += '</div>';
     }
-    // 本月总支出：采+记+特批（花了多少钱；不是剩余，不与一般池混扣）
-    const cashOutTotal = pool.directPurchaseSpend + pool.expenseSpend + specialSpend;
+    // 本月总支出：直购+分期月供+记账+特批（花了多少钱；不是剩余，不与一般池混扣）
+    const cashOutTotal = pool.directPurchaseSpend + pool.installmentDeduction + pool.expenseSpend + specialSpend;
     html += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">'
       + '<div><div style="font-size:12px;font-weight:700">💸 本月总支出</div>'
       + '<div style="font-size:10px;color:var(--muted-2);margin-top:2px">采 ¥' + pool.directPurchaseSpend.toFixed(0)
+      + ' + 分期 ¥' + pool.installmentDeduction.toFixed(0)
       + ' + 记 ¥' + pool.expenseSpend.toFixed(0)
       + (specialSpend ? ' + 特批 ¥' + specialSpend.toFixed(0) : '')
-      + ' · 含特批现金，与「一般剩余」分开口径</div></div>'
+      + ' · 含分期/特批现金，与「一般剩余」分开口径</div></div>'
       + '<div data-cash-out="' + cashOutTotal.toFixed(0) + '" style="font-size:22px;font-weight:800;color:var(--red)">¥' + cashOutTotal.toFixed(0) + '</div>'
       + '</div>';
     html += '</div>';
   }
-  // ===== 存下（收入 − 记账 − 采购 − 特批净现金）· 自 2026-07 =====
+  // ===== 存下（收入 − 记账 − 采购直购 − 分期月供 − 特批净现金）· 自 2026-07 =====
   if (typeof getSavingsSummary === 'function') {
     const _sav = getSavingsSummary(getThisMonth());
     const _curSaved = (typeof getMonthSaved === 'function') ? getMonthSaved(thisMonth) : null;
@@ -396,8 +397,8 @@ function renderStats() { console.log('renderStats START');
     if (typeof getMonthCashOutParts === 'function') {
       const _parts = getMonthCashOutParts(thisMonth);
       html += '<div style="background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:8px;box-shadow:var(--shadow-1);font-size:11px;color:var(--muted-2);line-height:1.6">'
-        + '<b style="color:var(--text)">本月怎么算的</b> 收入 <b style="color:var(--green)">+¥' + _curIn.toFixed(0) + '</b> - 记账 <b>¥' + _parts.expense.toFixed(0) + '</b> - 采购 <b>¥' + _parts.purchase.toFixed(0) + '</b> - 特批 <b>¥' + _parts.special.toFixed(0) + '</b> = 存下 <b style="color:' + _curColor + '">¥' + (_curSaved == null ? '—' : _curSaved.toFixed(0)) + '</b>'
-        + '<br>支出合计 ¥' + _parts.total.toFixed(0) + '（记账页本月支出只是日常记账，不含采购/特批）</div>';
+        + '<b style="color:var(--text)">本月怎么算的</b> 收入 <b style="color:var(--green)">+¥' + _curIn.toFixed(0) + '</b> - 记账 <b>¥' + _parts.expense.toFixed(0) + '</b> - 采购 <b>¥' + _parts.purchase.toFixed(0) + '</b> - 分期 <b>¥' + _parts.installment.toFixed(0) + '</b> - 特批 <b>¥' + _parts.special.toFixed(0) + '</b> = 存下 <b style="color:' + _curColor + '">¥' + (_curSaved == null ? '—' : _curSaved.toFixed(0)) + '</b>'
+        + '<br>支出合计 ¥' + _parts.total.toFixed(0) + '（记账页本月支出只是日常记账，不含采购/分期/特批）</div>';
     }
     if (_sav.rows && _sav.rows.length) {
 
@@ -509,7 +510,7 @@ function renderStats() { console.log('renderStats START');
   html += `<div class="stats-hero">
     <div class="stats-hero-label">${monthName}记账消耗</div>
     <div class="stats-hero-num">¥${pool.expenseSpend.toFixed(0)}</div>
-    <div class="stats-hero-sub">可用池 ¥${pool.available.toFixed(0)} · 采购 ¥${pool.directPurchaseSpend.toFixed(0)} · 记账 ¥${pool.expenseSpend.toFixed(0)} · 一般剩余 <span style="color:${pool.remaining>=0?'var(--green)':'var(--red)'}">¥${pool.remaining.toFixed(0)}</span>${pool.specialSpend ? ' · 特批净现金 ¥' + pool.specialSpend.toFixed(0) + '（单独统计，不扣一般剩余）' : ''}</div>
+    <div class="stats-hero-sub">可用池 ¥${pool.available.toFixed(0)} · 采购 ¥${pool.directPurchaseSpend.toFixed(0)}${pool.installmentDeduction ? ' + 分期 ¥' + pool.installmentDeduction.toFixed(0) : ''} · 记账 ¥${pool.expenseSpend.toFixed(0)} · 一般剩余 <span style="color:${pool.remaining>=0?'var(--green)':'var(--red)'}">¥${pool.remaining.toFixed(0)}</span>${pool.specialSpend ? ' · 特批净现金 ¥' + pool.specialSpend.toFixed(0) + '（单独统计，不扣一般剩余）' : ''}</div>
   </div>`;
 
   // 每日趋势

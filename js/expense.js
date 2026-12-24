@@ -344,11 +344,12 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
   const isMonthView=currentWeekFilter<0;
   const _pool=isMonthView?getBudgetPool(thisMonth):null;
   const purchaseOut=isMonthView?_pool.directPurchaseSpend:0;
+  const installmentOut=isMonthView?Number(_pool.installmentDeduction||0):0;
   const specialOut=isMonthView?(_pool.specialSpend||0):0;
-  // 月视图支出/已用只算一般（采+记）；特殊单列，不混进一般
+  // 月视图支出/已用只算一般（直购+记账）；分期月供已从可用池预扣，特批单列，均不混进一般
   const generalOut=isMonthView?(_pool.directPurchaseSpend+_pool.expenseSpend):totalOut;
-  // 本月「花了多少钱」= 采+记+特批（现金）；预算进度仍只吃一般 generalOut
-  const cashOut=isMonthView?(generalOut+specialOut):totalOut;
+  // 本月「花了多少钱」= 直购+分期月供+一般记账+特批净现金（现金）；预算进度仍只吃一般 generalOut
+  const cashOut=isMonthView?(generalOut+installmentOut+specialOut):totalOut;
   const budgetTotalOut=cashOut;
   const count=searched.length;
   const periodLabel=currentWeekFilter>=0?'本周':'本月';
@@ -364,7 +365,7 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
   const pctBase=isMonthView?Math.max(_pool.available,0):Math.max(wb,0);
   const pct=pctBase>0?Math.min(budgetUsed/pctBase*100,100):(budgetUsed>0?100:0);
   html+=`<div class="ex-header" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-    <div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:var(--fs-xs,11px);color:var(--muted)">${pl}总支出</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px">¥${budgetTotalOut.toFixed(0)}</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">采¥${purchaseOut.toFixed(0)} 记¥${(isMonthView?_pool.expenseSpend:totalOut).toFixed(0)}${specialOut?' + 特批¥'+specialOut.toFixed(0):''}${isMonthView?' · 含特批':''}</div></div>
+    <div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:var(--fs-xs,11px);color:var(--muted)">${pl}总支出</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px">¥${budgetTotalOut.toFixed(0)}</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">采¥${purchaseOut.toFixed(0)}${isMonthView?' 分¥'+installmentOut.toFixed(0):''} 记¥${(isMonthView?_pool.expenseSpend:totalOut).toFixed(0)}${specialOut?' + 特批¥'+specialOut.toFixed(0):''}${isMonthView?' · 含分期/特批':''}</div></div>
     ${wb>0?`<div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">${pl}预算</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px">¥${wb.toFixed(0)}</div>${isMonthView&&_pool.totalDeduction>0?`<div style="font-size:10px;color:var(--muted-2);margin-top:2px">扣固定+分期 ¥${_pool.totalDeduction.toFixed(0)}</div>`:''}</div><div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">${isMonthView&&specialOut?'一般剩余':'剩余'}</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px;color:${br>0?'var(--green)':'var(--red)'}">¥${br.toFixed(0)}</div></div>`:`<div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">笔数</div><div class="a-num" style="font-size:22px;font-weight:800;margin-top:2px">${count}</div></div><div class="a-card" style="padding:12px 10px;text-align:center;grid-column:span 2"><div style="font-size:11px;color:var(--muted)">记账支出</div><div class="a-num" style="font-size:22px;font-weight:800;margin-top:2px">¥${totalOut.toFixed(0)}</div></div>`}
   </div>`;
   // 存下已迁至独立「存下」页，记账不混排
@@ -388,7 +389,7 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
         <div style="width:${pct}%;height:100%;background:${bc};border-radius:3px;transition:width .5s"></div>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted)">
-        <span>${pct.toFixed(0)}% 一般已用 · 总支出 ¥${(budgetUsed+specialOut).toFixed(0)}${specialOut?'（含特批 ¥'+specialOut.toFixed(0)+'）':''}</span>
+        <span>${pct.toFixed(0)}% 一般已用 · 总支出 ¥${(budgetUsed+installmentOut+specialOut).toFixed(0)}${(installmentOut||specialOut)?'（含'+[installmentOut?'分期 ¥'+installmentOut.toFixed(0):'',specialOut?'特批 ¥'+specialOut.toFixed(0):''].filter(Boolean).join(' + ')+'）':''}</span>
         <span>${currentWeekFilter>=0?(function(){var ws=getMonthWeeks(thisMonth);return '第'+ws[currentWeekFilter].num+'周('+ws[currentWeekFilter].start+'-'+ws[currentWeekFilter].end+'日)'})():'一般剩余 = 可用池 − 采 − 记（不扣特批）'}</span>
       </div>
     </div>`;
@@ -479,7 +480,7 @@ function renderExpenseWeek(){
     if(remainingWeeks>0)_meta+=' · 当前+未来 '+remainingWeeks+' 周剩余合计 ¥'+poolLeft.toFixed(0);
     if(pool.totalDeduction>0)_meta+=' · 扣除固定+分期 ¥'+pool.totalDeduction.toFixed(0);
     if(specialOut)_meta+=' · 特批 ¥'+specialOut.toFixed(0)+'（单独统计，不扣一般剩余）';
-    _meta+=' · 本月总支出 ¥'+(totalOut+specialOut).toFixed(0)+'（采+记+特批）';
+    _meta+=' · 本月总支出 ¥'+(totalOut+installmentTotal+specialOut).toFixed(0)+'（直购+分期+记账+特批）';
     html+='<div style="font-size:10px;color:var(--muted);margin-top:4px">'+_meta+'（过去周为历史均分 · 特批不进周额度）</div>';
     html+='</div>';
   } else {

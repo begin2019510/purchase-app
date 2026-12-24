@@ -60,7 +60,7 @@ function eqNum(label, got, want) { ok(label + ' = ' + want, near(got, want), 'go
       } catch (e) { return null; }
     },
     getThisMonth: () => '2026-12',
-    getMonthInstallmentTotal: () => 0,
+    getMonthInstallmentTotal: () => 300,
     isActiveBuy: s => ['已下单', '已到', '已归档'].indexOf(String(s || '')) >= 0,
     isSpecialOrder: o => !!o && (o['特殊预算'] === '1' || o['特殊预算'] === 1 || o['特殊预算'] === true),
     orderRows: () => [
@@ -86,14 +86,15 @@ function eqNum(label, got, want) { ok(label + ' = ' + want, near(got, want), 'go
   eqNum('其他月固定只算周期', A.getFixedExpenseTotal('2026-11'), 1000);
 
   const pool = A.getBudgetPool('2026-12');
-  eqNum('可用池 = 5000−1500−0', pool.available, 3500);
+  eqNum('可用池 = 5000−1500−300', pool.available, 3200);
   eqNum('直购 400（分期>1 不进直购）', pool.directPurchaseSpend, 400);
+  eqNum('分期月供 300', pool.installmentDeduction, 300);
   eqNum('一般记账 200（排除[固定][采购]）', pool.expenseSpend, 200);
   eqNum('一般已用 600', pool.generalUsed, 600);
   eqNum('特批 200', pool.specialSpend, 200);
-  eqNum('合计已用 = 600+200', pool.totalSpend, 800);
-  eqNum('一般剩余 = 3500−600', pool.generalRemaining, 2900);
-  eqNum('合计剩余 = 2900−200', pool.totalRemaining, 2700);
+  eqNum('总支出 = 直购400+分期300+记账200+特批200', pool.totalSpend, 1100);
+  eqNum('一般剩余 = 3200−600', pool.generalRemaining, 2600);
+  eqNum('合计剩余 = 2600−200', pool.totalRemaining, 2400);
   eqNum('预算身份 lhs', pool.fixedDeduction + pool.installmentDeduction + pool.generalUsed + pool.specialSpend + pool.totalRemaining, 5000);
 
   // 区间特批：日级 pay 300 − refund 100 = 200（落在 12-01～12-07）
@@ -156,9 +157,11 @@ function eqNum(label, got, want) { ok(label + ' = ' + want, near(got, want), 'go
 
 // ---------- D. dashboard 现金公式 ----------
 {
-  // totalSpend + installmentDeduction（与月报 total 对齐）
-  const totalSpend = 800, installment = 300;
-  eqNum('仪表盘本月现金 = 合计已用+月供', totalSpend + installment, 1100);
+  // 3.4.6 起 pool.totalSpend 已包含分期月供，仪表盘直接使用，不能再额外加
+  const dashSrc = fs.readFileSync(path.join(ROOT, 'js', 'dashboard.js'), 'utf8');
+  ok('仪表盘 cashSpendOf 直接读 pool.totalSpend', /return Number\(pool\.totalSpend\) \|\| 0;/.test(dashSrc) && !/pool\.totalSpend.*pool\.installmentDeduction/.test(dashSrc));
+  const pool = { totalSpend: 1100, installmentDeduction: 300 };
+  eqNum('仪表盘本月现金 = pool.totalSpend（含月供不重复加）', pool.totalSpend, 1100);
 }
 
 console.log('\n' + (failed === 0 ? 'PASS' : 'FAIL') + ': ' + passed + ' passed, ' + failed + ' failed');

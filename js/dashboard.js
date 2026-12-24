@@ -162,10 +162,10 @@
     };
   }
 
-  // 现金支出 = pool.totalSpend + 一般分期月供（与月报 total = 采(直购+月供)+记+特批 对齐）
+  // 现金支出 = pool.totalSpend（已含直购+一般分期月供+一般记账+特批净现金，与月报 total 对齐）
   function cashSpendOf(pool) {
     if (!pool) return 0;
-    return (Number(pool.totalSpend) || 0) + (Number(pool.installmentDeduction) || 0);
+    return Number(pool.totalSpend) || 0;
   }
 
   // 从全局数据组装 KPI（浏览器侧）

@@ -438,7 +438,6 @@ function monthData(ctx, ym) {
     if (!topDay || amount > topDay.amount) topDay = { date, amount: round2(amount) };
   }
   const total = round2(buy + expense + special);
-  const cashOutNoInstallment = round2(directBuy + expense + special);
   const md = {
     month: ym,
     start,
@@ -456,8 +455,8 @@ function monthData(ctx, ym) {
     income: round2(income),
     total,
     count,
-    cashOutNoInstallment,
-    saved: round2(income - cashOutNoInstallment),
+    cashOut: total,
+    saved: round2(income - total),
     categories,
     topDay,
     days,
@@ -897,7 +896,7 @@ function savingsDetail(ctx, ym) {
   while (m <= month) {
     const x = monthData(ctx, m);
     cumIncome += x.income;
-    cumOut += x.cashOutNoInstallment;
+    cumOut += x.cashOut;
     m = addMonths(m, 1);
   }
   return {
@@ -905,10 +904,11 @@ function savingsDetail(ctx, ym) {
     income: md.income,
     expense: md.expense,
     directBuy: md.directBuy,
+    installment: md.installment,
     special: md.special,
-    cashOut: md.cashOutNoInstallment,
+    cashOut: md.cashOut,
     saved: md.saved,
-    note: '存下口径=收入-(直购+一般记账+特批净现金)，不含分期月供；与前端存下页一致',
+    note: '存下口径=收入-(直购+分期月供+一般记账+特批净现金)；与前端存下页一致',
     cumulativeFrom: DATA_START,
     cumulative: {
       income: round2(cumIncome),
@@ -985,7 +985,7 @@ function buildSnapshot(ctx, monthOpt) {
     definitions: {
       total: '总支出=直购+分期月供(installment)+一般记账+特批净现金',
       budgetUsage: '一般预算使用率=(直购+一般记账)/(预算-固定-分期月供)',
-      saved: '存下=收入-(直购+一般记账+特批净现金)，不含分期月供',
+      saved: '存下=收入-(直购+分期月供+一般记账+特批净现金)',
       special: '特批净现金单独统计，不并入一般采购，不扣一般剩余',
     },
   });

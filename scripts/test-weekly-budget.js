@@ -261,6 +261,7 @@ function assertInvariant(label, ctx, month) {
   eqNum('身份-分期', p.installmentDeduction, 300);
   eqNum('身份-一般已用', p.generalUsed, 600); // 400 采 + 200 记
   eqNum('身份-特批', p.specialSpend, 230);
+  eqNum('身份-总支出 = 直购400+分期300+记账200+特批230', p.totalSpend, 1130);
   const lhs = p.fixedDeduction + p.installmentDeduction + p.generalUsed + p.specialSpend + p.totalRemaining;
   eqNum('固定+分期+一般已用+特批+合计剩余 = 一般预算', lhs, 5000);
 }

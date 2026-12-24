@@ -197,7 +197,8 @@ function textRes(text) {
       ok('特批净现金=500-100=400', md.special === 400, md.special);
       ok('总支出=200+100+50+400=750', md.total === 750, md.total);
       ok('收入按 [归属] = 8000', md.income === 8000, md.income);
-      ok('存下不含分期 = 8000-(200+50+400)=7350', md.saved === 7350, md.saved);
+      ok('总支出/现金流出 = 直购200+分期100+记账50+特批400=750', md.cashOut === 750, md.cashOut);
+      ok('存下含分期 = 8000-(200+100+50+400)=7250', md.saved === 7250, md.saved);
       ok('topDay 为 11-20 的 500', md.topDay && md.topDay.date === '2026-11-20' && md.topDay.amount === 500, JSON.stringify(md.topDay));
       const cats = md.categories.map(c => [c.name, c.amount]);
       ok('分类合计正确', JSON.stringify(cats) === JSON.stringify([['特殊预算', 400], ['数码', 300], ['餐饮', 50]]), JSON.stringify(cats));
@@ -214,6 +215,7 @@ function textRes(text) {
       const oct = analytics.monthData(ctx, '2026-10');
       ok('10月收入按归属进 10 月', oct.income === 1000, oct.income);
       ok('10月直购 80 + 分期 100 + 记账 30 = 210', oct.total === 210, oct.total);
+      ok('10月存下含分期 = 1000-(80+100+30)=790', oct.saved === 790, oct.saved);
       const b10 = analytics.budgetForMonth(ctx, '2026-10', oct);
       ok('10月预算数字形式也可用', b10.hasBudget && b10.budgetTotal === 5000 && b10.available === 1400, JSON.stringify(b10));
 
@@ -235,7 +237,7 @@ function textRes(text) {
       const cmp = analytics.compareMonths(ctx, '2026-10', '2026-11');
       ok('compare 计算总差额与存下差额', cmp.totals.totalDelta === 540 && cmp.totals.savedDelta === 6460, JSON.stringify(cmp.totals));
       const sav = analytics.savingsDetail(ctx, '2026-11');
-      ok('savings 累计从 2026-07 起', sav.cumulativeFrom === '2026-07' && sav.saved === 7350 && sav.cumulative.income === 9000 && sav.cumulative.cashOut === 760 && sav.cumulative.saved === 8240, JSON.stringify(sav));
+      ok('savings 累计从 2026-07 起', sav.cumulativeFrom === '2026-07' && sav.saved === 7250 && sav.cashOut === 750 && sav.installment === 100 && sav.cumulative.income === 9000 && sav.cumulative.cashOut === 960 && sav.cumulative.saved === 8040, JSON.stringify(sav));
       const inst = analytics.installmentsDetail(ctx, '2026-11');
       ok('installments 当月应还 100', inst.dueTotal === 100 && inst.due.length === 1, JSON.stringify(inst));
       const top = analytics.topItems(ctx, '2026-11', 3);

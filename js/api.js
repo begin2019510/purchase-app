@@ -464,7 +464,8 @@ App.api.prefetchSpecialCashYear = prefetchSpecialCashYear;
 //   一般剩余 = 可用池 − 一般采购 − 一般记账（不扣特殊）。
 //   特殊净现金（大额特批等实付）单独成行进统计，不进一般剩余/周额度；UI 不再展示「合计剩余」。
 //   orderRows 已排除特殊单：一般分期只走 installmentDeduction，大额特批分期只走 specialSpend，不双扣。
-//   totalRemaining 仅内部字段（一般剩余 − 特殊），预算 UI 不展示；存下/现金走 special 单列。
+//   totalRemaining 仅内部字段（一般剩余 − 特殊），预算 UI 不展示。
+//   totalSpend = 直购 + 分期月供 + 一般记账 + 特批净现金（本月总支出口径，存下/仪表盘/统计共用）。
 function getBudgetPool(month) {
   // 断点前：不累计任何支出/预算占用
   if (typeof monthInDataRange === 'function' && !monthInDataRange(month)) {
@@ -493,7 +494,7 @@ function getBudgetPool(month) {
   var generalUsed = directPurchaseSpend + expenseSpend;
   var generalRemaining = available - generalUsed;
   var totalRemaining = generalRemaining - specialSpend;
-  var totalSpend = generalUsed + specialSpend;
+  var totalSpend = generalUsed + installmentDeduction + specialSpend;
   return {
     totalBudget: totalBudget,
     fixedDeduction: fixedDeduction,

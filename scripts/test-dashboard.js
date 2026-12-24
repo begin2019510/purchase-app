@@ -44,12 +44,12 @@ const sandbox = {
   escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/"/g, '&quot;'),
   getThisMonth: () => '2026-11',
   getBudgetPool: (m) => {
-    // 夹具：11 月 totalSpend=3200（直购1200+记账2000），10 月=2000
+    // 夹具：11 月 totalSpend=3500（直购1200+分期300+记账2000，已含月供），10 月=2000
     if (m === '2026-11') {
       return {
-        totalBudget: 8000, fixedDeduction: 2000, installmentDeduction: 0,
+        totalBudget: 8000, fixedDeduction: 2000, installmentDeduction: 300,
         directPurchaseSpend: 1200, expenseSpend: 2000,
-        available: 6000, totalSpend: 3200, remaining: 2800
+        available: 5700, totalSpend: 3500, remaining: 2500
       };
     }
     if (m === '2026-10') {
@@ -211,7 +211,7 @@ sandbox.expenses = [
   { '类型': '支出', '金额': 20, '分类': '餐饮', '备注': '喜茶', '日期': '2026-11-03T12:00' }
 ];
 const inputs = D._buildKpiInputs();
-eq('inputs monthSpend 来自 pool', inputs.monthSpend, 3200);
+eq('inputs monthSpend 来自 pool（含月供，不重复加）', inputs.monthSpend, 3500);
 eq('inputs prev 来自 pool', inputs.prevMonthSpend, 2000);
 
 console.log('\n' + (failed ? 'FAILED: ' + failed : 'ALL PASS'));

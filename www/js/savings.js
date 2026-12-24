@@ -75,7 +75,7 @@ function listIncomeOfMonth(month) {
   });
 }
 
-// ===== 存下口径：收入 −（记账 + 采购实付 + 特批净现金）=====
+// ===== 存下口径：收入 −（日常记账 + 采购直购实付 + 分期月供 + 特批净现金）=====
 function getMonthIncome(month) {
   if (!month) return 0;
   return listIncomeOfMonth(month).reduce(function (s, e) {
@@ -83,17 +83,18 @@ function getMonthIncome(month) {
   }, 0);
 }
 
-// 存下支出拆解：日常记账 + 采购实付 + 特批净现金（与 getMonthCashOut 同口径）
+// 存下支出拆解：日常记账 + 采购直购实付 + 分期月供 + 特批净现金（与 getMonthCashOut / 本月总支出同口径）
 function getMonthCashOutParts(month) {
-  var empty = { expense: 0, purchase: 0, special: 0, total: 0 };
+  var empty = { expense: 0, purchase: 0, installment: 0, special: 0, total: 0 };
   if (!month) return empty;
   if (typeof getBudgetPool !== 'function') return empty;
   var pool = getBudgetPool(month);
   if (!pool) return empty;
   var expense = Number(pool.expenseSpend || 0);
   var purchase = Number(pool.directPurchaseSpend || 0);
+  var installment = Number(pool.installmentDeduction || 0);
   var special = Number(pool.specialSpend || 0);
-  return { expense: expense, purchase: purchase, special: special, total: expense + purchase + special };
+  return { expense: expense, purchase: purchase, installment: installment, special: special, total: expense + purchase + installment + special };
 }
 
 function getMonthCashOut(month) {
@@ -159,23 +160,24 @@ function renderSavings() {
     + '<div style="font-size:10px;color:var(--muted-2);margin-top:2px">收 ¥' + sum.income.toFixed(0) + ' · 支 ¥' + sum.out.toFixed(0) + '</div></div>'
     + '</div>';
 
-  // 计算拆解（审计对账）：收入 − 记账 − 采购 − 特批 = 存下
+  // 计算拆解（审计对账）：收入 − 记账 − 采购 − 分期月供 − 特批 = 存下
   html += '<div class="a-card" style="padding:12px 14px;margin:0 0 10px">'
     + '<div style="font-size:13px;font-weight:800;margin-bottom:8px">🧮 ' + savingsMonth + ' 怎么算的</div>'
     + '<div style="display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:12px;align-items:baseline">'
     + '<span style="color:var(--muted)">收入（按所属月）</span><span style="text-align:right;font-weight:700;color:var(--green)">+¥' + inc.toFixed(0) + '</span>'
     + '<span style="color:var(--muted)">日常记账</span><span style="text-align:right;font-weight:700">−¥' + outParts.expense.toFixed(0) + '</span>'
     + '<span style="color:var(--muted)">采购实付</span><span style="text-align:right;font-weight:700">−¥' + outParts.purchase.toFixed(0) + '</span>'
+    + '<span style="color:var(--muted)">分期月供</span><span style="text-align:right;font-weight:700">−¥' + outParts.installment.toFixed(0) + '</span>'
     + '<span style="color:var(--muted)">特批净现金</span><span style="text-align:right;font-weight:700">−¥' + outParts.special.toFixed(0) + '</span>'
     + '<span style="border-top:1px solid var(--border);padding-top:6px;font-weight:800">存下</span>'
     + '<span class="a-num" style="border-top:1px solid var(--border);padding-top:6px;text-align:right;font-weight:800;color:' + savColor + '">¥' + saved.toFixed(0) + '</span>'
     + '</div>'
-    + '<div style="font-size:10px;color:var(--muted-2);margin-top:8px;line-height:1.5">支出合计 ¥' + out.toFixed(0) + ' = 记账 ' + outParts.expense.toFixed(0) + ' + 采购 ' + outParts.purchase.toFixed(0) + ' + 特批 ' + outParts.special.toFixed(0) + '。记账页「本月支出」只是日常记账，不是全部支出。</div>'
+    + '<div style="font-size:10px;color:var(--muted-2);margin-top:8px;line-height:1.5">支出合计 ¥' + out.toFixed(0) + ' = 记账 ' + outParts.expense.toFixed(0) + ' + 采购 ' + outParts.purchase.toFixed(0) + ' + 分期 ' + outParts.installment.toFixed(0) + ' + 特批 ' + outParts.special.toFixed(0) + '。记账页「本月支出」只是日常记账，不是全部支出。</div>'
     + '</div>';
 
   // 口径说明
   html += '<div class="a-card" style="padding:10px 12px;margin:0 0 10px;font-size:11px;color:var(--muted-2);line-height:1.5">'
-    + '存下 = 所属月收入 −（日常记账 + 采购实付 + 特批净现金）。按「所属月」计入：7 月工资 8 月到账 → 所属月=7 月、到账日=8 月某天；到账日只记哪天进账。'
+    + '存下 = 所属月收入 −（日常记账 + 采购实付 + 分期月供 + 特批净现金）。按「所属月」计入：7 月工资 8 月到账 → 所属月=7 月、到账日=8 月某天；到账日只记哪天进账。'
     + '</div>';
 
   // 月汇总表（自 SAVINGS_START）
@@ -190,11 +192,12 @@ function renderSavings() {
     rows.forEach(function (r) {
       var active = r.month === savingsMonth;
       var rc = r.saved >= 0 ? 'var(--green)' : 'var(--red)';
+      var rp = typeof getMonthCashOutParts === 'function' ? getMonthCashOutParts(r.month) : { expense: 0, purchase: 0, installment: 0, special: 0 };
       html += '<div onclick="savingsMonth=\'' + r.month + '\';renderSavings();" style="display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:6px;font-size:12px;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer'
         + (active ? ';background:var(--pri-light);border-radius:8px;margin:0 -6px;padding-left:6px;padding-right:6px' : '') + '">'
         + '<span style="font-weight:' + (active ? '800' : '600') + '">' + r.month + '</span>'
         + '<span style="text-align:right;color:var(--green)">¥' + r.income.toFixed(0) + '</span>'
-        + '<span style="text-align:right">¥' + r.out.toFixed(0) + '<div style="font-size:9px;color:var(--muted-2);font-weight:400">记' + (typeof getMonthCashOutParts === 'function' ? getMonthCashOutParts(r.month).expense.toFixed(0) : '?') + ' 采' + (typeof getMonthCashOutParts === 'function' ? getMonthCashOutParts(r.month).purchase.toFixed(0) : '?') + ' 特' + (typeof getMonthCashOutParts === 'function' ? getMonthCashOutParts(r.month).special.toFixed(0) : '?') + '</div></span>'
+        + '<span style="text-align:right">¥' + r.out.toFixed(0) + '<div style="font-size:9px;color:var(--muted-2);font-weight:400">记' + rp.expense.toFixed(0) + ' 采' + rp.purchase.toFixed(0) + ' 分' + rp.installment.toFixed(0) + ' 特' + rp.special.toFixed(0) + '</div></span>'
         + '<span style="text-align:right;font-weight:700;color:' + rc + '">¥' + r.saved.toFixed(0) + '</span>'
         + '</div>';
     });

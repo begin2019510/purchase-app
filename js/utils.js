@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.4.5";
+const APP_VERSION = "3.4.6";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.4.6',date:'2026-12-24',items:['审计 P0 修复：本月总支出与存下统一计入一般分期月供，覆盖统计/记账/存下/仪表盘及全部历史月份；存下按「收入−日常记账−采购直购−分期月供−特批净现金」计算，审计新增总支出恒等式校验，仪表盘不再重复加月供']},
   {v:'3.4.5',date:'2026-12-23',items:['底部 Liquid Glass 标签栏按 Apple HIG 校准：降低玻璃不透明度与饱和度、收敛顶部高光和选中胶囊光晕，选中标签改为强调色 650 字重；胶囊左右 16px / 底部 12px、同心圆角 28/22，并新增系统「增强对比度」适配']},
   {v:'3.4.4',date:'2026-12-22',items:['AI 支出分析新增「工具调用详情」：报告和追问回复里可展开查看每次只读 queries 的命令、成功/失败状态与返回内容预览，可随时折叠；报告详情开关会记住']},
   {v:'3.4.3',date:'2026-12-22',items:['AI 支出分析报告新增「收起/展开」按钮：收起点后仅保留报告标题信息和两行摘要，不再占满统计页；收起状态会记住，重新生成报告时自动展开']},
