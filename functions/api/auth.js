@@ -46,9 +46,9 @@ async function serverAuth(env, action, body, request, authUserHeader) {
 }
 
 // CF 仍是唯一 JWT 签发方：服务端只负责校验账号密码/刷新令牌，这里换发 CF 自己的 token
-async function cfSession(username, refreshToken, JWT_SECRET) {
+async function cfSession(username, refreshToken, JWT_SECRET, isAdmin) {
   const token = await createJWT({ username }, JWT_SECRET, 24);
-  return { ok: true, token, refreshToken, username };
+  return { ok: true, token, refreshToken, username, isAdmin: isAdmin === true || username === 'admin' };
 }
 
 async function cfUserPayload(request, env) {
@@ -80,7 +80,7 @@ async function handleMysqlSession(action, body, request, env, KV, JWT_SECRET, co
   const sr = await serverAuth(env, action, body, request);
   const d = sr.data || {};
   if (sr.status >= 200 && sr.status < 300 && d.ok && d.username) {
-    return json(await cfSession(d.username, d.refreshToken, JWT_SECRET), 200, cors);
+    return json(await cfSession(d.username, d.refreshToken, JWT_SECRET, d.isAdmin), 200, cors);
   }
   // 配置错误（凭证不全）必须原样返回：既不回落 KV，也不伪装成可重试的服务端 5xx 兜底
   if (sr.configError) return json(sr.data, sr.status, cors);
@@ -286,6 +286,16 @@ export async function onRequest(context) {
       if (action === 'register' || action === 'login' || action === 'refresh') {
         return await handleMysqlSession(action, body, request, env, KV, JWT_SECRET, cors);
       }
+      if (action === 'verify') {
+        const payload = await cfUserPayload(request, env);
+        if (!payload) return json({ error: 'Token无效或已过期' }, 401, cors);
+        // 从 MySQL 读取最新 is_admin；服务端异常时回退到按用户名判定，避免误锁登录
+        try {
+          const sr = await serverAuth(env, 'verify', body, request, payload.username);
+          if (sr.status >= 200 && sr.status < 300 && sr.data && sr.data.ok) return json(sr.data, 200, cors);
+        } catch (e) {}
+        return json({ ok: true, username: payload.username, isAdmin: payload.username === 'admin' }, 200, cors);
+      }
       // 修改密码：服务端验旧密并换发 refresh；CF 仍是 JWT 签发方，成功后换发自己的 token
       if (action === 'change-password') {
         const payload = await cfUserPayload(request, env);
@@ -299,7 +309,7 @@ export async function onRequest(context) {
             await KV.put('pwd_changed:' + d.username, String(nowSec), { expirationTtl: 40 * 24 * 3600 });
             await deleteAllRefreshTokens(KV, d.username);
           } catch (e) { console.error('pwd_changed mark failed:', e && e.message); }
-          return json(await cfSession(d.username, d.refreshToken, JWT_SECRET), 200, cors);
+          return json(await cfSession(d.username, d.refreshToken, JWT_SECRET, d.isAdmin), 200, cors);
         }
         return json(d, sr.status, cors);
       }
@@ -314,7 +324,7 @@ export async function onRequest(context) {
         const sr = await serverAuth(env, action, body, request);
         const d = sr.data || {};
         if (sr.status >= 200 && sr.status < 300 && d.ok && d.username) {
-          return json(await cfSession(d.username, d.refreshToken, JWT_SECRET), 200, cors);
+          return json(await cfSession(d.username, d.refreshToken, JWT_SECRET, d.isAdmin), 200, cors);
         }
         return json(d, sr.status, cors);
       }
