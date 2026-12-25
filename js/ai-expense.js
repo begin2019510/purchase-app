@@ -582,6 +582,11 @@ function aixFindProposal(id) {
   return null;
 }
 
+function aixFmtDateTime(v) {
+  var s = String(v || '').trim();
+  return s ? s.replace('T', ' ').slice(0, 16) : '';
+}
+
 function aixProposalsHtml(m) {
   if (!m || !Array.isArray(m.proposals) || !m.proposals.length) return '';
   var html = '';
@@ -599,7 +604,7 @@ function aixProposalsHtml(m) {
       + '<div class="aix-prop-grid">'
       + '<div><span>类型</span><b>' + esc(pl.type || '支出') + '</b></div>'
       + '<div><span>金额</span><b>' + esc('¥' + Number(pl.amount || 0).toFixed(2)) + '</b></div>'
-      + '<div><span>日期</span><b>' + esc(pl.date || '') + '</b></div>'
+      + '<div><span>日期时间</span><b>' + esc(aixFmtDateTime(pl.date) || '') + '</b></div>'
       + '<div><span>分类</span><b>' + esc(pl.category || '其他') + '</b></div>'
       + (pl.note ? '<div class="wide"><span>备注</span><b>' + esc(pl.note) + '</b></div>' : '')
       + (pl.projectId ? '<div class="wide"><span>关联项目</span><b>' + esc(pl.projectId) + '</b></div>' : '')
