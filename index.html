@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-version" content="3.4.8">
+<meta name="app-version" content="3.4.9">
 <title>个人管家</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#f5f6fa">
@@ -13,15 +13,15 @@
 <meta name="apple-mobile-web-app-title" content="个人管家">
 <link rel="apple-touch-icon" href="icon-180.png" sizes="180x180">
 <style>html,body{background:#f5f6fa}body.dark{background:#000}@media(prefers-color-scheme:dark){html:not(.light){background:#000}}</style>
-<link rel="stylesheet" href="theme.css?v=3.4.8">
-<link rel="stylesheet" href="ui-refresh.css?v=3.4.8">
-<link rel="stylesheet" href="special-budget.css?v=3.4.8">
-<link rel="stylesheet" href="exercises.css?v=3.4.8">
-<link rel="stylesheet" href="ai-expense.css?v=3.4.8">
+<link rel="stylesheet" href="theme.css?v=3.4.9">
+<link rel="stylesheet" href="ui-refresh.css?v=3.4.9">
+<link rel="stylesheet" href="special-budget.css?v=3.4.9">
+<link rel="stylesheet" href="exercises.css?v=3.4.9">
+<link rel="stylesheet" href="ai-expense.css?v=3.4.9">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="3.4.8">
-<script src="js/sortable.min.js?v=3.4.8" defer></script>
+<meta http-equiv="Expires" content="3.4.9">
+<script src="js/sortable.min.js?v=3.4.9" defer></script>
 </head>
 <body>
 <!-- 开屏：加载期间显示随机每日小贴士；关键数据就绪且 ≥1.2s 后淡出（点按可跳过，4.5s 兜底） -->
@@ -111,7 +111,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 </script>
 <script>
 (function(){
-  var V='3.4.8';
+  var V='3.4.9';
   try{ sessionStorage.setItem('app_ver',V); }catch(e){}
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(function(reg){
@@ -280,6 +280,11 @@ body.dark #splash{background:#000;color:#e8e8ea}
       <div class="settings-item" id="settingsItemAi" style="display:none" onclick="settingsAction('ai')">
         <div class="settings-icon">🤖</div>
         <div class="settings-label">AI 助手</div>
+        <div class="settings-arrow">›</div>
+      </div>
+      <div class="settings-item" id="settingsItemKb" style="display:none" onclick="settingsAction('kb')">
+        <div class="settings-icon">📚</div>
+        <div class="settings-label">连接知识库（KB）</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('agent')">
@@ -753,27 +758,28 @@ body.dark #splash{background:#000;color:#e8e8ea}
       <div id="todoDetailBody"></div>
     </div>
   </div>
-<script src="js/utils.js?v=3.4.8" defer></script>
-<script src="js/auth.js?v=3.4.8" defer></script>
-<script src="js/api.js?v=3.4.8" defer></script>
-<script src="js/stats.js?v=3.4.8" defer></script>
-<script src="js/expense.js?v=3.4.8" defer></script>
-<script src="js/savings.js?v=3.4.8" defer></script>
-<script src="js/needs.js?v=3.4.8" defer></script>
-<script src="js/special-budget.js?v=3.4.8" defer></script>
-<script src="js/pivot.js?v=3.4.8" defer></script>
-<script src="js/dashboard.js?v=3.4.8" defer></script>
-<script src="js/audit.js?v=3.4.8" defer></script>
-<script src="js/items.js?v=3.4.8" defer></script>
-<script src="js/claude.js?v=3.4.8" defer></script>
-<script src="js/ai-expense.js?v=3.4.8" defer></script>
-<script src="js/budget.js?v=3.4.8" defer></script>
-<script src="js/todomodule.js?v=3.4.8" defer></script>
-  <script src="js/project.js?v=3.4.8" defer></script>
-  <script src="js/tracker.js?v=3.4.8" defer></script>
-<script src="js/app.js?v=3.4.8" defer></script>
-<script src="js/globalsearch.js?v=3.4.8" defer></script>
-<script src="js/exercises.js?v=3.4.8" defer></script>
+<script src="js/utils.js?v=3.4.9" defer></script>
+<script src="js/auth.js?v=3.4.9" defer></script>
+<script src="js/api.js?v=3.4.9" defer></script>
+<script src="js/stats.js?v=3.4.9" defer></script>
+<script src="js/expense.js?v=3.4.9" defer></script>
+<script src="js/savings.js?v=3.4.9" defer></script>
+<script src="js/needs.js?v=3.4.9" defer></script>
+<script src="js/special-budget.js?v=3.4.9" defer></script>
+<script src="js/pivot.js?v=3.4.9" defer></script>
+<script src="js/dashboard.js?v=3.4.9" defer></script>
+<script src="js/audit.js?v=3.4.9" defer></script>
+<script src="js/items.js?v=3.4.9" defer></script>
+<script src="js/claude.js?v=3.4.9" defer></script>
+<script src="js/ai-expense.js?v=3.4.9" defer></script>
+<script src="js/kb-link.js?v=3.4.9" defer></script>
+<script src="js/budget.js?v=3.4.9" defer></script>
+<script src="js/todomodule.js?v=3.4.9" defer></script>
+  <script src="js/project.js?v=3.4.9" defer></script>
+  <script src="js/tracker.js?v=3.4.9" defer></script>
+<script src="js/app.js?v=3.4.9" defer></script>
+<script src="js/globalsearch.js?v=3.4.9" defer></script>
+<script src="js/exercises.js?v=3.4.9" defer></script>
 
 
 
@@ -905,6 +911,62 @@ body.dark #splash{background:#000;color:#e8e8ea}
     </div>
     <div class="btn-row" style="margin-top:14px">
       <button class="btn btn-secondary" onclick="closeWorkModeLink()">关闭</button>
+    </div>
+  </div>
+</div>
+<!-- 连接知识库（KB）弹窗（管理员） -->
+<div class="modal-overlay" id="kbOverlay" onclick="if(event.target===this)closeKbLink()">
+  <div class="modal" style="max-width:440px;max-height:86vh;overflow-y:auto;-webkit-overflow-scrolling:touch">
+    <h2>📚 连接知识库（KB）</h2>
+    <div style="font-size:13px;line-height:1.7;color:var(--muted);margin-bottom:12px">
+      给外部 agent（Claude Code、Codex、WorkBuddy、CodeBuddy 或其他 Skill agent）只读查询统一知识库，不需要登录服务器执行命令。<br>
+      填写名称与授权范围后，可生成<strong>一次性安装链接</strong>（自动装 skill + 轻量 sh/curl CLI），或<strong>直接 MCP 配置</strong>（客户端原生支持时零本地进程）。
+    </div>
+    <label style="font-size:13px;font-weight:700;display:block;margin:0 0 6px">Agent 名称</label>
+    <input id="kbLabel" type="text" maxlength="60" placeholder="如 codex、workbuddy（默认 agent）" autocomplete="off" style="width:100%;box-sizing:border-box;font-size:15px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);margin-bottom:12px">
+    <label style="font-size:13px;font-weight:700;display:block;margin:0 0 6px">授权范围（只读；最小权限只勾选需要的）</label>
+    <div style="display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;margin-bottom:12px">
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-kb-scope="app" checked> app（App 知识）</label>
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-kb-scope="personal" checked> personal（个人）</label>
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-kb-scope="work"> work（工作）</label>
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-kb-scope="notes"> notes（笔记）</label>
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-kb-scope="archive"> archive（归档）</label>
+    </div>
+    <div style="background:var(--bg);border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.7;color:var(--muted);margin-bottom:12px">
+      · 不需要也不会索取你的 App 密码<br>
+      · 每个 agent 独立只读凭据，可单独吊销（agent 端 kb-remote logout，或服务器 kb token revoke）<br>
+      · 安装链接 10 分钟内有效、只能使用一次；生成内容只显示一次
+    </div>
+    <div id="kbError" style="color:var(--red);font-size:13px;margin-bottom:10px"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-primary" id="kbLinkBtn" style="flex:1" onclick="createKbLink()">生成安装链接</button>
+      <button class="btn btn-secondary" id="kbMcpBtn" style="flex:1" onclick="createKbMcpConfig()">生成 MCP 配置</button>
+    </div>
+    <div id="kbLinkResult" style="display:none;margin-top:14px">
+      <label style="font-size:13px;font-weight:700;display:block;margin:0 0 6px">发给 agent 的一句话（含 skill 与安装命令）</label>
+      <textarea id="kbInstallPrompt" readonly rows="4" onclick="this.select()" style="width:100%;box-sizing:border-box;font-size:12px;line-height:1.6;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);resize:none;word-break:break-all"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn btn-primary" style="flex:1" onclick="kbCopyField('kbInstallPrompt','已复制，请立即发给 agent')">复制发给 agent</button>
+        <button class="btn btn-secondary" style="flex:1" onclick="kbCopyField('kbInstallUrl','安装链接已复制')">复制链接</button>
+      </div>
+      <div id="kbLinkExp" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
+      <label style="font-size:13px;font-weight:700;display:block;margin:12px 0 6px">安装链接（只显示一次）</label>
+      <input id="kbInstallUrl" readonly onclick="this.select()" style="width:100%;box-sizing:border-box;font-size:12px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text)">
+      <label style="font-size:13px;font-weight:700;display:block;margin:12px 0 6px">直接运行命令（可选）</label>
+      <textarea id="kbInstallCmd" readonly rows="2" onclick="this.select()" style="width:100%;box-sizing:border-box;font-size:12px;line-height:1.6;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);resize:none;word-break:break-all"></textarea>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">脚本仅用 POSIX sh + curl（无需 Node），自动探测 Claude Code / Codex / WorkBuddy / CodeBuddy 等 skill 目录并装到通用 <code>~/.agents/skills/kb</code>；任意其他 agent 可在命令末尾加 <code>--skill-dir &lt;目录&gt;</code>。</div>
+    </div>
+    <div id="kbMcpResult" style="display:none;margin-top:14px">
+      <label style="font-size:13px;font-weight:700;display:block;margin:0 0 6px">MCP 配置（含只读 token，只显示一次）</label>
+      <textarea id="kbMcpConfig" readonly rows="10" onclick="this.select()" style="width:100%;box-sizing:border-box;font-size:12px;line-height:1.5;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);resize:vertical;word-break:break-all"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn btn-primary" style="flex:1" onclick="kbCopyField('kbMcpConfig','MCP 配置已复制，请妥善保存')">复制 MCP 配置</button>
+      </div>
+      <div id="kbMcpInfo" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">适用于原生支持 Streamable HTTP MCP 的客户端（如合并到 WorkBuddy <code>~/.workbuddy/mcp.json</code> 的 <code>mcpServers</code>，或 Claude Code <code>claude mcp add</code>）。此方式不装 CLI、不启动本地子进程（零本地内存开销）；不要把含 token 的配置发到聊天或日志。</div>
+    </div>
+    <div class="btn-row" style="margin-top:14px">
+      <button class="btn btn-secondary" onclick="closeKbLink()">关闭</button>
     </div>
   </div>
 </div>

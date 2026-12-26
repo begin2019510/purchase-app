@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.4.8";
+const APP_VERSION = "3.4.9";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.4.9',date:'2026-12-26',items:['设置新增「连接知识库（KB）」（仅管理员）：在 App 内直接生成外部 agent 一次性安装链接或 MCP 配置，不用登录服务器执行命令，也不用手动复制 token','安装 skill 不再绑定 Claude：自动适配 Claude Code / Codex / WorkBuddy / WorkBuddy Code / CodeBuddy / 通用 ~/.agents/skills，也支持自定义目录；提供纯 sh+curl 的只读 CLI（不依赖 Node，降低外部 agent 内存压力），并支持原生远程 MCP 零本地进程接入']},
   {v:'3.4.8',date:'2026-12-25',items:['AI 代记账修复：草稿日期时间改为 YYYY-MM-DDTHH:mm（不再只存 00:00），对话会带入当前北京时间；说早餐/午餐/晚餐等餐次时自动推断 08:00/12:00/18:00 等常见时间，多餐拆成多条草稿，草稿卡片显示日期时间']},
   {v:'3.4.7',date:'2026-12-24',items:['AI 升级为 App 专属助手（仅管理员可见）：服务器知识库支持向量 + 关键词混合检索，可读取采购需求、特殊预算、项目、待办、审计等实时数据','新增 AI 代记账：模型只生成待确认草稿，必须由你点「确认记账」才通过现有记账接口写入，不自动保存','采购需求详情、特殊预算申请详情新增「🤖 AI 评审」：按知识库规则输出支持/谨慎支持/不建议/信息不足、评分、依据、风险与建议，只读不自动审批','聊天与评审均可展开只读查询详情；非管理员账号完全看不到 AI 入口且服务端 /api/ai/* 返回 403']},
   {v:'3.4.6',date:'2026-12-24',items:['审计 P0 修复：本月总支出与存下统一计入一般分期月供，覆盖统计/记账/存下/仪表盘及全部历史月份；存下按「收入−日常记账−采购直购−分期月供−特批净现金」计算，审计新增总支出恒等式校验，仪表盘不再重复加月供']},

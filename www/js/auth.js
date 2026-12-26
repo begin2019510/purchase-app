@@ -3,8 +3,8 @@ function getPin(){return localStorage.getItem('auth_token')||''}
 function setPin(p){localStorage.setItem('auth_token',p)}
 function getRefreshToken(){return localStorage.getItem('refresh_token')||''}
 function setRefreshToken(t){localStorage.setItem('refresh_token',t)}
-function authStoreUser(d){if(!d)return;if(d.username)localStorage.setItem('auth_user',d.username);try{localStorage.setItem('auth_is_admin',(d.isAdmin===true||d.username==='admin')?'1':'0')}catch(e){}if(typeof claudeSyncAdminVis==='function')claudeSyncAdminVis();if(typeof aiSyncAdminVis==='function')aiSyncAdminVis()}
-function clearTokens(){localStorage.removeItem('auth_token');localStorage.removeItem('refresh_token');localStorage.removeItem('auth_user');try{localStorage.removeItem('auth_is_admin')}catch(e){}clearUserCache();if(typeof claudeSyncAdminVis==='function')claudeSyncAdminVis();if(typeof aiSyncAdminVis==='function')aiSyncAdminVis()}
+function authStoreUser(d){if(!d)return;if(d.username)localStorage.setItem('auth_user',d.username);try{localStorage.setItem('auth_is_admin',(d.isAdmin===true||d.username==='admin')?'1':'0')}catch(e){}if(typeof claudeSyncAdminVis==='function')claudeSyncAdminVis();if(typeof aiSyncAdminVis==='function')aiSyncAdminVis();if(typeof kbSyncAdminVis==='function')kbSyncAdminVis()}
+function clearTokens(){localStorage.removeItem('auth_token');localStorage.removeItem('refresh_token');localStorage.removeItem('auth_user');try{localStorage.removeItem('auth_is_admin')}catch(e){}clearUserCache();if(typeof claudeSyncAdminVis==='function')claudeSyncAdminVis();if(typeof aiSyncAdminVis==='function')aiSyncAdminVis();if(typeof kbSyncAdminVis==='function')kbSyncAdminVis()}
 function clearUserCache(){try{Object.keys(localStorage).forEach(function(k){if(k.indexOf('cache_')===0)localStorage.removeItem(k)})}catch(e){}}
 function setAuthLocked(on){
   var s=document.getElementById('authScreen');
