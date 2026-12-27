@@ -246,7 +246,7 @@ function renderStats() { console.log('renderStats START');
   if(!_reps.length&&window._myReport&&window._myReport.data)_reps.push(window._myReport); // 兼容旧缓存
   if(!_reps.length){
     html += '<div class="stats-section" style="margin-bottom:12px;opacity:.75">'
-      + '<div style="font-size:13px;font-weight:600">周报 / 月报</div>'
+      + '<div style="font-size:13px;font-weight:700">📊 周报 / 月报</div>'
       + '<div style="font-size:12px;color:var(--muted);margin-top:6px">每段周结束及每月1日晚8点后生成，生成后此处可查看并自动弹窗</div></div>';
   }
   _reps.forEach(function(rep){
@@ -256,11 +256,11 @@ function renderStats() { console.log('renderStats START');
     var _dc=_d.deltaGood===true?'var(--green)':_d.deltaGood===false?'var(--red)':'var(--muted)';
     html += '<article class="stats-section report-card" data-period="'+_period+'" role="button" tabindex="0" aria-label="查看'+(_period==='weekly'?'周报':'月报')+'详情" onclick="openReportModal(this.dataset.period)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openReportModal(this.dataset.period)}">'
       + '<div style="display:flex;justify-content:space-between;align-items:center">'
-      + '<div style="font-size:13px;font-weight:600">'+(_period==='weekly'?'周报':'月报')
+      + '<div style="font-size:13px;font-weight:700">📊 '+(_period==='weekly'?'周报':'月报')
       + ' <span style="font-weight:400;font-size:11px;color:var(--muted);margin-left:4px">'+esc(_d.rangeText||'')+'</span></div>'
       + '<span style="font-size:12px;color:var(--pri);font-weight:700">查看详情 ›</span></div>'
       + '<div style="display:flex;align-items:baseline;gap:10px;margin-top:8px">'
-      + '<span class="a-num" style="font-size:24px;font-weight:600;letter-spacing:-.5px">¥'+Number(_d.total||0).toLocaleString('zh-CN')+'</span>'
+      + '<span class="a-num" style="font-size:26px;font-weight:900;letter-spacing:-.8px">¥'+Number(_d.total||0).toLocaleString('zh-CN')+'</span>'
       + '<span style="font-size:13px;font-weight:700;color:'+_dc+'">较'+esc(_d.prevLabel||'')+' '+esc(_d.deltaText||'')+'</span>'
       + '</div></article>';
   });
@@ -276,14 +276,14 @@ function renderStats() { console.log('renderStats START');
 
   // ===== 审计入口（勾稽对账 · 差异定位 · 变更留痕）=====
   html += '<div class="pv-entry dash-entry" onclick="openAudit()" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openAudit()}" aria-label="打开审计">'
-    + '<div class="pv-entry-icon" aria-hidden="true">'+uiIcon('list')+'</div>'
+    + '<div class="pv-entry-icon">🛡️</div>'
     + '<div class="pv-entry-main"><div class="pv-entry-title">审计</div>'
     + '<div class="pv-entry-sub">勾稽对账差异为 0；差在哪逐项核对；动过什么全程留痕</div></div>'
     + '<div class="pv-entry-arrow">打开 ›</div></div>';
 
   // ===== 仪表盘入口（飞书式 KPI + 可自定义图卡）=====
   html += '<div class="pv-entry dash-entry" onclick="openDashboard()" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openDashboard()}" aria-label="打开仪表盘">'
-    + '<div class="pv-entry-icon" aria-hidden="true">'+uiIcon('chart')+'</div>'
+    + '<div class="pv-entry-icon">📈</div>'
     + '<div class="pv-entry-main"><div class="pv-entry-title">仪表盘</div>'
     + '<div class="pv-entry-sub">KPI 总览 + 可自定义图卡，一目了然</div></div>'
     + '<div class="pv-entry-arrow">打开 ›</div></div>';
@@ -300,7 +300,7 @@ function renderStats() { console.log('renderStats START');
     if (s < dsDay) s = dsDay;
     if (s > e) { s = e < dsDay ? dsDay : e; if (s > e) s = e; }
     html += '<div class="stats-section" style="margin-bottom:12px">'
-      + '<div style="font-size:13px;font-weight:700;margin-bottom:8px">自定义区间小结 <span style="font-weight:400;font-size:11px;color:var(--muted-2)">只计 ' + dsDay + ' 起</span></div>'
+      + '<div style="font-size:13px;font-weight:700;margin-bottom:8px">📅 自定义区间小结 <span style="font-weight:400;font-size:11px;color:var(--muted-2)">只计 ' + dsDay + ' 起</span></div>'
       + '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">'
       + '<div class="form-group" style="flex:1;min-width:120px;margin:0"><label>从</label>'
       + '<input type="date" id="rangeFrom" value="' + esc(s) + '" min="' + dsDay + '" max="' + today + '"></div>'
@@ -325,16 +325,16 @@ function renderStats() { console.log('renderStats START');
     // Header: total budget
     html += '<div class="budget-waterfall-header">';
     html += '<div class="budget-waterfall-title">' + monthName + '预算总池'
-      + '<button type="button" onclick="App.budget.openBudgetHistory()" style="margin-left:6px;padding:3px 8px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--pri);font-size:11px;font-weight:700;cursor:pointer">历史</button></div>';
+      + '<button type="button" onclick="App.budget.openBudgetHistory()" style="margin-left:6px;padding:3px 8px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--pri);font-size:11px;font-weight:700;cursor:pointer">📜 历史</button></div>';
     html += '<div class="budget-waterfall-big" data-animate-num="' + pool.totalBudget + '">\u00a50</div>';
     html += '</div>';
     // Deduction rows
     html += '<div class="budget-deductions">';
     if (pool.fixedDeduction > 0) {
-      html += '<div class="budget-deduction-row"><span>固定支出</span><span style="color:var(--orange);font-weight:700">-\u00a5' + pool.fixedDeduction.toFixed(0) + '</span></div>';
+      html += '<div class="budget-deduction-row"><span>📌 固定支出</span><span style="color:var(--orange);font-weight:700">-\u00a5' + pool.fixedDeduction.toFixed(0) + '</span></div>';
     }
     if (pool.installmentDeduction > 0) {
-      html += '<div class="budget-deduction-row"><span>分期还款</span><span style="color:#8b5cf6;font-weight:700">-\u00a5' + pool.installmentDeduction.toFixed(0) + '</span></div>';
+      html += '<div class="budget-deduction-row"><span>📦 分期还款</span><span style="color:#8b5cf6;font-weight:700">-\u00a5' + pool.installmentDeduction.toFixed(0) + '</span></div>';
     }
     html += '</div>';
     // Divider
@@ -357,20 +357,20 @@ function renderStats() { console.log('renderStats START');
     // Detail cards：一般一组（采/记/一般剩余）；特批只单独一行进统计，不参与剩余、无「合计剩余」
     const remColor = generalRemaining >= 0 ? "var(--green)" : "var(--red)";
     html += '<div class="budget-detail-cards">';
-    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">采购</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + pool.directPurchaseSpend.toFixed(0) + '</div></div>';
-    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">记账</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + pool.expenseSpend.toFixed(0) + '</div></div>';
-    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">一般剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + remColor + '">¥' + generalRemaining.toFixed(0) + '</div></div>';
+    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🛒 采购</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + pool.directPurchaseSpend.toFixed(0) + '</div></div>';
+    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">💰 记账</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + pool.expenseSpend.toFixed(0) + '</div></div>';
+    html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🏷️ 一般剩余</div><div style="font-size:18px;font-weight:800;margin-top:4px;color:' + remColor + '">¥' + generalRemaining.toFixed(0) + '</div></div>';
     html += '</div>';
     html += '<div style="font-size:10px;color:var(--muted-2);margin-top:6px;text-align:center">一般剩余 = 可用池 − 采 − 记（不扣特批）</div>';
     if (specialSpend) {
       html += '<div class="budget-detail-cards" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">';
-      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">特批净现金</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + specialSpend.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">单独统计 · 不占一般剩余</div></div>';
+      html += '<div class="budget-detail-card"><div style="font-size:11px;color:var(--muted)">🧾 特批净现金</div><div style="font-size:18px;font-weight:800;margin-top:4px">¥' + specialSpend.toFixed(0) + '</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">单独统计 · 不占一般剩余</div></div>';
       html += '</div>';
     }
     // 本月总支出：直购+分期月供+记账+特批（花了多少钱；不是剩余，不与一般池混扣）
     const cashOutTotal = pool.directPurchaseSpend + pool.installmentDeduction + pool.expenseSpend + specialSpend;
     html += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">'
-      + '<div><div style="font-size:12px;font-weight:700">本月总支出</div>'
+      + '<div><div style="font-size:12px;font-weight:700">💸 本月总支出</div>'
       + '<div style="font-size:10px;color:var(--muted-2);margin-top:2px">采 ¥' + pool.directPurchaseSpend.toFixed(0)
       + ' + 分期 ¥' + pool.installmentDeduction.toFixed(0)
       + ' + 记 ¥' + pool.expenseSpend.toFixed(0)
@@ -388,7 +388,7 @@ function renderStats() { console.log('renderStats START');
     const _curColor = _curSaved == null ? 'var(--text)' : (_curSaved >= 0 ? 'var(--green)' : 'var(--red)');
     const _cumColor = _sav.saved >= 0 ? 'var(--green)' : 'var(--red)';
     html += '<div class="stats-section" style="margin-bottom:12px">'
-      + '<div class="stats-section-title">存下 <span style="font-weight:400;font-size:11px;color:var(--muted)">收入 − 各项支出 · 自 ' + SAVINGS_START + '</span></div>'
+      + '<div class="stats-section-title">🏦 存下 <span style="font-weight:400;font-size:11px;color:var(--muted)">收入 − 各项支出 · 自 ' + SAVINGS_START + '</span></div>'
       + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">'
       + '<div style="flex:1;min-width:100px;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">本月收入</div><div style="font-size:20px;font-weight:800;margin-top:2px;color:var(--green)">¥' + _curIn.toFixed(0) + '</div></div>'
       + '<div style="flex:1;min-width:100px;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">本月存下</div><div style="font-size:20px;font-weight:800;margin-top:2px;color:' + _curColor + '">' + (_curSaved == null ? '—' : '¥' + _curSaved.toFixed(0)) + '</div></div>'
@@ -418,8 +418,8 @@ function renderStats() { console.log('renderStats START');
   }
   // Tab 切换
   html += `<div class="stats-tabs">
-    <div class="stats-tab active" id="statsTabPurchase" onclick="switchStatsTab('purchase')">采购</div>
-    <div class="stats-tab" id="statsTabExpense" onclick="switchStatsTab('expense')">记账</div>
+    <div class="stats-tab active" id="statsTabPurchase" onclick="switchStatsTab('purchase')">🛒 采购</div>
+    <div class="stats-tab" id="statsTabExpense" onclick="switchStatsTab('expense')">💰 记账</div>
   </div>`;
 
   // ===== 采购 =====
@@ -437,7 +437,7 @@ function renderStats() { console.log('renderStats START');
   if (installmentItems.length > 0) {
     const instTotalPrice = installmentItems.reduce((s, i) => s + (Number(i['单价']) || 0) * (Number(i['数量']) || 1), 0);
     const instMonthAmt = installmentItems.reduce((s, i) => s + getItemMonthInstallmentAmount(i, thisMonth), 0);
-    html += '<div class="stats-section" style="margin-bottom:12px"><div class="stats-section-title">分期采购 <span style="font-weight:400;font-size:11px;color:var(--muted)">（一般预算 · 大额特批不在此）</span></div>';
+    html += '<div class="stats-section" style="margin-bottom:12px"><div class="stats-section-title">📦 分期采购 <span style="font-weight:400;font-size:11px;color:var(--muted)">（一般预算 · 大额特批不在此）</span></div>';
     html += '<div style="display:flex;gap:12px;margin-bottom:10px">';
     html += '<div style="flex:1;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">本月还款商品</div><div style="font-size:20px;font-weight:800;margin-top:4px">' + installmentItems.length + '件</div></div>';
     html += '<div style="flex:1;text-align:center;padding:10px;background:var(--bg);border-radius:10px"><div style="font-size:11px;color:var(--muted)">商品总价</div><div style="font-size:20px;font-weight:800;margin-top:4px">¥' + instTotalPrice.toFixed(0) + '</div></div>';
@@ -466,7 +466,7 @@ function renderStats() { console.log('renderStats START');
   if (pCatEntries.length || pPlatEntries.length) {
     html += `<div class="stats-row">`;
     if (pCatEntries.length) {
-      html += `<div class="stats-section"><div class="stats-section-title">分类</div>`;
+      html += `<div class="stats-section"><div class="stats-section-title">📂 分类</div>`;
       const maxVal = pCatEntries[0][1];
       pCatEntries.slice(0, 5).forEach(([l, v]) => {
         const pct = (v / maxVal * 100).toFixed(0);
@@ -475,7 +475,7 @@ function renderStats() { console.log('renderStats START');
       html += `</div>`;
     }
     if (pPlatEntries.length) {
-      html += `<div class="stats-section"><div class="stats-section-title">平台</div>`;
+      html += `<div class="stats-section"><div class="stats-section-title">🏪 平台</div>`;
       const maxVal = pPlatEntries[0][1];
       pPlatEntries.slice(0, 5).forEach(([l, v]) => {
         const pct = (v / maxVal * 100).toFixed(0);
@@ -490,7 +490,7 @@ function renderStats() { console.log('renderStats START');
   if (needsList.length) {
     const colors = { '对比中': 'var(--blue)', '已定点': '#8b5cf6', '已完成': 'var(--green)', '已取消': '#6b7280' };
     const totalItems = needsList.length;
-    html += `<div class="stats-section"><div class="stats-section-title">状态分布</div>`;
+    html += `<div class="stats-section"><div class="stats-section-title">📋 状态分布</div>`;
     html += `<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;margin-bottom:10px">`;
     Object.entries(statusMap).forEach(([s, n]) => {
       html += `<div style="width:${(n/totalItems*100).toFixed(1)}%;background:${colors[s]||'var(--muted)'}" title="${s}: ${n}件"></div>`;
@@ -519,7 +519,7 @@ function renderStats() { console.log('renderStats START');
     const dayMax = Math.max(...dailyData.map(d => d.value));
     const dayAvg = dailyData.reduce((s, d) => s + d.value, 0) / Math.max(dailyData.filter(d => d.value > 0).length, 1);
     html += `<div class="stats-section">
-      <div class="stats-section-title">每日支出 <span style="float:right;font-weight:400;font-size:11px">最高 ¥${dayMax.toFixed(0)} · 日均 ¥${dayAvg.toFixed(0)}</span></div>
+      <div class="stats-section-title">📉 每日支出 <span style="float:right;font-weight:400;font-size:11px">最高 ¥${dayMax.toFixed(0)} · 日均 ¥${dayAvg.toFixed(0)}</span></div>
       ${lineChart(dailyData, { color: '#ef4444', height: (window.innerWidth > 768) ? 280 : 140 })}
     </div>`;
   }
@@ -529,7 +529,7 @@ function renderStats() { console.log('renderStats START');
   if (eCatEntries.length || weekData.some(d => d.value > 0)) {
     html += `<div class="stats-row">`;
     if (eCatEntries.length) {
-      html += `<div class="stats-section"><div class="stats-section-title">支出分类</div>`;
+      html += `<div class="stats-section"><div class="stats-section-title">📂 支出分类</div>`;
       const maxCat = eCatEntries[0][1];
       eCatEntries.slice(0, 5).forEach(([l, v]) => {
         const pct = (v / maxCat * 100).toFixed(0);
@@ -538,7 +538,7 @@ function renderStats() { console.log('renderStats START');
       html += `</div>`;
     }
     if (weekData.some(d => d.value > 0)) {
-      html += `<div class="stats-section"><div class="stats-section-title">每周</div>${barChartV(weekData.map((d, i) => ({ ...d, label: 'W' + (i + 1), color: `hsl(${220 + i * 30}, 70%, 60%)` })), { height: (window.innerWidth > 768) ? 260 : 120 })}</div>`;
+      html += `<div class="stats-section"><div class="stats-section-title">📊 每周</div>${barChartV(weekData.map((d, i) => ({ ...d, label: 'W' + (i + 1), color: `hsl(${220 + i * 30}, 70%, 60%)` })), { height: (window.innerWidth > 768) ? 260 : 120 })}</div>`;
     }
     html += `</div>`;
   }
@@ -870,19 +870,19 @@ function openRangeSummary() {
     const yuan = n => '¥' + Number(n || 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
     let html = '';
     html += '<div style="text-align:center;padding:14px 0 4px">';
-    html += '<div style="font-size:13px;font-weight:700;color:var(--muted);letter-spacing:2px">区间小结</div>';
+    html += '<div style="font-size:13px;font-weight:700;color:var(--muted);letter-spacing:2px">📅 区间小结</div>';
     html += '<div style="font-size:13px;color:var(--muted);margin-top:6px">' + esc(d.from) + ' ~ ' + esc(d.to) + '</div>';
     html += '<div style="font-size:14px;color:var(--muted);margin-top:16px">总支出</div>';
     html += '<div class="report-hero-num" style="margin-top:4px">' + yuan(d.total) + '</div>';
     html += '</div>';
     const hasSpecial = Math.abs(Number(d.specialSum) || 0) > 0.004;
     html += '<div class="report-cells" style="margin:14px 0' + (hasSpecial ? ';grid-template-columns:repeat(4,1fr)' : '') + '">';
-    html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">采购</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + yuan(d.buySum) + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">' + d.buyN + ' 笔</div></div>';
-    html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">日常记账</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + yuan(d.expSum) + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">' + d.expN + ' 笔</div></div>';
+    html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">🛒 采购</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + yuan(d.buySum) + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">' + d.buyN + ' 笔</div></div>';
+    html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">💰 日常记账</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + yuan(d.expSum) + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">' + d.expN + ' 笔</div></div>';
     if (hasSpecial) {
-      html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">特批</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + yuan(d.specialSum) + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">净现金</div></div>';
+      html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">🎯 特批</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + yuan(d.specialSum) + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">净现金</div></div>';
     }
-    html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">合计</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + d.count + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">含采购 ' + d.buyN + ' 笔</div></div>';
+    html += '<div class="report-cell"><div style="font-size:11px;color:var(--muted)">🧾 合计</div><div class="a-num" style="font-size:18px;font-weight:800;margin-top:2px">' + d.count + '</div><div style="font-size:11px;color:var(--muted);margin-top:2px">含采购 ' + d.buyN + ' 笔</div></div>';
     html += '</div>';
 
     if (d.topCats.length) {

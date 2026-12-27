@@ -586,7 +586,7 @@ function renderPurchase(){
   }
   const listEl=document.getElementById('list');
   if(batchMode)listEl.classList.add('batch-mode');else listEl.classList.remove('batch-mode');
-  if(!sorted.length){listEl.classList.remove('anim-stagger');listEl.dataset.enter='0';listEl.dataset.entered='1';listEl.innerHTML='<div class="empty"><div class="icon">'+uiIcon('inbox')+'</div>暂无采购需求<br>点右下角 + 提交需求</div>';return}
+  if(!sorted.length){listEl.classList.remove('anim-stagger');listEl.dataset.enter='0';listEl.dataset.entered='1';listEl.innerHTML='<div class="empty"><div class="icon">📦</div>暂无采购需求<br>点右下角 + 提交需求</div>';return}
   let html=virtualNeeds.length?renderVirtualFolder(virtualNeeds):'';
   // 实体采购按创建月分组；分区 ¥ = 组内 ACTIVE_BUY 子单入账合计（虚拟金额在文件夹内按月审计）
   const groups={};normalNeeds.forEach(n=>{const m=(String(n['创建时间']||'').slice(0,7))||'未设置日期';if(!groups[m])groups[m]=[];groups[m].push(n)});
@@ -623,6 +623,7 @@ function renderPurchaseCard(n){
   const trials=(n.orders||[]).filter(o=>o.role==='trial');
   const buyCount=(n.orders||[]).filter(o=>isActiveBuy(o['状态'])).length;
   const colors={'日常护理':'#f472b6','生活用品':'#10b981','食品饮料':'#f59e0b','电子产品':'#8b5cf6','运动装备':'#ef4444','云服务':'#0ea5e9','API':'#8b5cf6','会员':'#f59e0b','软件':'#6366f1'};
+  const icons={'日常护理':'🧴','生活用品':'🏠','食品饮料':'🍕','电子产品':'📱','运动装备':'🏃','云服务':'☁️','API':'🔌','会员':'🎫','软件':'💿','其他':'📦'};
   const pinnedIds=Array.isArray(n['定点供应商IDs'])?n['定点供应商IDs']:[];
   const winnerId=n['定点供应商ID']||pinnedIds[0]||'';
   const winner=winnerId?sups.find(s=>s.id===winnerId):null;
@@ -633,17 +634,17 @@ function renderPurchaseCard(n){
   const mainPrice=needBudgetText(n);
   let meta='<span class="badge badge-'+escAttr(status)+'">'+esc(status)+'</span><span class="cat-badge">'+esc(category)+'</span>';
   if(shown)meta+='<span class="meta-sec">'+esc(shown['谁']||'')+(shown['平台']?'·'+esc(shown['平台']):'')+' · '+fmtY(shown['报价'])+(pinnedIds.length>1?' 等'+pinnedIds.length+'家':'')+'</span>';
-  if(trials.length||buyCount)meta+='<span class="meta-sec">'+(trials.length?'试用'+trials.length:'')+(trials.length&&buyCount?' · ':'')+(buyCount?'入账'+buyCount+'单':'')+'</span>';
-  if(n['虚拟']==='1')meta+='<span class="virtual-chip">'+uiIcon('database')+'虚拟</span>';
+  if(trials.length||buyCount)meta+='<span class="meta-sec">试用'+trials.length+'·入账'+buyCount+'单</span>';
+  if(n['虚拟']==='1')meta+='<span class="virtual-chip">💾 虚拟</span>';
   if(n['历史']==='1')meta+='<span class="cat-badge">历史</span>';
   const quick=n['极速']==='1'?'<span class="quick-badge">极速免审</span>':'';
   // 需求卡不参与 swipe（左滑删除/右滑改状态是旧 items 模型），操作走卡上按钮
   return '<article class="card purchase-card" style="--purchase-accent:'+escAttr(colors[category]||'#64748b')+'" data-id="'+escAttr(id)+'">'
     +quick
     +'<button type="button" class="purchase-card-main" onclick="openDetailModal(\''+escAttr(id)+'\')" aria-label="打开 '+escAttr(n['名称']||'需求')+'">'
-    +'<span class="top"><span class="name">'+esc(n['名称']||'')+'</span>'+(mainPrice?'<span class="price budget-price">'+esc(mainPrice)+'</span>':'')+'</span>'
+    +'<span class="top"><span class="name">'+(icons[category]||'📦')+' '+esc(n['名称']||'')+'</span>'+(mainPrice?'<span class="price budget-price">'+esc(mainPrice)+'</span>':'')+'</span>'
     +'<span class="meta">'+meta+'</span>'
-    +'</button><div class="actions"><button type="button" onclick="event.stopPropagation();openNeedEdit(\''+escAttr(id)+'\')" title="编辑" aria-label="编辑 '+escAttr(n['名称']||'需求')+'">'+uiIcon('pencil')+'</button><button type="button" onclick="event.stopPropagation();deleteNeed(\''+escAttr(id)+'\')" title="删除" aria-label="删除 '+escAttr(n['名称']||'需求')+'">'+uiIcon('trash')+'</button></div></article>';
+    +'</button><div class="actions"><button type="button" onclick="event.stopPropagation();openNeedEdit(\''+escAttr(id)+'\')" title="编辑" aria-label="编辑 '+escAttr(n['名称']||'需求')+'">✏️</button><button type="button" onclick="event.stopPropagation();deleteNeed(\''+escAttr(id)+'\')" title="删除" aria-label="删除 '+escAttr(n['名称']||'需求')+'">🗑️</button></div></article>';
 }
 
 // ===== 虚拟商品文件夹（v3.2.9）=====
@@ -701,7 +702,7 @@ function renderVirtualFolder(vNeeds){
 
   return '<section class="vg-folder" aria-labelledby="vgFolderTitle">'
     +'<button type="button" class="vg-folder-head" aria-expanded="'+(virtualFolderOpen?'true':'false')+'" aria-controls="vgFolderBody" onclick="toggleVirtualFolder()">'
-    +'<span class="vg-folder-icon" aria-hidden="true">'+uiIcon('database')+'</span>'
+    +'<span class="vg-folder-icon" aria-hidden="true">💾</span>'
     +'<span class="vg-folder-title" id="vgFolderTitle">虚拟商品</span>'
     +'<span class="vg-folder-meta"><b>'+count+' 笔</b> · 合计 <span class="vg-folder-total">'+fmtY(total)+'</span>'+(uncounted?'<span class="vg-folder-extra"> · '+uncounted+' 未计入</span>':'')+'</span>'
     +'<span class="vg-folder-chevron" aria-hidden="true">›</span>'
@@ -867,7 +868,7 @@ function renderRecurringList(){
     html+='</div>';
     html+='<div style="display:flex;gap:4px">';
     html+='<button onclick="toggleRecurringActive('+idx+')" style="padding:6px 10px;border:none;background:var(--card);border-radius:8px;font-size:12px;cursor:pointer">'+(item.active?'⏸':'▶')+'</button>';
-    html+='<button onclick="editRecurringItem('+idx+')" style="padding:6px 10px;border:none;background:var(--card);border-radius:8px;font-size:12px;cursor:pointer">'+uiIcon('pencil')+'</button>';
+    html+='<button onclick="editRecurringItem('+idx+')" style="padding:6px 10px;border:none;background:var(--card);border-radius:8px;font-size:12px;cursor:pointer">✏️</button>';
     html+='<button onclick="deleteRecurringItem('+idx+')" style="padding:6px 10px;border:none;background:var(--card);border-radius:8px;font-size:12px;cursor:pointer;color:var(--red)">🗑</button>';
     html+='</div></div>';
   });

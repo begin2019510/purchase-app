@@ -33,7 +33,8 @@ function catIcon(name){
   const c=customExpenseCats.find(x=>x&&x.n===name);
   if(c&&c.img&&typeof c.img==='string'&&c.img.startsWith('data:image/'))
     return '<img class="cat-img-icon" src="'+escAttr(c.img)+'" alt="">';
-  return '<span class="cat-glyph" aria-hidden="true">'+esc((name||'其').slice(0,1))+'</span>';
+  if(CAT_ICONS[name])return CAT_ICONS[name];
+  return (c&&c.e)||'🏷️';
 }
 function catIconEmoji(name){ // 纯文本版（select option 等）
   name=name||'其他';
@@ -210,7 +211,7 @@ function renderCatManager(){
   const box=document.getElementById('catMgrList');if(!box)return;
   const isDefault=DEFAULT_EXPENSE_CATS;
   const customNames=customExpenseCats.map(c=>c.n);
-  let html='<div class="wd-brief" style="margin-bottom:10px">点图标选中 → <b>截图 Ctrl+V</b> / 拖入图片（双击图标=选文件） · 改 emoji · 自定义可删</div>';
+  let html='<div class="wd-brief" style="margin-bottom:10px">点图标选中 → <b>截图 Ctrl+V</b> / 拖入图片（双击图标=选文件） · ✏️改emoji · 自定义可删</div>';
   // 默认分类
   html+='<div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">默认分类</div>';
   isDefault.forEach(function(c){
@@ -241,12 +242,12 @@ function catMgrRow(name,isDef){
     +'<span data-cat="'+escAttr(name)+'" onclick="selectCatIconTarget(this.dataset.cat)" ondblclick="pickCatIconFile(this.dataset.cat)" title="点击选中(可粘贴) · 双击选文件" style="cursor:pointer;width:24px;height:24px;text-align:center;display:inline-flex;align-items:center;justify-content:center">'
     +icon+'</span>'
     +'<span class="wd-main">'+esc(name)+(sel?'<em style="font-style:normal;font-size:10px;color:var(--pri);margin-left:6px">已选中</em>':'')+'</span>';
-  h+='<button class="ex-entry-del" data-cat="'+escAttr(name)+'" onclick="editCatEmoji(this.dataset.cat)" title="修改 emoji" style="font-size:13px;min-width:30px;min-height:30px">'+uiIcon('pencil')+'</button>';
+  h+='<button class="ex-entry-del" data-cat="'+escAttr(name)+'" onclick="editCatEmoji(this.dataset.cat)" title="修改 emoji" style="font-size:13px;min-width:30px;min-height:30px">✏️</button>';
   if(hasImg){
     h+='<button class="ex-entry-del" data-cat="'+escAttr(name)+'" onclick="clearCatImg(this.dataset.cat)" title="清除图片（恢复 emoji）" style="font-size:13px;min-width:30px;min-height:30px">✖️</button>';
   }
   if(!isDef&&idx>=0){
-    h+='<button class="ex-entry-del" onclick="delCustomCat('+idx+')" title="删除分类" style="font-size:14px;min-width:30px;min-height:30px">'+uiIcon('trash')+'</button>';
+    h+='<button class="ex-entry-del" onclick="delCustomCat('+idx+')" title="删除分类" style="font-size:14px;min-width:30px;min-height:30px">🗑️</button>';
   } else {
     h+='<span style="font-size:10px;color:var(--muted-2);width:30px;text-align:center">默认</span>';
   }
@@ -364,8 +365,8 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
   const pctBase=isMonthView?Math.max(_pool.available,0):Math.max(wb,0);
   const pct=pctBase>0?Math.min(budgetUsed/pctBase*100,100):(budgetUsed>0?100:0);
   html+=`<div class="ex-header" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-    <div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:var(--fs-xs,11px);color:var(--muted)">${pl}总支出</div><div class="a-num" style="font-size:21px;font-weight:600;letter-spacing:-.3px;margin-top:2px">¥${budgetTotalOut.toFixed(0)}</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">采¥${purchaseOut.toFixed(0)}${isMonthView?' 分¥'+installmentOut.toFixed(0):''} 记¥${(isMonthView?_pool.expenseSpend:totalOut).toFixed(0)}${specialOut?' + 特批¥'+specialOut.toFixed(0):''}${isMonthView?' · 含分期/特批':''}</div></div>
-    ${wb>0?`<div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">${pl}预算</div><div class="a-num" style="font-size:21px;font-weight:600;letter-spacing:-.3px;margin-top:2px">¥${wb.toFixed(0)}</div>${isMonthView&&_pool.totalDeduction>0?`<div style="font-size:10px;color:var(--muted-2);margin-top:2px">扣固定+分期 ¥${_pool.totalDeduction.toFixed(0)}</div>`:''}</div><div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">${isMonthView&&specialOut?'一般剩余':'剩余'}</div><div class="a-num" style="font-size:21px;font-weight:600;letter-spacing:-.3px;margin-top:2px;color:${br>0?'var(--green)':'var(--red)'}">¥${br.toFixed(0)}</div></div>`:`<div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">笔数</div><div class="a-num" style="font-size:21px;font-weight:600;margin-top:2px">${count}</div></div><div class="a-card" style="padding:12px 10px;text-align:center;grid-column:span 2"><div style="font-size:11px;color:var(--muted)">记账支出</div><div class="a-num" style="font-size:21px;font-weight:600;margin-top:2px">¥${totalOut.toFixed(0)}</div></div>`}
+    <div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:var(--fs-xs,11px);color:var(--muted)">${pl}总支出</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px">¥${budgetTotalOut.toFixed(0)}</div><div style="font-size:10px;color:var(--muted-2);margin-top:2px">采¥${purchaseOut.toFixed(0)}${isMonthView?' 分¥'+installmentOut.toFixed(0):''} 记¥${(isMonthView?_pool.expenseSpend:totalOut).toFixed(0)}${specialOut?' + 特批¥'+specialOut.toFixed(0):''}${isMonthView?' · 含分期/特批':''}</div></div>
+    ${wb>0?`<div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">${pl}预算</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px">¥${wb.toFixed(0)}</div>${isMonthView&&_pool.totalDeduction>0?`<div style="font-size:10px;color:var(--muted-2);margin-top:2px">扣固定+分期 ¥${_pool.totalDeduction.toFixed(0)}</div>`:''}</div><div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">${isMonthView&&specialOut?'一般剩余':'剩余'}</div><div class="a-num" style="font-size:22px;font-weight:800;letter-spacing:-.5px;margin-top:2px;color:${br>0?'var(--green)':'var(--red)'}">¥${br.toFixed(0)}</div></div>`:`<div class="a-card" style="padding:12px 10px;text-align:center"><div style="font-size:11px;color:var(--muted)">笔数</div><div class="a-num" style="font-size:22px;font-weight:800;margin-top:2px">${count}</div></div><div class="a-card" style="padding:12px 10px;text-align:center;grid-column:span 2"><div style="font-size:11px;color:var(--muted)">记账支出</div><div class="a-num" style="font-size:22px;font-weight:800;margin-top:2px">¥${totalOut.toFixed(0)}</div></div>`}
   </div>`;
   // 存下已迁至独立「存下」页，记账不混排
   // Budget dashboard：进度条 = 一般已用 / 可用池（月）或 本周记账 / 周预算（周）
@@ -379,7 +380,7 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
         <span style="font-size:var(--fs-md);color:var(--muted)">剩余 <b style="color:${bc}" class="a-num">¥${rem.toFixed(0)}</b></span>
       </div>
       <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
-        <span style="font-size:30px;font-weight:600;letter-spacing:-.6px" class="a-num">¥${wb.toFixed(0)}</span>
+        <span style="font-size:32px;font-weight:800;letter-spacing:-1px" class="a-num">¥${wb.toFixed(0)}</span>
         <span style="font-size:var(--fs-sm);color:var(--muted)" class="a-num">一般已用 ¥${budgetUsed.toFixed(0)}</span>
         ${isMonthView&&_pool.totalDeduction>0?`<span style="font-size:var(--fs-xs);color:var(--muted-2)" class="a-num">扣固定+分期 ¥${_pool.totalDeduction.toFixed(0)}</span>`:''}
       </div>
@@ -405,7 +406,7 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
   const dayGroups={};
   searched.forEach(e=>{let day='未知日期';if(e['日期']){try{day=e['日期'].slice(0,10)}catch{}}if(!dayGroups[day])dayGroups[day]=[];dayGroups[day].push(e);});
   html+=`<section class="ex-section"><h2 class="ex-section-title">消费记录</h2><div class="ex-timeline">`;
-  if(!searched.length) html+=`<div class="a-empty"><div class="a-empty-icon">${uiIcon('wallet')}</div><div class="a-empty-title">该月暂无记账</div><div class="a-empty-sub">点右下角 + 记一笔</div></div>`;
+  if(!searched.length) html+=`<div class="a-empty"><div class="a-empty-icon">💰</div><div class="a-empty-title">该月暂无记账</div><div class="a-empty-sub">点右下角 + 记一笔</div></div>`;
   for(const[day,list]of Object.entries(dayGroups)){
     const dayTotal=list.filter(e=>(e['类型']==='支出'||e['类型']==='采购')).reduce((s,e)=>s+Number(e['金额']||0),0);
     const {date,weekday,day:dayNum}=formatDay(day);
@@ -422,8 +423,8 @@ let searched=sq?monthExpenses.filter(e=>(e['备注']||'').toLowerCase().includes
       html+=`<div class="swipe-container"><div class="swipe-actions swipe-actions-left"><span>删除</span></div><article class="ex-entry ex-entry-modern swipe-card" data-id="${escAttr(e.id)}" data-type="expense">${thumbHtml}<div class="ex-entry-icon" style="background:${cc}22;color:${cc}" aria-hidden="true">${catIcon(e['分类']||'其他')}</div>
         <div class="ex-entry-info"><div class="ex-entry-cat">${esc(e['分类']||'其他')}${typeBadge}${splitBadge}</div>${e['日期']&&e['日期'].includes('T')?`<div class="ex-entry-note ex-entry-time">${esc(e['日期'].slice(11,16))}</div>`:''}${e['备注']?`<div class="ex-entry-note">${esc(e['备注'])}</div>`:''}</div>
         <div class="ex-entry-amount a-num ${isOut?'ex-amount-out':'ex-amount-in'}">${isOut?'-':'+'}¥${Number(e['金额']||0).toFixed(2)}</div>
-        <button type="button" class="ex-entry-del" data-expense-edit="${escAttr(e.id)}" title="编辑" aria-label="编辑记账：${escAttr(e['备注']||e['分类']||'记录')}">${uiIcon('pencil')}</button>
-        <button type="button" class="ex-entry-del ex-entry-delete" data-expense-del="${escAttr(e.id)}" title="删除" aria-label="删除记账：${escAttr(e['备注']||e['分类']||'记录')}">${uiIcon('trash')}</button></article></div>`;
+        <button type="button" class="ex-entry-del" data-expense-edit="${escAttr(e.id)}" title="编辑" aria-label="编辑记账：${escAttr(e['备注']||e['分类']||'记录')}">✏️</button>
+        <button type="button" class="ex-entry-del ex-entry-delete" data-expense-del="${escAttr(e.id)}" title="删除" aria-label="删除记账：${escAttr(e['备注']||e['分类']||'记录')}">🗑️</button></article></div>`;
     });
     html+=`</div></div>`;
   }
@@ -462,23 +463,30 @@ function renderExpenseWeek(){
   // 简洁进度条
   if(budget>0){
     const pct=Math.min(totalOut/pool.available*100,100);
-    const state=pct>90?'over':pct>70?'warn':'ok';
+    const bc=pct>90?'var(--red)':pct>70?'var(--orange)':'var(--green)';
+    html+='<div class="ex-budget" style="margin:0 0 12px;border-radius:14px;padding:14px">';
+    html+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';
+    html+='<span style="font-size:13px;font-weight:700">可用池 ¥'+pool.available.toFixed(0)+'</span>';
+    html+='<span style="font-size:12px;color:var(--muted)">已用 '+pct.toFixed(0)+'%</span>';
+    html+='</div>';
+    html+='<div style="height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin-bottom:6px">';
+    html+='<div style="width:'+pct+'%;height:100%;background:'+bc+';border-radius:4px;transition:width .5s"></div>';
+    html+='</div>';
+    html+='<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)">';
+    html+='<span>一般已用 ¥'+totalOut.toFixed(0)+'（采¥'+purchaseOut.toFixed(0)+' 记¥'+pureExpenseOut.toFixed(0)+'）'+(specialOut?' · 特批¥'+specialOut.toFixed(0):'')+'</span>';
+    html+='<span>一般剩余 <b style="color:'+(generalRemaining>=0?'var(--green)':'var(--red)')+'">¥'+generalRemaining.toFixed(0)+'</b></span>';
+    html+='</div>';
     var _meta='一般预算 ¥'+pool.totalBudget.toFixed(0);
     if(remainingWeeks>0)_meta+=' · 当前+未来 '+remainingWeeks+' 周剩余合计 ¥'+poolLeft.toFixed(0);
     if(pool.totalDeduction>0)_meta+=' · 扣除固定+分期 ¥'+pool.totalDeduction.toFixed(0);
     if(specialOut)_meta+=' · 特批 ¥'+specialOut.toFixed(0)+'（单独统计，不扣一般剩余）';
     _meta+=' · 本月总支出 ¥'+(totalOut+installmentTotal+specialOut).toFixed(0)+'（直购+分期+记账+特批）';
-    html+='<section class="ex-pool-card" data-state="'+state+'">';
-    html+='<div class="ex-pool-head"><span class="ex-pool-label">可用池</span><span class="ex-pool-pct">已用 '+pct.toFixed(0)+'%</span></div>';
-    html+='<div class="ex-pool-value a-num">¥'+pool.available.toFixed(0)+'</div>';
-    html+='<div class="ex-pool-bar"><i style="width:'+pct+'%"></i></div>';
-    html+='<div class="ex-pool-row"><span>一般已用 ¥'+totalOut.toFixed(0)+' <em>采 ¥'+purchaseOut.toFixed(0)+' · 记 ¥'+pureExpenseOut.toFixed(0)+'</em>'+(specialOut?' · 特批 ¥'+specialOut.toFixed(0):'')+'</span><span>一般剩余 <b class="a-num '+(generalRemaining>=0?'pos':'neg')+'">¥'+generalRemaining.toFixed(0)+'</b></span></div>';
-    html+='<div class="ex-pool-note">'+_meta+'（过去周为历史均分 · 特批不进周额度）</div>';
-    html+='</section>';
+    html+='<div style="font-size:10px;color:var(--muted);margin-top:4px">'+_meta+'（过去周为历史均分 · 特批不进周额度）</div>';
+    html+='</div>';
   } else {
-    html+='<div class="ex-nobudget">';
-    html+='<div class="ex-nobudget-title">未设置预算</div>';
-    html+='<button class="ex-nobudget-btn" onclick="openBudgetModal()">'+uiIcon('target')+'设置预算</button>';
+    html+='<div style="text-align:center;padding:12px;margin:0 0 12px;background:var(--card);border-radius:14px;border:1.5px dashed var(--border)">';
+    html+='<div style="font-size:13px;color:var(--muted);margin-bottom:8px">💡 未设置预算</div>';
+    html+='<button onclick="openBudgetModal()" style="padding:8px 20px;border:none;background:var(--pri-g);color:#fff;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer">🎯 设置预算</button>';
     html+='</div>';
   }
 
@@ -503,21 +511,21 @@ function renderExpenseWeek(){
     html+='<div class="week-card'+(expandedWeek===i?' week-card-open':'')+'" onclick="toggleWeekDetail('+i+',event)">';
     html+='<div class="week-card-header">';
     html+='<div><span class="week-card-title">第'+w.num+'周</span><span class="week-card-dates">'+w.start+'-'+w.end+'日</span></div>';
-    html+='<span class="week-card-right"><span class="week-card-amount a-num">¥'+weekOut.toFixed(0)+'</span><span class="week-card-chev'+(expandedWeek===i?' open':'')+'">›</span></span>';
+    html+='<span style="display:flex;align-items:center;gap:6px"><span class="week-card-amount">¥'+weekOut.toFixed(0)+'</span><span style="color:var(--muted-2);font-size:13px;transform:rotate('+(expandedWeek===i?'90deg':'0deg')+');transition:transform .15s;display:inline-block">›</span></span>';
     html+='</div>';
     if(weekBudget>0){
       const isPastWeek=i<currentWeek;
       const wpct=Math.min(weekOut/weekBudget*100,100);
-      const wstate=wpct>90?'over':wpct>70?'warn':'ok';
-      html+='<div class="week-bar" data-state="'+wstate+'"><i style="width:'+wpct+'%"></i></div>';
-      html+='<div class="week-meta"><span>'+(isPastWeek?'周均额度':'动态额度')+' ¥'+weekBudget.toFixed(0)+'</span><span>'+(isPastWeek?'当时剩余':'剩余')+' ¥'+Math.max(weekBudget-weekOut,0).toFixed(0)+'</span></div>';
+      const wbc=wpct>90?'var(--red)':wpct>70?'var(--orange)':'var(--green)';
+      html+='<div style="height:6px;background:var(--bg);border-radius:3px;overflow:hidden;margin:8px 0"><div style="width:'+wpct+'%;height:100%;background:'+wbc+';border-radius:3px"></div></div>';
+      html+='<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)"><span>'+(isPastWeek?'周均额度':'动态额度')+' ¥'+weekBudget.toFixed(0)+'</span><span>'+(isPastWeek?'当时剩余':'剩余')+' ¥'+Math.max(weekBudget-weekOut,0).toFixed(0)+'</span></div>';
     } else if(budget>0) {
-      html+='<div class="week-meta">可用池已用完</div>';
+      html+='<div style="font-size:11px;color:var(--muted);margin-top:4px">💡 可用池已用完</div>';
     }
     if(catEntries.length>0){
-      html+='<div class="week-cats">';
+      html+='<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px">';
       catEntries.slice(0,4).forEach(function(ce){
-        html+='<span class="cat-mini-badge">'+esc(ce[0])+' ¥'+ce[1].toFixed(0)+'</span>';
+        html+='<span class="cat-mini-badge">'+esc(catIconEmoji(ce[0]))+' '+esc(ce[0])+' ¥'+ce[1].toFixed(0)+'</span>';
       });
       html+='</div>';
     }
@@ -744,10 +752,10 @@ function renderExpenseCalendar(){
       const isOut=e['类型']==='支出';
       const cc=catColor(e['分类']||'其他');
       const thumbHtml=expenseThumbsHtml(e);
-      html+=`<div class="swipe-container"><div class="swipe-actions swipe-actions-left"><span>删除</span></div><div class="ex-entry swipe-card" style="border-left:4px solid ${cc}" data-id="${e.id}" data-type="expense">${thumbHtml}<div class="ex-entry-icon">${catIcon(e['分类']||'其他')}</div>
+      html+=`<div class="swipe-container"><div class="swipe-actions swipe-actions-left"><span>🗑️ 删除</span></div><div class="ex-entry swipe-card" style="border-left:4px solid ${cc}" data-id="${e.id}" data-type="expense">${thumbHtml}<div class="ex-entry-icon">${catIcon(e['分类']||'其他')}</div>
         <div class="ex-entry-info"><div class="ex-entry-cat">${esc(e['分类']||'其他')}</div>${e['日期']&&e['日期'].includes('T')?`<div class="ex-entry-note" style="color:var(--pri);font-weight:600;font-size:11px">🕐 ${e['日期'].slice(11,16)}</div>`:''}${e['备注']?`<div class="ex-entry-note">${esc(e['备注'])}</div>`:''}</div>
         <div class="ex-entry-amount ${isOut?'ex-amount-out':'ex-amount-in'}">${isOut?'-':'+'}¥${Number(e['金额']||0).toFixed(2)}</div>
-        <button class="ex-entry-del" style="opacity:.25" data-expense-edit="${e.id}" title="编辑">${uiIcon('pencil')}</button><button class="ex-entry-del" data-expense-del="${e.id}" title="删除">${uiIcon('trash')}</button></div></div>`;
+        <button class="ex-entry-del" style="opacity:.25" data-expense-edit="${e.id}" title="编辑">✏️</button><button class="ex-entry-del" data-expense-del="${e.id}" title="删除">🗑️</button></div></div>`;
     });
     html+=`</div>`;
   } else if(calSelectedDate){

@@ -1,7 +1,7 @@
 ﻿// Service Worker - auto-update + push notifications
-var CACHE = 'purchase-cache-v236';
+var CACHE = 'purchase-cache-v235';
 // 首页用 '/'（/index.html 在 CF 上会 308，addAll 会让整次安装失败）
-var STATIC_ASSETS = ['/', '/chat.html', '/chat.css?v=3.2.5', '/manifest.json', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/help', '/js/particles.js', '/js/sortable.min.js?v=3.2.5', '/js/dashboard.js?v=3.2.5', '/theme.css?v=3.5.0', '/ui-refresh.css?v=3.5.0', '/aesthetic.css?v=3.5.0', '/special-budget.css?v=3.5.0', '/js/special-budget.js?v=3.2.5'];
+var STATIC_ASSETS = ['/', '/chat.html', '/chat.css?v=3.2.5', '/manifest.json', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/help', '/js/particles.js', '/js/sortable.min.js?v=3.2.5', '/js/dashboard.js?v=3.2.5', '/special-budget.css?v=3.2.5', '/js/special-budget.js?v=3.2.5'];
 
 self.addEventListener('install', function(e) {
   e.waitUntil(

@@ -150,41 +150,40 @@ function renderSavings() {
     + '</div>';
 
   // 三卡：本月收入 / 本月存下 / 累计
-  html += '<section class="a-card sv-hero" aria-label="本月存下概览">'
-    + '<div class="sv-hero-grid">'
-    + '<div class="sv-stat"><span class="sv-stat-label">收入</span>'
-    + '<span class="sv-stat-value a-num">¥' + inc.toFixed(0) + '</span><span class="sv-stat-sub">本月所属</span></div>'
-    + '<div class="sv-stat sv-stat-main"><span class="sv-stat-label">存下</span>'
-    + '<span class="sv-stat-value a-num ' + (saved >= 0 ? 'pos' : 'neg') + '">¥' + saved.toFixed(0) + '</span><span class="sv-stat-sub">收入 − 支出</span></div>'
-    + '<div class="sv-stat"><span class="sv-stat-label">累计<em>自 ' + SAVINGS_START + '</em></span>'
-    + '<span class="sv-stat-value a-num ' + (sum.saved >= 0 ? 'pos' : 'neg') + '">¥' + sum.saved.toFixed(0) + '</span>'
-    + '<span class="sv-stat-sub a-num">收 ¥' + sum.income.toFixed(0) + ' · 支 ¥' + sum.out.toFixed(0) + '</span></div>'
-    + '</div></section>';
+  html += '<div class="a-card" style="padding:12px 14px;margin:0 0 10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">'
+    + '<div style="flex:1;min-width:96px"><div style="font-size:11px;color:var(--muted)">💰 收入</div>'
+    + '<div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:var(--green)">¥' + inc.toFixed(0) + '</div></div>'
+    + '<div style="flex:1;min-width:96px"><div style="font-size:11px;color:var(--muted)">🏦 存下</div>'
+    + '<div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:' + savColor + '">¥' + saved.toFixed(0) + '</div></div>'
+    + '<div style="flex:1;min-width:130px"><div style="font-size:11px;color:var(--muted)">📈 累计（自 ' + SAVINGS_START + '）</div>'
+    + '<div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:' + cumColor + '">¥' + sum.saved.toFixed(0) + '</div>'
+    + '<div style="font-size:10px;color:var(--muted-2);margin-top:2px">收 ¥' + sum.income.toFixed(0) + ' · 支 ¥' + sum.out.toFixed(0) + '</div></div>'
+    + '</div>';
 
   // 计算拆解（审计对账）：收入 − 记账 − 采购 − 分期月供 − 特批 = 存下
-  html += '<section class="a-card sv-ledger">'
-    + '<h3 class="sv-card-title">' + savingsMonth + ' 怎么算的</h3>'
-    + '<div class="sv-ledger-rows">'
-    + '<span style="color:var(--muted)">收入（按所属月）</span><span style="text-align:right;font-weight:600;color:var(--green)">+¥' + inc.toFixed(0) + '</span>'
-    + '<span style="color:var(--muted)">日常记账</span><span style="text-align:right;font-weight:600">−¥' + outParts.expense.toFixed(0) + '</span>'
-    + '<span style="color:var(--muted)">采购实付</span><span style="text-align:right;font-weight:600">−¥' + outParts.purchase.toFixed(0) + '</span>'
-    + '<span style="color:var(--muted)">分期月供</span><span style="text-align:right;font-weight:600">−¥' + outParts.installment.toFixed(0) + '</span>'
-    + '<span style="color:var(--muted)">特批净现金</span><span style="text-align:right;font-weight:600">−¥' + outParts.special.toFixed(0) + '</span>'
-    + '<span class="sv-total-label">存下</span>'
-    + '<span class="a-num sv-total-val ' + (saved >= 0 ? 'pos' : 'neg') + '">¥' + saved.toFixed(0) + '</span>'
+  html += '<div class="a-card" style="padding:12px 14px;margin:0 0 10px">'
+    + '<div style="font-size:13px;font-weight:800;margin-bottom:8px">🧮 ' + savingsMonth + ' 怎么算的</div>'
+    + '<div style="display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:12px;align-items:baseline">'
+    + '<span style="color:var(--muted)">收入（按所属月）</span><span style="text-align:right;font-weight:700;color:var(--green)">+¥' + inc.toFixed(0) + '</span>'
+    + '<span style="color:var(--muted)">日常记账</span><span style="text-align:right;font-weight:700">−¥' + outParts.expense.toFixed(0) + '</span>'
+    + '<span style="color:var(--muted)">采购实付</span><span style="text-align:right;font-weight:700">−¥' + outParts.purchase.toFixed(0) + '</span>'
+    + '<span style="color:var(--muted)">分期月供</span><span style="text-align:right;font-weight:700">−¥' + outParts.installment.toFixed(0) + '</span>'
+    + '<span style="color:var(--muted)">特批净现金</span><span style="text-align:right;font-weight:700">−¥' + outParts.special.toFixed(0) + '</span>'
+    + '<span style="border-top:1px solid var(--border);padding-top:6px;font-weight:800">存下</span>'
+    + '<span class="a-num" style="border-top:1px solid var(--border);padding-top:6px;text-align:right;font-weight:800;color:' + savColor + '">¥' + saved.toFixed(0) + '</span>'
     + '</div>'
-    + '<div class="sv-card-note">支出合计 ¥' + out.toFixed(0) + ' = 记账 ' + outParts.expense.toFixed(0) + ' + 采购 ' + outParts.purchase.toFixed(0) + ' + 分期 ' + outParts.installment.toFixed(0) + ' + 特批 ' + outParts.special.toFixed(0) + '。记账页「本月支出」只是日常记账，不是全部支出。</div>'
-    + '</section>';
+    + '<div style="font-size:10px;color:var(--muted-2);margin-top:8px;line-height:1.5">支出合计 ¥' + out.toFixed(0) + ' = 记账 ' + outParts.expense.toFixed(0) + ' + 采购 ' + outParts.purchase.toFixed(0) + ' + 分期 ' + outParts.installment.toFixed(0) + ' + 特批 ' + outParts.special.toFixed(0) + '。记账页「本月支出」只是日常记账，不是全部支出。</div>'
+    + '</div>';
 
   // 口径说明
-  html += '<div class="sv-formula-note">'
+  html += '<div class="a-card" style="padding:10px 12px;margin:0 0 10px;font-size:11px;color:var(--muted-2);line-height:1.5">'
     + '存下 = 所属月收入 −（日常记账 + 采购实付 + 分期月供 + 特批净现金）。按「所属月」计入：7 月工资 8 月到账 → 所属月=7 月、到账日=8 月某天；到账日只记哪天进账。'
     + '</div>';
 
   // 月汇总表（自 SAVINGS_START）
-  html += '<section class="a-card sv-months">'
-    + '<h3 class="sv-card-title">各月存下</h3>'
-    + '<div class="sv-month-grid sv-month-head">'
+  html += '<div class="a-card" style="padding:12px 14px;margin:0 0 10px">'
+    + '<div style="font-size:13px;font-weight:800;margin-bottom:8px">📋 各月存下</div>'
+    + '<div style="display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:6px;font-size:11px;color:var(--muted);padding-bottom:6px;border-bottom:1px solid var(--border)">'
     + '<span>月份</span><span style="text-align:right">收入</span><span style="text-align:right">支出</span><span style="text-align:right">存下</span></div>';
   var rows = sum.rows.slice().reverse();
   if (!rows.length) {
@@ -194,25 +193,26 @@ function renderSavings() {
       var active = r.month === savingsMonth;
       var rc = r.saved >= 0 ? 'var(--green)' : 'var(--red)';
       var rp = typeof getMonthCashOutParts === 'function' ? getMonthCashOutParts(r.month) : { expense: 0, purchase: 0, installment: 0, special: 0 };
-      html += '<button type="button" class="sv-month-grid sv-month-row' + (active ? ' active' : '') + '" onclick="savingsMonth=\'' + r.month + '\';renderSavings();" aria-pressed="' + active + '">'
-        + '<span class="sv-month-label">' + r.month + '</span>'
-        + '<span class="sv-month-num sv-month-in">¥' + r.income.toFixed(0) + '</span>'
-        + '<span class="sv-month-num">¥' + r.out.toFixed(0) + '<small>记' + rp.expense.toFixed(0) + ' 采' + rp.purchase.toFixed(0) + ' 分' + rp.installment.toFixed(0) + ' 特' + rp.special.toFixed(0) + '</small></span>'
-        + '<span class="sv-month-num sv-month-saved ' + (r.saved >= 0 ? 'pos' : 'neg') + '">¥' + r.saved.toFixed(0) + '</span>'
-        + '</button>';
+      html += '<div onclick="savingsMonth=\'' + r.month + '\';renderSavings();" style="display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:6px;font-size:12px;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer'
+        + (active ? ';background:var(--pri-light);border-radius:8px;margin:0 -6px;padding-left:6px;padding-right:6px' : '') + '">'
+        + '<span style="font-weight:' + (active ? '800' : '600') + '">' + r.month + '</span>'
+        + '<span style="text-align:right;color:var(--green)">¥' + r.income.toFixed(0) + '</span>'
+        + '<span style="text-align:right">¥' + r.out.toFixed(0) + '<div style="font-size:9px;color:var(--muted-2);font-weight:400">记' + rp.expense.toFixed(0) + ' 采' + rp.purchase.toFixed(0) + ' 分' + rp.installment.toFixed(0) + ' 特' + rp.special.toFixed(0) + '</div></span>'
+        + '<span style="text-align:right;font-weight:700;color:' + rc + '">¥' + r.saved.toFixed(0) + '</span>'
+        + '</div>';
     });
   }
-  html += '</section>';
+  html += '</div>';
 
   // 当月收入明细（按天）
-  html += '<section class="a-card sv-incomes">'
-    + '<div class="sv-card-head">'
-    + '<h3 class="sv-card-title">' + savingsMonth + ' 收入明细</h3>'
-    + '<button type="button" class="a-btn sv-income-add" onclick="openIncomeModal()">记收入</button>'
+  html += '<div class="a-card" style="padding:12px 14px;margin:0 0 10px">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+    + '<div style="font-size:13px;font-weight:800">🧾 ' + savingsMonth + ' 收入明细</div>'
+    + '<button type="button" class="a-btn" style="min-height:32px;padding:0 12px;font-size:12px" onclick="openIncomeModal()">＋ 记收入</button>'
     + '</div>';
   if (!incomes.length) {
     html += '<div class="a-empty" style="padding:18px 0">'
-      + '<div class="a-empty-icon">' + uiIcon('save') + '</div>'
+      + '<div class="a-empty-icon">🏦</div>'
       + '<div class="a-empty-title">本月还没有收入</div>'
       + '<div class="a-empty-sub">点「记收入」：选所属月 + 到账日</div></div>';
   } else {
@@ -232,7 +232,7 @@ function renderSavings() {
         dayLabel = (dt.getMonth() + 1) + '月' + dt.getDate() + '日 周' + WEEKDAYS[dt.getDay()];
       } catch (err) { /* keep raw */ }
       html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0 4px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border)">'
-        + '<span>' + dayLabel + '</span><span style="color:var(--green);font-weight:600">+¥' + daySum.toFixed(2) + '</span></div>';
+        + '<span>' + dayLabel + '</span><span style="color:var(--green);font-weight:700">+¥' + daySum.toFixed(2) + '</span></div>';
       list.forEach(function (e) {
         var amt = Number(e['金额'] || 0);
         var per = incomePeriod(e);
@@ -240,23 +240,23 @@ function renderSavings() {
         var userNote = stripIncomePeriod(e['备注'] || '');
         var meta = arrDay;
         if (per && arrDay.slice(0, 7) !== per) {
-          meta = '<span style="color:var(--pri);font-weight:600">归属 ' + per + '</span> · 到账 ' + esc(arrDay);
+          meta = '<span style="color:var(--pri);font-weight:700">归属 ' + per + '</span> · 到账 ' + esc(arrDay);
         } else {
           meta = esc(arrDay);
         }
         html += '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">'
           + '<div style="flex:1;min-width:0">'
-          + '<div style="font-size:14px;font-weight:600">' + esc(e['分类'] || '其他') + (userNote ? ' <span style="font-weight:400;color:var(--muted);font-size:12px">' + esc(userNote) + '</span>' : '') + '</div>'
+          + '<div style="font-size:14px;font-weight:700">' + esc(e['分类'] || '其他') + (userNote ? ' <span style="font-weight:400;color:var(--muted);font-size:12px">' + esc(userNote) + '</span>' : '') + '</div>'
           + '<div style="font-size:11px;color:var(--muted-2);margin-top:2px">' + meta + '</div>'
           + '</div>'
-          + '<div style="font-size:16px;font-weight:600;color:var(--green);white-space:nowrap">+¥' + amt.toFixed(2) + '</div>'
+          + '<div style="font-size:16px;font-weight:800;color:var(--green);white-space:nowrap">+¥' + amt.toFixed(2) + '</div>'
           + '<button type="button" class="chip" style="min-height:30px;padding:4px 8px;font-size:12px" onclick="openIncomeModal(\'' + e.id + '\')">编辑</button>'
           + '<button type="button" class="chip" style="min-height:30px;padding:4px 8px;font-size:12px;color:var(--red)" onclick="delIncome(\'' + e.id + '\')">删</button>'
           + '</div>';
       });
     });
   }
-  html += '</section>';
+  html += '</div>';
 
   box.innerHTML = html;
 }
@@ -279,7 +279,7 @@ function openIncomeModal(id) {
     var e = (expenses || []).find(function (x) { return x.id === id; });
     if (!e || e['类型'] !== '收入') { toast('未找到该收入'); return; }
     incomeEditId = id;
-    if (title) title.textContent = '编辑收入';
+    if (title) title.textContent = '✏️ 编辑收入';
     amount.value = Number(e['金额'] || 0);
     var c = e['分类'] || '工资';
     if (!cats.includes(c)) cat.innerHTML += '<option value="' + escAttr(c) + '">' + esc(c) + '</option>';
@@ -288,7 +288,7 @@ function openIncomeModal(id) {
     date.value = (e['日期'] || '').slice(0, 10) || bjTodayStr();
     note.value = stripIncomePeriod(e['备注'] || '');
   } else {
-    if (title) title.textContent = '记一笔收入';
+    if (title) title.textContent = '🏦 记一笔收入';
     amount.value = '';
     cat.value = '工资';
     // 正在浏览某月时，默认所属月=浏览月（在 7 月页记 7 月工资）

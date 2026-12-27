@@ -14,7 +14,7 @@ const NEED_DEFAULT_DIMS = [
 // 子单状态 → 可执行动作（与服务端 ORDER_TRANSITIONS 一致）
 const NEED_ORDER_FLOW = {
   '待下单': [{ to: '已下单', label: '🛒 提交下单', cls: 'g' }, { to: '已取消', label: '✗ 取消单', cls: 'r' }],
-  '已下单': [{ to: '已到', label: '确认收货', cls: 'g' }, { to: '已退', label: '↩️ 退货', cls: 'r' }, { to: '已取消', label: '✗ 取消', cls: 'm' }],
+  '已下单': [{ to: '已到', label: '📦 确认收货', cls: 'g' }, { to: '已退', label: '↩️ 退货', cls: 'r' }, { to: '已取消', label: '✗ 取消', cls: 'm' }],
   '已到': [{ to: '已归档', label: '🗄️ 归档', cls: 'p' }, { to: '已退', label: '↩️ 退货', cls: 'r' }, { to: '已取消', label: '✗ 取消', cls: 'm' }],
   // 退货后不能再归档：归档属于「已入账」口径，会把退货金额重新算进预算/统计
   '已退': [{ to: '已取消', label: '✗ 取消/关闭', cls: 'm' }],
@@ -545,7 +545,7 @@ function openDetailModal(id) {
   html += '<div class="detail-meta"><span class="badge badge-' + escAttr(st) + '">' + esc(st) + '</span>'
     + '<span class="cat-badge">' + esc(n['分类'] || '其他') + '</span>'
     + (n['历史'] === '1' ? '<span class="cat-badge">历史</span>' : '')
-    + (n['创建时间'] ? '<span>' + esc(n['创建时间']) + '</span>' : '')
+    + (n['创建时间'] ? '<span>📅 ' + esc(n['创建时间']) + '</span>' : '')
     + (n['项目ID'] ? '<span>📁 已关联项目</span>' : '') + '</div>';
   if (st === '已取消' && n['取消原因']) {
     html += '<div style="background:var(--bg);border-radius:10px;padding:10px;margin-top:8px;font-size:13px;border-left:3px solid var(--red)"><div style="font-weight:600;margin-bottom:2px">❌ 取消原因</div><div style="color:var(--muted)">' + esc(n['取消原因']) + '</div></div>';
@@ -556,7 +556,7 @@ function openDetailModal(id) {
   if (recText) {
     const recSup = recSupId ? (sups.find(function (s) { return s.id === recSupId; }) || null) : null;
     html += '<div class="nd-rec" id="ndRecBanner">'
-      + '<div class="nd-rec-title">综合推荐' + (recSup ? ' · <b>' + esc(recSup['谁'] || '') + '</b>' : '') + '</div>'
+      + '<div class="nd-rec-title">💡 综合推荐' + (recSup ? ' · <b>' + esc(recSup['谁'] || '') + '</b>' : '') + '</div>'
       + '<div class="nd-rec-body">' + esc(recText).replace(/\n/g, '<br>') + '</div>'
       + '</div>';
   }
@@ -564,12 +564,12 @@ function openDetailModal(id) {
 
   // ===== ① 对比：矩阵 + 供应商卡（已定点且只有一家时折叠成一行）=====
   const collapseCompare = !isCompare && sups.length <= 1;
-  html += '<div class="detail-section-title">供应商对比 <span style="font-weight:400;color:var(--muted);font-size:12px">' + sups.length + ' 家</span></div>';
+  html += '<div class="detail-section-title">🔍 供应商对比 <span style="font-weight:400;color:var(--muted);font-size:12px">' + sups.length + ' 家</span></div>';
   if (sups.length === 0) {
     if (isCompare) html += '<div class="nd-hint">还没有供应商，点下方「＋ 添加供应商」开始对比</div>';
   } else if (collapseCompare) {
     const w = winner || sups[0];
-    html += '<div class="nd-winner">已定点 <b>' + esc(w['谁'] || '') + '</b>' + (w['平台'] ? ' · ' + esc(w['平台']) : '') + ' · 报价 ' + fmtY(w['报价'])
+    html += '<div class="nd-winner">🎯 已定点 <b>' + esc(w['谁'] || '') + '</b>' + (w['平台'] ? ' · ' + esc(w['平台']) : '') + ' · 报价 ' + fmtY(w['报价'])
       + ' · 总分 ' + supplierWeightedTotal(dims, w['打分']).toFixed(2) + '</div>';
   } else {
     if (sups.length >= 2) {
@@ -611,10 +611,10 @@ function openDetailModal(id) {
       // 操作
       if (isCompare) {
         html += '<div class="nd-actions">';
-        if (!activeTrial) html += '<button type="button" class="nd-btn g" onclick="needTrialCreate(\'' + escAttr(needId) + '\',\'' + escAttr(sid) + '\')">下单试用</button>';
+        if (!activeTrial) html += '<button type="button" class="nd-btn g" onclick="needTrialCreate(\'' + escAttr(needId) + '\',\'' + escAttr(sid) + '\')">📦 下单试用</button>';
         else html += '<span class="nd-chip">试用中 · ' + esc(activeTrial['状态']) + '</span>';
-        if (!isPinned) html += '<button type="button" class="nd-btn p" onclick="needDecidePick(\'' + escAttr(needId) + '\',\'' + escAttr(sid) + '\')">定点这家</button>';
-        html += '<button type="button" class="nd-btn r" onclick="needSupplierDelete(\'' + escAttr(needId) + '\',\'' + escAttr(sid) + '\')">删除</button>';
+        if (!isPinned) html += '<button type="button" class="nd-btn p" onclick="needDecidePick(\'' + escAttr(needId) + '\',\'' + escAttr(sid) + '\')">🎯 定点这家</button>';
+        html += '<button type="button" class="nd-btn r" onclick="needSupplierDelete(\'' + escAttr(needId) + '\',\'' + escAttr(sid) + '\')">🗑️</button>';
         html += '</div>';
       }
       html += '</div>';
@@ -631,12 +631,12 @@ function openDetailModal(id) {
 
   // ===== ② 试用子单 =====
   if (trials.length) {
-    html += '<div class="detail-section-title">试用单 <span style="font-weight:400;color:var(--muted);font-size:12px">不与正式单冲突，可同时入账</span></div>';
+    html += '<div class="detail-section-title">📦 试用单 <span style="font-weight:400;color:var(--muted);font-size:12px">不与正式单冲突，可同时入账</span></div>';
     trials.forEach(function (o) { html += buildOrderCard(n, o, sups); });
   }
 
   // ===== ③ 定点 / 正式 =====
-  html += '<div class="detail-section-title">定点与正式采购</div>';
+  html += '<div class="detail-section-title">🎯 定点与正式采购</div>';
   if (st === '对比中') {
     if (!sups.length) {
       html += '<div class="nd-hint">先添加供应商，再来定点</div>';
@@ -659,18 +659,18 @@ function openDetailModal(id) {
         + '</div>'
         + '<div class="form-row">'
         + '<div class="form-group" style="flex:1"><label>日期</label><input id="decideDate" type="date" value="' + todayBJ() + '"></div>'
-        + '<div class="form-group" style="flex:1"><label>分期期数</label><input id="decideInst" type="number" min="0" max="120" placeholder="0=不分期"></div>'
+        + '<div class="form-group" style="flex:1"><label>📦 分期期数</label><input id="decideInst" type="number" min="0" max="120" placeholder="0=不分期"></div>'
         + '</div>'
         + '<div class="form-group"><label>备注</label><input id="decideNote" placeholder="选填"></div>'
         + '</div>';
       html += '<label class="nd-check"><input type="checkbox" id="decideRetire" checked> 落选的试用单自动退货</label>';
-      html += '<div class="nd-actions"><button type="button" class="nd-btn p" onclick="needDecide(\'' + escAttr(needId) + '\')">确认定点</button></div>';
+      html += '<div class="nd-actions"><button type="button" class="nd-btn p" onclick="needDecide(\'' + escAttr(needId) + '\')">🎯 确认定点</button></div>';
       html += '</div>';
     }
   } else if (st === '已定点') {
     // 多定点：每家一张正式单，逐张展示；未下单的可单独回退这一家
     if (formals.length) {
-      html += '<div class="nd-winner">已定点 <b>' + formals.length + ' 家</b>'
+      html += '<div class="nd-winner">🎯 已定点 <b>' + formals.length + ' 家</b>'
         + (n['定点时间'] ? ' · <span style="color:var(--muted)">' + esc(n['定点时间']) + '</span>' : '') + '</div>';
       formals.forEach(function (f) {
         html += buildOrderCard(n, f, sups, true);
@@ -709,17 +709,17 @@ function openDetailModal(id) {
         + '</div>'
         + '<div class="form-row">'
         + '<div class="form-group" style="flex:1"><label>日期</label><input id="decideAddDate" type="date" value="' + todayBJ() + '"></div>'
-        + '<div class="form-group" style="flex:1"><label>分期期数</label><input id="decideAddInst" type="number" min="0" max="120" placeholder="0=不分期"></div>'
+        + '<div class="form-group" style="flex:1"><label>📦 分期期数</label><input id="decideAddInst" type="number" min="0" max="120" placeholder="0=不分期"></div>'
         + '</div>'
         + '<div class="form-group"><label>备注</label><input id="decideAddNote" placeholder="选填"></div>'
         + '</div>';
-      html += '<div class="nd-actions"><button type="button" class="nd-btn p" onclick="needDecideAdd(\'' + escAttr(needId) + '\')">确认追加定点</button></div></div>';
+      html += '<div class="nd-actions"><button type="button" class="nd-btn p" onclick="needDecideAdd(\'' + escAttr(needId) + '\')">🎯 确认追加定点</button></div></div>';
     }
     // 已定点后也可以补录新供应商，再追加定点
     html += '<div class="nd-actions" style="margin-top:10px"><button type="button" class="nd-btn m" onclick="needSupplierFormToggle()">＋ 添加供应商</button></div>';
     html += buildSupplierForm(needId);
   } else if (st === '已完成') {
-    html += '<div class="nd-winner done">需求已完成'
+    html += '<div class="nd-winner done">✅ 需求已完成'
       + (formals.length ? ' · 正式单 ' + formals.length + ' 张' : '')
       + (booked > 0 ? ' · 已入账 ' + fmtY(booked) : '') + '</div>';
   } else if (st === '已取消') {
@@ -729,13 +729,13 @@ function openDetailModal(id) {
   // ===== footer =====
   html += '<div class="nd-actions" style="margin-top:16px">';
   if (typeof aixIsAdmin === 'function' && aixIsAdmin()) {
-    html += '<button type="button" class="nd-btn m" onclick="openAiReview(\'need\',\'' + escAttr(needId) + '\')">AI 评审</button>';
+    html += '<button type="button" class="nd-btn m" onclick="openAiReview(\'need\',\'' + escAttr(needId) + '\')">🤖 AI 评审</button>';
   }
   if (st === '对比中' || st === '已定点') {
-    html += '<button type="button" class="nd-btn m" onclick="closeDetailModal();openNeedEdit(\'' + escAttr(needId) + '\')">编辑需求</button>';
+    html += '<button type="button" class="nd-btn m" onclick="closeDetailModal();openNeedEdit(\'' + escAttr(needId) + '\')">✏️ 编辑需求</button>';
     html += '<button type="button" class="nd-btn r" onclick="needCancel(\'' + escAttr(needId) + '\')">❌ 取消需求</button>';
   }
-  html += '<button type="button" class="nd-btn r" onclick="deleteNeed(\'' + escAttr(needId) + '\')">删除</button>';
+  html += '<button type="button" class="nd-btn r" onclick="deleteNeed(\'' + escAttr(needId) + '\')">🗑️ 删除</button>';
   html += '</div>';
 
   document.getElementById('detailContent').innerHTML = html;
@@ -821,7 +821,7 @@ function buildOrderCard(n, o, sups, isFormal) {
     + (sp ? ' · <b style="color:#4f46e5">🧾 特殊预算</b>' : '') + '</span>'
     + '<span class="badge badge-' + escAttr(st) + '">' + esc(st) + '</span></div>';
   h += '<div class="nd-order-money">' + fmtY(price) + (qty > 1 ? ' × ' + qty + ' = <b>' + fmtY(total) + '</b>' : '')
-    + (o['日期'] ? ' <span style="color:var(--muted)">' + (function (d) { try { return new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } })(o['日期']) + '</span>' : '') + '</div>';
+    + (o['日期'] ? ' <span style="color:var(--muted)">📅 ' + (function (d) { try { return new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } })(o['日期']) + '</span>' : '') + '</div>';
   if (o['备注']) h += '<div style="font-size:12px;color:var(--muted)">💬 ' + esc(o['备注']) + '</div>';
   // 分期进度
   const tp = Number(o['分期期数']) || 0;
@@ -841,7 +841,7 @@ function buildOrderCard(n, o, sups, isFormal) {
       + '<div class="form-row">'
       + '<div class="form-group" style="flex:1"><label>日期</label><input id="foDate_' + okey + '" type="date" value="' + (o['日期'] ? new Date(o['日期']).toISOString().slice(0, 10) : todayBJ()) + '"></div>'
       + '<div class="form-group" style="flex:1"><label>分期期数</label><input id="foInst_' + okey + '" type="number" min="0" max="120" value="' + (tp || '') + '"></div></div>'
-      + '<div class="nd-actions"><button type="button" class="nd-btn m" onclick="needOrderSave(\'' + escAttr(String(o.id)) + '\',\'' + escAttr(String(n.id)) + '\')">保存修改</button></div></div>';
+      + '<div class="nd-actions"><button type="button" class="nd-btn m" onclick="needOrderSave(\'' + escAttr(String(o.id)) + '\',\'' + escAttr(String(n.id)) + '\')">💾 保存修改</button></div></div>';
   }
   // 流转按钮：特殊预算单禁止在前端退货/取消（退款与释放必须走特殊预算接口）
   const actions = (NEED_ORDER_FLOW[st] || []).filter(function (a) {
@@ -869,8 +869,8 @@ function buildSupplierForm(needId) {
     + '<div class="form-group" style="flex:1"><label>平台</label><input id="ndSupPlatform" placeholder="如：京东"></div></div>'
     + '<div class="form-row"><div class="form-group" style="flex:1"><label>报价（元）</label><input id="ndSupPrice" type="number" step="0.01" min="0"></div>'
     + '<div class="form-group" style="flex:1"><label>图片</label><div style="display:flex;gap:8px">'
-    + '<button type="button" class="nd-btn m" style="flex:1" onclick="document.getElementById(\'ndSupCam\').click()">拍照</button>'
-    + '<button type="button" class="nd-btn m" style="flex:1" onclick="document.getElementById(\'ndSupGal\').click()">相册</button></div>'
+    + '<button type="button" class="nd-btn m" style="flex:1" onclick="document.getElementById(\'ndSupCam\').click()">📷 拍照</button>'
+    + '<button type="button" class="nd-btn m" style="flex:1" onclick="document.getElementById(\'ndSupGal\').click()">🖼️ 相册</button></div>'
     + '<input type="file" id="ndSupCam" accept="image/*" capture="environment" style="display:none" onchange="handlePurchaseImage(this,\'ns\')">'
     + '<input type="file" id="ndSupGal" accept="image/*" style="display:none" onchange="handlePurchaseImage(this,\'ns\')">'
     + '<div id="nsImageWrap" style="display:none;margin-top:6px"><img id="nsImagePreview" style="max-width:100%;max-height:140px;border-radius:8px"></div></div></div>'
@@ -878,7 +878,7 @@ function buildSupplierForm(needId) {
     + '<div class="form-group"><label>缺点</label><textarea id="ndSupCons" rows="2" style="resize:none"></textarea></div>'
     + '<div class="form-group"><label>备注</label><textarea id="ndSupNote" rows="1" style="resize:none"></textarea></div>'
     + '<div class="nd-actions"><button type="button" class="nd-btn m" onclick="needSupplierFormToggle()">收起</button>'
-    + '<button type="button" class="nd-btn p" onclick="needSupplierAdd(\'' + escAttr(needId) + '\')">添加</button></div></div>';
+    + '<button type="button" class="nd-btn p" onclick="needSupplierAdd(\'' + escAttr(needId) + '\')">✅ 添加</button></div></div>';
 }
 
 // ===== 维度编辑面板（仅对比中）=====
@@ -887,7 +887,7 @@ function buildDimsForm(needId, dims) {
   h += '<div id="ndDimsRows">' + dims.map((d, i) => dimRowHtml(d, i)).join('') + '</div>';
   h += '<div class="nd-actions"><button type="button" class="nd-btn m" onclick="needDimsAddRow()">＋ 加一维</button>'
     + '<button type="button" class="nd-btn m" onclick="needDimsFormToggle()">收起</button>'
-    + '<button type="button" class="nd-btn p" onclick="needDimsSave(\'' + escAttr(needId) + '\')">保存维度</button></div></div>';
+    + '<button type="button" class="nd-btn p" onclick="needDimsSave(\'' + escAttr(needId) + '\')">✅ 保存维度</button></div></div>';
   return h;
 }
 function dimRowHtml(d, i) {
