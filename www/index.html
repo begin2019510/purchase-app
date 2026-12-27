@@ -3,27 +3,69 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-version" content="3.4.9">
+<meta name="app-version" content="3.5.0">
 <title>个人管家</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#f5f6fa">
+<meta name="theme-color" content="#f4f3ef">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="个人管家">
 <link rel="apple-touch-icon" href="icon-180.png" sizes="180x180">
-<style>html,body{background:#f5f6fa}body.dark{background:#000}@media(prefers-color-scheme:dark){html:not(.light){background:#000}}</style>
-<link rel="stylesheet" href="theme.css?v=3.4.9">
-<link rel="stylesheet" href="ui-refresh.css?v=3.4.9">
-<link rel="stylesheet" href="special-budget.css?v=3.4.9">
-<link rel="stylesheet" href="exercises.css?v=3.4.9">
-<link rel="stylesheet" href="ai-expense.css?v=3.4.9">
+<style>html,body{background:#f4f3ef}body.dark{background:#0f0f11}@media(prefers-color-scheme:dark){html:not(.light){background:#0f0f11}}</style>
+<link rel="stylesheet" href="theme.css?v=3.5.0">
+<link rel="stylesheet" href="ui-refresh.css?v=3.5.0">
+<link rel="stylesheet" href="special-budget.css?v=3.5.0">
+<link rel="stylesheet" href="exercises.css?v=3.5.0">
+<link rel="stylesheet" href="ai-expense.css?v=3.5.0">
+<link rel="stylesheet" href="aesthetic.css?v=3.5.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="3.4.9">
-<script src="js/sortable.min.js?v=3.4.9" defer></script>
+<meta http-equiv="Expires" content="3.5.0">
+<script src="js/sortable.min.js?v=3.5.0" defer></script>
 </head>
 <body>
+<!-- 图标精灵：统一 24px 线性图标（aesthetic.css / .ui-ico） -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+  <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.5L21 8H7"/><circle cx="10" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3c4 3 7 5.5 7 9a7 7 0 1 1-14 0c0-3.5 3-6 7-9z"/><path d="M9.5 13.5c.8 1.2 2 1.8 2.5 1.8s1.7-.6 2.5-1.8"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/></symbol>
+  <symbol id="i-todo" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v2H9zM9 11l1.5 1.5L14 9M9 16h6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.2-.9 2.2-2 0-1-.8-1.7-.8-2.7 0-1 .8-1.8 1.9-1.8H17a4 4 0 0 0 4-4c0-4.2-4-7.5-9-7.5z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10" cy="7.3" r="1"/><circle cx="14.5" cy="7.3" r="1"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 19a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l1 7 3 3H5l3-3z"/><path d="M12 13v8"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M8.5 13h.01M15.5 13h.01M9 16h6"/><circle cx="12" cy="3.5" r="1"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 1 2-2h13"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v5h5M12 8v4l3 2"/></symbol>
+  <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M3 5c3 0 6 .7 9 2.5C15 5.7 18 5 21 5v14c-3 0-6 .7-9 2.5C9 19.7 6 19 3 19z"/><path d="M12 7.5V21"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.4c-.7.4-1.1.9-1.1 1.9M12 17h.01"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M4 8l4 4 4-6 4 6 4-4-2 11H6z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 12H9M15 12l-3-3M15 12l-3 3"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5l1.2 2.2 2.4-.3 1 2.3 2.3 1-.3 2.4L21 12l-1.4 1.9.3 2.4-2.3 1-1 2.3-2.4-.3L12 21l-1.9-1.4-2.4.3-1-2.3-2.3-1 .3-2.4L3 12l1.4-1.9-.3-2.4 2.3-1 1-2.3 2.4.3z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l4.2-1 10.4-10.4a2.1 2.1 0 0 0-3-3L5.2 16z"/><path d="M13.8 7l3 3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 20v-6M12 20V6M19 20v-10"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13l2.5-8h11L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13h5l1 3h4l1-3h5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+</svg>
 <!-- 开屏：加载期间显示随机每日小贴士；关键数据就绪且 ≥1.2s 后淡出（点按可跳过，4.5s 兜底） -->
 <div id="splash" onclick="window.splashReady&&window.splashReady()">
   <div class="splash-inner">
@@ -111,7 +153,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 </script>
 <script>
 (function(){
-  var V='3.4.9';
+  var V='3.5.0';
   try{ sessionStorage.setItem('app_ver',V); }catch(e){}
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(function(reg){
@@ -195,7 +237,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
     </div>
     <div class="header-actions" id="headerActions">
       <button class="icon-btn desktop-only" onclick="manualRefresh()" id="refreshBtn" title="刷新数据"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
-      <button class="icon-btn" onclick="openSpecialBudget()" title="特殊预算" aria-label="特殊预算">🧾</button>
+      <button class="icon-btn" onclick="openSpecialBudget()" title="特殊预算" aria-label="特殊预算"><svg class="ui-ico" aria-hidden="true"><use href="#i-receipt"/></svg></button>
       <button class="icon-btn desktop-only" onclick="toggleDarkMode()" id="darkModeBtn" title="暗色模式"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/></svg></button>
       <button class="icon-btn desktop-only" onclick="logout()" title="退出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 12H9M15 12l-3-3M15 12l-3 3"/></svg></button>
       <button class="settings-btn" onclick="openSettings()" title="设置"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5l1.2 2.2 2.4-.3 1 2.3 2.3 1-.3 2.4L21 12l-1.4 1.9.3 2.4-2.3 1-1 2.3-2.4-.3L12 21l-1.9-1.4-2.4.3-1-2.3-2.3-1 .3-2.4L3 12l1.4-1.9-.3-2.4 2.3-1 1-2.3 2.4.3z"/></svg></button>
@@ -206,61 +248,61 @@ body.dark #splash{background:#000;color:#e8e8ea}
 
 <!-- Tabs - Desktop top nav -->
 <div class="tabs desktop-only" id="mainTabs">
-  <div class="tab active" onclick="switchTab('purchase')">🛒 采购</div>
-  <div class="tab" onclick="switchTab('expense')">💰 记账</div>
-  <div class="tab" onclick="switchTab('savings')">🏦 存下</div>
-  <div class="tab" onclick="switchTab('stats')">📊 统计</div>
-  <div class="tab" onclick="switchTab('todo')">📋 待办</div>
-<div class="tab" onclick="switchTab('project')">📁 项目</div>
+  <div class="tab active" onclick="switchTab('purchase')"><svg class="ui-ico" aria-hidden="true"><use href="#i-cart"/></svg>采购</div>
+  <div class="tab" onclick="switchTab('expense')"><svg class="ui-ico" aria-hidden="true"><use href="#i-wallet"/></svg>记账</div>
+  <div class="tab" onclick="switchTab('savings')"><svg class="ui-ico" aria-hidden="true"><use href="#i-save"/></svg>存下</div>
+  <div class="tab" onclick="switchTab('stats')"><svg class="ui-ico" aria-hidden="true"><use href="#i-chart"/></svg>统计</div>
+  <div class="tab" onclick="switchTab('todo')"><svg class="ui-ico" aria-hidden="true"><use href="#i-todo"/></svg>待办</div>
+<div class="tab" onclick="switchTab('project')"><svg class="ui-ico" aria-hidden="true"><use href="#i-folder"/></svg>项目</div>
 </div>
 
 <!-- Settings Overlay - Mobile only -->
 <div class="settings-overlay" id="settingsOverlay" onclick="if(event.target===this)closeSettings()">
   <div class="settings-panel">
     <div class="settings-header">
-      <h2>⚙️ 设置</h2>
-      <button class="settings-close" onclick="closeSettings()">✕</button>
+      <h2>设置</h2>
+      <button class="settings-close" onclick="closeSettings()" aria-label="关闭设置"><svg class="ui-ico" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="settings-group">
       <div class="settings-group-title">通用</div>
       <div class="settings-item" onclick="settingsAction('darkMode')">
-        <div class="settings-icon">🌙</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-moon"/></svg></div>
         <div class="settings-label">暗色模式</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('background')" style="flex-wrap:wrap">
-        <div class="settings-icon">🎨</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-palette"/></svg></div>
         <div class="settings-label">背景主题</div>
         <div class="settings-arrow">›</div>
         <div id="bgSwatches" style="display:none;flex-basis:100%;gap:10px;padding:10px 0 4px;flex-wrap:wrap"></div>
       </div>
       <div class="settings-item" onclick="settingsAction('webpush')">
-        <div class="settings-icon">🔔</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-bell"/></svg></div>
         <div class="settings-label">系统通知（APNs 推送）</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('export')">
-        <div class="settings-icon">📤</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-download"/></svg></div>
         <div class="settings-label">导出数据</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('budget')">
-        <div class="settings-icon">🎯</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-target"/></svg></div>
         <div class="settings-label">预算设置</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('cats')">
-        <div class="settings-icon">🏷️</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-tag"/></svg></div>
         <div class="settings-label">记账分类</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('recurring')">
-        <div class="settings-icon">📌</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-pin"/></svg></div>
         <div class="settings-label">固定支出</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('push')">
-        <div class="settings-icon">🤖</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-bot"/></svg></div>
         <div class="settings-label">推送通知</div>
         <div class="settings-arrow">›</div>
       </div>
@@ -268,57 +310,57 @@ body.dark #splash{background:#000;color:#e8e8ea}
     <div class="settings-group">
       <div class="settings-group-title">工具</div>
       <div class="settings-item" onclick="settingsAction('specialBudget')">
-        <div class="settings-icon">🧾</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-receipt"/></svg></div>
         <div class="settings-label">特殊预算</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" id="settingsItemClaude" onclick="settingsAction('claude')">
-        <div class="settings-icon">💬</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-message"/></svg></div>
         <div class="settings-label">和 Claude 对话</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" id="settingsItemAi" style="display:none" onclick="settingsAction('ai')">
-        <div class="settings-icon">🤖</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-bot"/></svg></div>
         <div class="settings-label">AI 助手</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" id="settingsItemKb" style="display:none" onclick="settingsAction('kb')">
-        <div class="settings-icon">📚</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-book"/></svg></div>
         <div class="settings-label">连接知识库（KB）</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('agent')">
-        <div class="settings-icon">🔗</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-link"/></svg></div>
         <div class="settings-label">连接 Agent（MCP）</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('workMode')">
-        <div class="settings-icon">🧭</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-compass"/></svg></div>
         <div class="settings-label">连接工作模式</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('logs')">
-        <div class="settings-icon">📋</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-list"/></svg></div>
         <div class="settings-label">操作日志</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('changelog')">
-        <div class="settings-icon">🔔</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-bell"/></svg></div>
         <div class="settings-label">更新日志</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('exercises')">
-        <div class="settings-icon">📖</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-book-open"/></svg></div>
         <div class="settings-label">动作库</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('help')">
-        <div class="settings-icon">❓</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-help"/></svg></div>
         <div class="settings-label">帮助</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('admin')" id="settingsAdmin" style="display:none">
-        <div class="settings-icon">👑</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-crown"/></svg></div>
         <div class="settings-label">管理面板</div>
         <div class="settings-arrow">›</div>
       </div>
@@ -326,12 +368,12 @@ body.dark #splash{background:#000;color:#e8e8ea}
     <div class="settings-group">
       <div class="settings-group-title">账户</div>
       <div class="settings-item" onclick="settingsAction('changePassword')">
-        <div class="settings-icon">🔑</div>
+        <div class="settings-icon"><svg class="ui-ico" aria-hidden="true"><use href="#i-key"/></svg></div>
         <div class="settings-label">修改密码</div>
         <div class="settings-arrow">›</div>
       </div>
       <div class="settings-item" onclick="settingsAction('logout')" style="color:var(--red)">
-        <div class="settings-icon" style="background:rgba(239,68,68,.1)">🚪</div>
+        <div class="settings-icon settings-icon-danger"><svg class="ui-ico" aria-hidden="true"><use href="#i-logout"/></svg></div>
         <div class="settings-label">退出登录</div>
         <div class="settings-arrow">›</div>
       </div>
@@ -382,9 +424,9 @@ body.dark #splash{background:#000;color:#e8e8ea}
   <div class="search-bar"><input class="search-input" id="expenseSearch" placeholder="搜索本月备注..." oninput="onSearchInput(this)"><div class="search-mode" role="group" aria-label="搜索范围"><button type="button" class="search-mode-btn active" data-search-scope="normal" aria-pressed="true" onclick="setSearchScope('normal')">普通</button><button type="button" class="search-mode-btn" data-search-scope="global" aria-pressed="false" onclick="setSearchScope('global')">全局</button></div></div>
   <div class="container">
       <div class="ex-view-toggle" style="margin:0">
-        <button class="ex-view-btn active" id="viewWeekBtn" onclick="switchExpenseView('week')">📊 周视图</button>
-        <button class="ex-view-btn" id="viewListBtn" onclick="switchExpenseView('day')">📋 日视图</button>
-        <button class="ex-view-btn" id="viewCalBtn" onclick="switchExpenseView('calendar')">📅 日历</button>
+        <button class="ex-view-btn active" id="viewWeekBtn" onclick="switchExpenseView('week')"><svg class="ui-ico" aria-hidden="true"><use href="#i-bars"/></svg>周视图</button>
+        <button class="ex-view-btn" id="viewListBtn" onclick="switchExpenseView('day')"><svg class="ui-ico" aria-hidden="true"><use href="#i-list"/></svg>日视图</button>
+        <button class="ex-view-btn" id="viewCalBtn" onclick="switchExpenseView('calendar')"><svg class="ui-ico" aria-hidden="true"><use href="#i-calendar"/></svg>日历</button>
       </div>
   </div>
   <div class="ptr-wrapper">
@@ -415,7 +457,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 <!-- Todo Tab -->
 <div id="tab-todo" style="display:none">
   <div class="desktop-only" id="actionTodo" style="display:none">
-    <button class="action-btn" onclick="openTodoModal()">➕ 新建待办</button>
+    <button class="action-btn" onclick="openTodoModal()"><svg class="ui-ico" aria-hidden="true"><use href="#i-plus"/></svg>新建待办</button>
   </div>
   <div id="todoSearchArea" style="margin:10px 0"></div>
   <div id="todoContent"></div>
@@ -495,8 +537,8 @@ body.dark #splash{background:#000;color:#e8e8ea}
 
 <!-- FAB -->
 
-<button class="fab" id="fabBtn">+</button>
-<button class="fab fab-quick" id="fabQuickBtn" style="display:none" title="极速采购">⚡</button>
+<button class="fab" id="fabBtn" aria-label="新建"><svg class="ui-ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
+<button class="fab fab-quick" id="fabQuickBtn" style="display:none" title="极速采购" aria-label="极速采购"><svg class="ui-ico" aria-hidden="true"><use href="#i-bolt"/></svg></button>
 
 <!-- 采购 Modal：提交/编辑需求（新模型：名称+分类+预算区间） -->
 <div class="modal-overlay" id="overlay" onclick="if(event.target===this)closeModal()">
@@ -652,7 +694,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
         <input id="loginPassword" class="auth-input" type="password" placeholder="密码" autocomplete="current-password">
       </label>
       <p id="authError" class="auth-error" role="alert"></p>
-      <button type="button" class="auth-btn" onclick="doLogin()">登 录</button>
+      <button type="button" class="auth-btn" onclick="doLogin()">登录</button>
       <button type="button" class="auth-link" onclick="showRegister()">没有账号？邀请码注册</button>
     </div>
     <div id="registerForm" class="auth-form" style="display:none">
@@ -669,7 +711,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
         <input id="regInviteCode" class="auth-input" type="text" placeholder="邀请码">
       </label>
       <p id="regError" class="auth-error" role="alert"></p>
-      <button type="button" class="auth-btn" onclick="doRegister()">注 册</button>
+      <button type="button" class="auth-btn" onclick="doRegister()">注册</button>
       <button type="button" class="auth-link" onclick="showLogin()">已有账号？去登录</button>
     </div>
   </div>
@@ -758,28 +800,28 @@ body.dark #splash{background:#000;color:#e8e8ea}
       <div id="todoDetailBody"></div>
     </div>
   </div>
-<script src="js/utils.js?v=3.4.9" defer></script>
-<script src="js/auth.js?v=3.4.9" defer></script>
-<script src="js/api.js?v=3.4.9" defer></script>
-<script src="js/stats.js?v=3.4.9" defer></script>
-<script src="js/expense.js?v=3.4.9" defer></script>
-<script src="js/savings.js?v=3.4.9" defer></script>
-<script src="js/needs.js?v=3.4.9" defer></script>
-<script src="js/special-budget.js?v=3.4.9" defer></script>
-<script src="js/pivot.js?v=3.4.9" defer></script>
-<script src="js/dashboard.js?v=3.4.9" defer></script>
-<script src="js/audit.js?v=3.4.9" defer></script>
-<script src="js/items.js?v=3.4.9" defer></script>
-<script src="js/claude.js?v=3.4.9" defer></script>
-<script src="js/ai-expense.js?v=3.4.9" defer></script>
-<script src="js/kb-link.js?v=3.4.9" defer></script>
-<script src="js/budget.js?v=3.4.9" defer></script>
-<script src="js/todomodule.js?v=3.4.9" defer></script>
-  <script src="js/project.js?v=3.4.9" defer></script>
-  <script src="js/tracker.js?v=3.4.9" defer></script>
-<script src="js/app.js?v=3.4.9" defer></script>
-<script src="js/globalsearch.js?v=3.4.9" defer></script>
-<script src="js/exercises.js?v=3.4.9" defer></script>
+<script src="js/utils.js?v=3.5.0" defer></script>
+<script src="js/auth.js?v=3.5.0" defer></script>
+<script src="js/api.js?v=3.5.0" defer></script>
+<script src="js/stats.js?v=3.5.0" defer></script>
+<script src="js/expense.js?v=3.5.0" defer></script>
+<script src="js/savings.js?v=3.5.0" defer></script>
+<script src="js/needs.js?v=3.5.0" defer></script>
+<script src="js/special-budget.js?v=3.5.0" defer></script>
+<script src="js/pivot.js?v=3.5.0" defer></script>
+<script src="js/dashboard.js?v=3.5.0" defer></script>
+<script src="js/audit.js?v=3.5.0" defer></script>
+<script src="js/items.js?v=3.5.0" defer></script>
+<script src="js/claude.js?v=3.5.0" defer></script>
+<script src="js/ai-expense.js?v=3.5.0" defer></script>
+<script src="js/kb-link.js?v=3.5.0" defer></script>
+<script src="js/budget.js?v=3.5.0" defer></script>
+<script src="js/todomodule.js?v=3.5.0" defer></script>
+  <script src="js/project.js?v=3.5.0" defer></script>
+  <script src="js/tracker.js?v=3.5.0" defer></script>
+<script src="js/app.js?v=3.5.0" defer></script>
+<script src="js/globalsearch.js?v=3.5.0" defer></script>
+<script src="js/exercises.js?v=3.5.0" defer></script>
 
 
 

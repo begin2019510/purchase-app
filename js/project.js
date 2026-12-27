@@ -150,8 +150,8 @@ function pjPlanRange(ph) {
 }
 
 var PJ_TODO_CATEGORIES = [
-  ['工作', '💼 工作'], ['生活', '🏠 生活'], ['采购', '🛒 采购'],
-  ['记账', '💰 记账'], ['健康', '🏥 健康'], ['其他', '📌 其他']
+  ['工作', '工作'], ['生活', '生活'], ['采购', '采购'],
+  ['记账', '记账'], ['健康', '健康'], ['其他', '其他']
 ];
 function pjLastTodoCategory() {
   try { return localStorage.getItem('pj_todo_category') || '工作'; } catch (e) { return '工作'; }
@@ -196,7 +196,7 @@ function pjDueHtml(ms, status) {
   if (!ms) return '';
   var text = (typeof formatDueDate === 'function') ? formatDueDate(ms) : pjDateShort(ms);
   var cls = (typeof getDueClass === 'function') ? getDueClass(ms, status) : '';
-  return '<span class="td2-due ' + cls + '">📅 ' + esc(text) + '</span>';
+  return '<span class="td2-due ' + cls + '">' + esc(text) + '</span>';
 }
 
 function pjPhaseName(ph, idx) {
@@ -233,7 +233,7 @@ function pjOpenTodos(p) {
 
 // 卡片上的“下一步”：优先取未完成待办，其次当前阶段
 function pjNextInfo(p) {
-  if (p.status === '已完成') return { label: '进展', text: '🏁 已通关' };
+  if (p.status === '已完成') return { label: '进展', text: '已通关' };
   if (p.status === '已归档') return { label: '状态', text: '已归档' };
   var open = pjOpenTodos(p);
   if (open.length) return { label: '下一步', text: open[0].title };
@@ -517,11 +517,11 @@ function renderProject() {
   // 一行工具栏：视图切换 + 搜索 + 筛选入口
   html += '<div class="pj2-toolbar">';
   html += '<div class="pj2-seg" role="group" aria-label="项目视图">';
-  html += '<button type="button" class="' + (projectViewMode === 'list' ? 'active' : '') + '" onclick="App.project.setView(\'list\')">☰ 列表</button>';
-  html += '<button type="button" class="' + (projectViewMode === 'board' ? 'active' : '') + '" onclick="App.project.setView(\'board\')">▦ 看板</button>';
+  html += '<button type="button" class="' + (projectViewMode === 'list' ? 'active' : '') + '" onclick="App.project.setView(\'list\')">列表</button>';
+  html += '<button type="button" class="' + (projectViewMode === 'board' ? 'active' : '') + '" onclick="App.project.setView(\'board\')">看板</button>';
   html += '</div>';
   html += '<div class="pj2-search"><input id="pjSearchInput" value="' + escAttr(projectSearch) + '" placeholder="搜索项目名 / 目标" oninput="App.project.searchInput(this.value)" aria-label="搜索项目">';
-  if (projectSearch) html += '<button type="button" class="pj2-search-clear" onclick="App.project.clearSearch()" aria-label="清空搜索">✕</button>';
+  if (projectSearch) html += '<button type="button" class="pj2-search-clear" onclick="App.project.clearSearch()" aria-label="清空搜索"></button>';
   html += '</div>';
   html += '<button type="button" class="pj2-filter-toggle' + (projectFilterOpen || activeFilters.length ? ' on' : '') + '" aria-expanded="' + projectFilterOpen + '" onclick="App.project.toggleFilterPanel()">筛选' + (activeFilters.length ? '<b>' + activeFilters.length + '</b>' : '') + '<span>▾</span></button>';
   html += '</div>';
@@ -535,12 +535,12 @@ function renderProject() {
     });
     html += '</div></div>';
     html += '<div class="pj2-fg"><span class="pj2-fg-label">类型</span><div class="pj2-fg-chips">';
-    [['全部', '全部'], ['plan', '📋 阶段'], ['track', '🎯 跟踪']].forEach(function(x) {
+    [['全部', '全部'], ['plan', '阶段'], ['track', '跟踪']].forEach(function(x) {
       html += '<button type="button" class="pj2-typechip' + (projectTypeFilter === x[0] ? ' active' : '') + '" onclick="App.project.setTypeFilter(\'' + x[0] + '\')">' + x[1] + '</button>';
     });
     html += '</div></div>';
     html += '<div class="pj2-fg"><span class="pj2-fg-label">其它</span><div class="pj2-fg-chips">';
-    html += '<button type="button" class="pj2-overdue-chip' + (projectOverdueOnly ? ' active' : '') + '" onclick="App.project.toggleOverdue()">⚠️ 只看超期</button>';
+    html += '<button type="button" class="pj2-overdue-chip' + (projectOverdueOnly ? ' active' : '') + '" onclick="App.project.toggleOverdue()">只看超期</button>';
     if (activeFilters.length) html += '<button type="button" class="pj2-clearfilters" onclick="App.project.resetFilters()">清除筛选</button>';
     html += '</div></div>';
     html += '</div>';
@@ -568,7 +568,7 @@ function pjRenderProjectArea() {
 
   if (filtered.length === 0) {
     var noMatch = total > 0;
-    var h = '<div class="pj2-empty"><div class="ico">📁</div><div class="t">' + (noMatch ? '没有符合条件的项目' : '还没有项目') + '</div>';
+    var h = '<div class="pj2-empty"><div class="ico">' + uiIcon('folder') + '</div><div class="t">' + (noMatch ? '没有符合条件的项目' : '还没有项目') + '</div>';
     h += '<div class="s">' + (noMatch ? '换个筛选条件试试，或清空搜索' : '把出差、装修、学习这类事放进来，<br>阶段计划和长期跟踪都能挂在一起') + '</div>';
     if (!noMatch) h += '<button onclick="openProjectModal()">＋ 新建第一个项目</button>';
     h += '</div>';
@@ -655,9 +655,9 @@ function renderProjectCard(p) {
   h += '<div class="pj2-meta">';
   h += '<span>' + esc(pjStepTitle(cph, cur)) + ' · ' + pjPhaseStatusText(cph.status) + '</span>';
   h += pjDueHtml(p.dueDate, p.status);
-  if (spend > 0) h += '<span>💰 ' + pjMoney(spend) + '</span>';
-  if (openTodos > 0) h += '<span>☑ ' + openTodos + ' 待办</span>';
-  if ((p.deliverables || []).length) h += '<span>📦 ' + p.deliverables.length + ' 交付物</span>';
+  if (spend > 0) h += '<span class="pj2-meta-k">' + uiIcon('wallet') + pjMoney(spend) + '</span>';
+  if (openTodos > 0) h += '<span class="pj2-meta-k">' + uiIcon('todo') + openTodos + ' 待办</span>';
+  if ((p.deliverables || []).length) h += '<span class="pj2-meta-k">' + uiIcon('inbox') + p.deliverables.length + ' 交付物</span>';
   if (overdue.length) {
     h += '<span class="pj2-tag late">逾期 ' + overdue.length + ' 步</span>';
   }
@@ -665,7 +665,7 @@ function renderProjectCard(p) {
   else if (budgetLv === 'warn') h += '<span class="pj2-tag warn">预算 ' + Math.round((Number(spend) / Number(p.budget)) * 100) + '%</span>';
   h += '</div>';
 
-  h += '<div class="pj2-progress"><div class="bar"><i style="width:' + st.pct + '%;background:' + (st.pct >= 100 ? 'var(--green)' : escAttr(color)) + '"></i></div><span class="num">' + st.done + '/' + st.denom + ' 步</span></div>';
+  h += '<div class="pj2-progress"><div class="bar"><i style="width:' + st.pct + '%;background:' + (st.pct >= 100 ? 'var(--ui-green)' : 'var(--ui-accent)') + '"></i></div><span class="num">' + st.done + '/' + st.denom + ' 步</span></div>';
   h += '</article>';
   return h;
 }
@@ -781,7 +781,7 @@ function pjUpdateBudgetSumWarn() {
   box.style.display = '';
   if (st.sum > total) {
     box.className = 'pjf-budget-sum warn';
-    box.textContent = '⚠️ 分步预算合计 ' + pjMoney(st.sum) + ' 超过总预算 ' + pjMoney(total) + '（超出 ' + pjMoney(st.sum - total) + '）';
+    box.textContent = '分步预算合计 ' + pjMoney(st.sum) + ' 超过总预算 ' + pjMoney(total) + '（超出 ' + pjMoney(st.sum - total) + '）';
   } else {
     box.className = 'pjf-budget-sum ok';
     box.textContent = '分步预算合计 ' + pjMoney(st.sum) + ' / 总预算 ' + pjMoney(total) + '（剩 ' + pjMoney(total - st.sum) + '）';
@@ -896,7 +896,7 @@ function setProjectType(type) {
     if (dueGroup) dueGroup.style.display = 'none';
     if (statusGroup) statusGroup.style.display = 'none';
     if (hint) hint.textContent = editing
-      ? '长期跟踪：目标、字段、里程碑在详情「⚙️ 设置」里修改'
+      ? '长期跟踪：目标、字段、里程碑在详情「设置」里修改'
       : '长期跟踪：先定目标，再用一条条记录推进；终点日期可以后补';
     if (!editing && typeof App !== 'undefined' && App.tracker) App.tracker.setupCreateForm();
   } else {
@@ -946,7 +946,7 @@ async function saveProject() {
       var tr = await projectApi('POST', tdata);
       if (!(tr && tr.ok && tr.id)) throw new Error('服务端未返回项目 ID');
       closeProjectModal();
-      toast('✅ 跟踪项目已创建，开始记第一笔吧');
+      toast('跟踪项目已创建，开始记第一笔吧');
       await loadProjects();
       renderProject();
       openProjectDetail(tr.id);
@@ -968,7 +968,7 @@ async function saveProject() {
       _pjReopenAfterEdit = null;
       _pjReopenTab = 'phases';
       closeProjectModal();
-      toast('✅ 已更新');
+      toast('已更新');
       await loadProjects();
       renderProject();
       if (reopenId) openProjectDetail(reopenId);
@@ -1002,7 +1002,7 @@ async function saveProject() {
     _pjReopenAfterEdit = null;
     _pjReopenTab = 'phases';
     closeProjectModal();
-    toast(editing ? '✅ 已更新' : (steps.length ? '✅ 已创建，规划了 ' + steps.length + ' 步' : '✅ 项目已创建'));
+    toast(editing ? '已更新' : (steps.length ? '已创建，规划了 ' + steps.length + ' 步' : '项目已创建'));
     await loadProjects();
     renderProject();
     if (!editing && r && r.id) {
@@ -1088,7 +1088,7 @@ function openProjectDetail(id, opts) {
   var html = '';
   html += '<div class="pj2-sheet-head">';
   html += '<div class="pj2-sheet-name"><span class="pj2-dot" style="background:' + escAttr(color) + '"></span><span class="pj2-name-text">' + esc(p.name) + '</span></div>';
-  html += '<button class="pj2-icon-btn" onclick="closeProjectDetail()" aria-label="关闭">✕</button>';
+  html += '<button class="pj2-icon-btn" onclick="closeProjectDetail()" aria-label="关闭"></button>';
   html += '</div>';
 
   // v3.0.13 加 now-pill 时漏了 cur 声明 → ReferenceError，点卡片无反应
@@ -1105,7 +1105,7 @@ function openProjectDetail(id, opts) {
   html += '</div>';
 
   html += '<div class="pj2-tabs">';
-  html += '<button class="pj2-tab' + (projectDetailTab === 'phases' ? ' active' : '') + '" onclick="App.project.setTab(\'phases\')">阶段<em>' + st.done + '/' + st.denom + (openTodos ? ' · ☑' + openTodos : '') + '</em></button>';
+  html += '<button class="pj2-tab' + (projectDetailTab === 'phases' ? ' active' : '') + '" onclick="App.project.setTab(\'phases\')">阶段<em>' + st.done + '/' + st.denom + (openTodos ? ' · ' + openTodos + ' 待办' : '') + '</em></button>';
   html += '<button class="pj2-tab' + (projectDetailTab === 'money' ? ' active' : '') + '" onclick="App.project.setTab(\'money\')">账本<em>' + pjMoney(totalSpend) + '</em></button>';
   html += '<button class="pj2-tab' + (projectDetailTab === 'deliverables' ? ' active' : '') + '" onclick="App.project.setTab(\'deliverables\')">交付物<em>' + ((p.deliverables || []).length || '') + '</em></button>';
   html += '</div>';
@@ -1147,7 +1147,7 @@ function renderProjectTodoRow(t, projectId, done) {
   var metaHtml = meta.join('<span class="sep">·</span>');
   // 项目详情保持在下面，待办详情层叠在上方，关闭后仍回到项目
   return '<div class="pj2-todo' + (done ? ' done' : '') + '" onclick="openTodoDetail(\'' + t.id + '\')">'
-    + '<button class="pj2-todo-check' + (done ? ' on' : '') + '" onclick="event.stopPropagation();App.project.toggleTodo(\'' + t.id + '\',' + (!done) + ',\'' + projectId + '\')">' + (done ? '✓' : '') + '</button>'
+    + '<button class="pj2-todo-check' + (done ? ' on' : '') + '" onclick="event.stopPropagation();App.project.toggleTodo(\'' + t.id + '\',' + (!done) + ',\'' + projectId + '\')">' + (done ? '' : '') + '</button>'
     + '<div class="pj2-todo-main"><div class="pj2-todo-title">' + esc(t.title) + '</div>'
     + (metaHtml ? '<div class="pj2-todo-meta">' + metaHtml + '</div>' : '')
     + '</div><span class="pj2-chev">›</span></div>';
@@ -1155,7 +1155,7 @@ function renderProjectTodoRow(t, projectId, done) {
 
 // ---- 项目交付物（链接/图片/视频/文本）----
 function pjDeliverableIcon(t) {
-  return ({ link: '🔗', image: '🖼️', video: '🎬', text: '📝' }[t] || '📦');
+  return ({ link: uiIcon('link'), image: uiIcon('inbox'), video: uiIcon('book'), text: uiIcon('receipt') }[t] || uiIcon('inbox'));
 }
 function pjDeliverableTypeLabel(t) {
   return ({ link: '链接', image: '图片', video: '视频', text: '文本' }[t] || '交付物');
@@ -1207,7 +1207,7 @@ function renderDeliverablesTab(p) {
   if (formOpen) h += renderDeliverablesFormHtml(p);
   if (!list.length) {
     if (!formOpen) {
-      h += '<div class="pj2-deliv-empty"><div class="ico">📦</div><b>还没有交付物</b><span>把成品链接、图片、视频或文字总结收在这里</span>'
+      h += '<div class="pj2-deliv-empty"><div class="ico">' + uiIcon('inbox') + '</div><b>还没有交付物</b><span>把成品链接、图片、视频或文字总结收在这里</span>'
         + '<button type="button" class="pj-btn pj-btn-secondary" onclick="App.project.openDeliverableForm(\'' + escAttr(p.id) + '\')">＋ 记录第一条</button></div>';
     }
     return h;
@@ -1227,10 +1227,10 @@ function renderDeliverablesFormHtml(p) {
   var previewSrc = previewRef ? (String(previewRef).indexOf('data:') === 0 ? previewRef : pjDelivImgUrl(previewRef)) : '';
   var h = '<div class="pj2-deliv-form">';
   h += '<div class="pj2-deliv-formhead"><b>' + (isEdit ? '编辑交付物' : '添加交付物') + '</b>'
-    + '<button type="button" class="pj2-icon-btn" onclick="App.project.cancelDeliverableForm(\'' + escAttr(p.id) + '\')" aria-label="取消">✕</button></div>';
+    + '<button type="button" class="pj2-icon-btn" onclick="App.project.cancelDeliverableForm(\'' + escAttr(p.id) + '\')" aria-label="取消"></button></div>';
 
   h += '<label class="pj2-deliv-field"><span>类型</span><select id="delivType" class="pjf-input" onchange="App.project.delivTypeChange()">';
-  [['link', '🔗 链接'], ['image', '🖼️ 图片'], ['video', '🎬 视频链接'], ['text', '📝 文本']].forEach(function(t) {
+  [['link', '链接'], ['image', '图片'], ['video', '视频链接'], ['text', '文本']].forEach(function(t) {
     h += '<option value="' + t[0] + '"' + (t[0] === type ? ' selected' : '') + '>' + t[1] + '</option>';
   });
   h += '</select></label>';
@@ -1293,8 +1293,8 @@ function renderDeliverableCard(p, d) {
     if (/^https?:\/\//i.test(d.url || '')) h += '<a class="pj2-deliv-op" href="' + escAttr(d.url) + '" target="_blank" rel="noopener noreferrer" title="打开链接">↗</a>';
     h += '<button type="button" class="pj2-deliv-op" data-url="' + escAttr(d.url || '') + '" onclick="App.project.copyDeliverableLink(this)" title="复制链接">⧉</button>';
   }
-  h += '<button type="button" class="pj2-deliv-op" onclick="App.project.editDeliverable(\'' + escAttr(p.id) + '\',\'' + escAttr(d.id) + '\')" title="编辑">✎</button>';
-  h += '<button type="button" class="pj2-deliv-op danger" onclick="App.project.deleteDeliverable(\'' + escAttr(p.id) + '\',\'' + escAttr(d.id) + '\')" title="删除">🗑</button>';
+  h += '<button type="button" class="pj2-deliv-op" onclick="App.project.editDeliverable(\'' + escAttr(p.id) + '\',\'' + escAttr(d.id) + '\')" title="编辑" aria-label="编辑">' + uiIcon('pencil') + '</button>';
+  h += '<button type="button" class="pj2-deliv-op danger" onclick="App.project.deleteDeliverable(\'' + escAttr(p.id) + '\',\'' + escAttr(d.id) + '\')" title="删除" aria-label="删除">' + uiIcon('trash') + '</button>';
   h += '</div></div>';
   return h;
 }
@@ -1456,7 +1456,7 @@ function pjPromptDeliverables(projectId, label) {
   var p = projectList.find(function(x) { return x.id === projectId; });
   if (!p) return;
   var n = (p.deliverables || []).length;
-  var ask = '🏁 ' + (label || '项目已通关！') + '\n'
+  var ask = (label || '项目已通关！') + '\n'
     + (n ? '要不要再补充一条交付物？' : '要不要顺手记录一下项目交付物（链接、图片、视频或总结）？');
   if (!confirm(ask)) return;
   pjOpenDeliverableForm(projectId, null);
@@ -1492,7 +1492,7 @@ function renderClearSummary(p) {
   var phaseSum = pjSumPhaseBudgets(p);
 
   var html = '<div class="pj2-clear">';
-  html += '<div class="pj2-clear-head"><span class="pj2-clear-flag">🏁</span><div><b>通关总结</b><span>' + esc(p.name) + '</span></div></div>';
+  html += '<div class="pj2-clear-head"><span class="pj2-clear-flag">' + uiIcon('crown') + '</span><div><b>通关总结</b><span>' + esc(p.name) + '</span></div></div>';
   html += '<div class="pj2-clear-grid">';
   html += '<div class="pj2-clear-cell"><span>步骤</span><b>' + st.done + ' 完成</b>' + (st.skipped ? '<em>' + st.skipped + ' 跳过</em>' : '') + '</div>';
   html += '<div class="pj2-clear-cell"><span>花费</span><b>' + pjMoney(total) + '</b>'
@@ -1528,7 +1528,7 @@ function renderClearSummary(p) {
   if (rows.length) {
     html += '<div class="pj2-clear-steps">';
     rows.forEach(function(r) {
-      var mark = r.status === 'done' ? '✓' : r.status === 'skipped' ? '⏭' : '·';
+      var mark = r.status === 'done' ? '' : r.status === 'skipped' ? '»' : '·';
       html += '<div class="pj2-clear-step"><span class="m">' + mark + '</span>'
         + '<span class="n">' + pjStepTitleHtml(r.ph, r.i) + '</span>'
         + '<span class="v">' + pjMoney(r.spend) + (r.budget != null ? '/' + pjMoney(r.budget) : '') + '</span></div>';
@@ -1538,9 +1538,9 @@ function renderClearSummary(p) {
 
   var delivCount = (p.deliverables || []).length;
   html += '<div class="pj2-clear-actions">'
-    + '<button class="pj-btn pj-btn-secondary" type="button" onclick="App.project.setTab(\'deliverables\')">📦 交付物' + (delivCount ? ' ' + delivCount : '') + '</button>'
+    + '<button class="pj-btn pj-btn-secondary" type="button" onclick="App.project.setTab(\'deliverables\')">交付物' + (delivCount ? ' ' + delivCount : '') + '</button>'
     + '<button class="pj-btn pj-btn-secondary" type="button" onclick="App.project.setTab(\'money\')">看账本</button>'
-    + '<button class="pj-btn pj-btn-secondary" type="button" onclick="App.project.archiveProject(\'' + p.id + '\')">🗄️ 归档</button>'
+    + '<button class="pj-btn pj-btn-secondary" type="button" onclick="App.project.archiveProject(\'' + p.id + '\')">归档</button>'
     + '</div>';
   html += '</div>';
   return html;
@@ -1576,11 +1576,11 @@ function renderProjectPhasesTab(p) {
     var phBudLv = pjBudgetLevel(phSpend, phBudget);
     html += '<div class="pj2-step ' + st + (expanded ? ' expanded' : '') + (isCur ? ' is-current' : '') + (phOverdue ? ' is-overdue' : '') + '">';
     html += '<button class="pj2-step-head" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="App.project.selectPhase(\'' + id + '\',' + i + ')">';
-    html += '<span class="pj2-step-idx">' + (st === 'done' ? '✓' : st === 'skipped' ? '⏭' : (i + 1)) + '</span>';
-    html += '<span class="pj2-step-main"><span class="pj2-step-name">' + pjStepTitleHtml(ph, i) + (isCur ? '<i class="pj2-cur live">当前</i>' : '') + (phOpen ? '<i class="pj2-cur todo">☑' + phOpen + '</i>' : '') + (phOverdue ? '<i class="pj2-cur late">' + pjOverdueLabel(ph.plannedEnd) + '</i>' : '') + '</span>';
+    html += '<span class="pj2-step-idx">' + (st === 'done' ? '' : st === 'skipped' ? '»' : (i + 1)) + '</span>';
+    html += '<span class="pj2-step-main"><span class="pj2-step-name">' + pjStepTitleHtml(ph, i) + (isCur ? '<i class="pj2-cur live">当前</i>' : '') + (phOpen ? '<i class="pj2-cur todo">' + phOpen + ' 待办</i>' : '') + (phOverdue ? '<i class="pj2-cur late">' + pjOverdueLabel(ph.plannedEnd) + '</i>' : '') + '</span>';
     html += '<span class="pj2-step-sub">' + pjPhaseStatusText(st)
-      + (planned ? ' · 📅 ' + planned : '')
-      + ((phSpend || phBudget != null) ? ' · 💰 ' + pjMoney(phSpend) + (phBudget != null ? '/' + pjMoney(phBudget) : '') : '')
+      + (planned ? ' · ' + planned : '')
+      + ((phSpend || phBudget != null) ? ' · ' + pjMoney(phSpend) + (phBudget != null ? '/' + pjMoney(phBudget) : '') : '')
       + ((phBudLv === 'over' || phBudLv === 'warn') ? '<em class="pj2-tag ' + (phBudLv === 'over' ? 'over' : 'warn') + '">' + (phBudLv === 'over' ? '超预算' : '预算紧张') + '</em>' : '')
       + '</span></span>';
     html += '<span class="pj2-chev' + (expanded ? ' open' : '') + '">›</span>';
@@ -1607,8 +1607,8 @@ function renderProjectPhasesTab(p) {
 
   if (p.description) html += '<div class="pj2-note"><b>项目备注</b><span>' + esc(p.description) + '</span></div>';
   html += '<div class="pj2-manage">';
-  html += '<button onclick="App.project.editFromDetail(\'' + id + '\')">✏️ 编辑项目</button>';
-  if (p.status === '已完成') html += '<button onclick="App.project.archiveProject(\'' + id + '\')">🗄️ 归档</button>';
+  html += '<button onclick="App.project.editFromDetail(\'' + id + '\')">编辑项目</button>';
+  if (p.status === '已完成') html += '<button onclick="App.project.archiveProject(\'' + id + '\')">归档</button>';
   html += '<button class="danger" onclick="App.project.deleteProject(\'' + id + '\')">删除项目</button>';
   html += '</div>';
   return html;
@@ -1652,7 +1652,7 @@ function renderPhaseBody(p, idx, ph) {
     + '<button type="button" onclick="App.project.openTodoModalForProject(\'' + id + '\',' + idx + ')">更多设置</button>'
     + '</div>';
   if (!openHere.length && !doneHere.length) {
-    html += '<div class="pj2-emptybox"><div class="ico">☑</div><div class="t">这一步还没有待办</div><div class="s">加一件最想推进的事</div></div>';
+    html += '<div class="pj2-emptybox"><div class="ico">' + uiIcon('todo') + '</div><div class="t">这一步还没有待办</div><div class="s">加一件最想推进的事</div></div>';
   }
   openHere.forEach(function(t) { html += renderProjectTodoRow(t, id, false); });
   if (doneHere.length) {
@@ -1750,7 +1750,7 @@ function renderPhaseBody(p, idx, ph) {
 function renderLedgerMiniRow(x) {
   var fn = x.kind === 'purchase' ? 'openDetailModal' : 'openExpenseModal';
   return '<div class="pj2-ledger-mini" onclick="' + fn + '(\'' + x.id + '\')">'
-    + '<span>' + (x.kind === 'purchase' ? '🛒' : '💰') + '</span>'
+    + '<span>' + (x.kind === 'purchase' ? uiIcon('cart') : uiIcon('wallet')) + '</span>'
     + '<span class="pj2-lm-name">' + esc(x.title || (x.kind === 'purchase' ? '采购' : '记账')) + '</span>'
     + (x.dateMs ? '<span class="pj2-lm-date">' + pjDateTimeShort(x.dateMs) + '</span>' : '')
     + '<b>' + pjMoney(x.amount) + '</b></div>';
@@ -1770,7 +1770,7 @@ function renderProjectMoneyTab(p) {
     var usedPct = Math.min(Math.round(total / budget * 100), 999);
     var barC = usedPct > 100 ? 'var(--red)' : usedPct > 80 ? 'var(--orange)' : 'var(--green)';
     html += '<div class="pj2-budget">'
-      + '<div class="pj2-budget-head"><span>🎯 目标预算 ' + pjMoney(budget) + '</span><button onclick="App.project.editFromDetail(\'' + id + '\')">调整</button></div>'
+      + '<div class="pj2-budget-head"><span>目标预算 ' + pjMoney(budget) + '</span><button onclick="App.project.editFromDetail(\'' + id + '\')">调整</button></div>'
       + '<div class="pj2-budget-bar"><i style="width:' + Math.min(usedPct, 100) + '%;background:' + barC + '"></i></div>'
       + '<div class="pj2-budget-foot"><span>已花 ' + pjMoney(total) + ' · ' + usedPct + '%</span><span>剩余 ' + pjMoney(budget - total) + '</span></div>'
       + '</div>';
@@ -1783,7 +1783,7 @@ function renderProjectMoneyTab(p) {
   if (_psum.n > 0) {
     if (budget != null && budget > 0) {
       if (_psum.sum > budget) {
-        html += '<div class="pj2-budget-sum warn">⚠️ 分步预算合计 ' + pjMoney(_psum.sum) + ' 超过总预算 ' + pjMoney(budget) + '（超出 ' + pjMoney(_psum.sum - budget) + '）</div>';
+        html += '<div class="pj2-budget-sum warn">分步预算合计 ' + pjMoney(_psum.sum) + ' 超过总预算 ' + pjMoney(budget) + '（超出 ' + pjMoney(_psum.sum - budget) + '）</div>';
       } else {
         html += '<div class="pj2-budget-sum">分步预算合计 ' + pjMoney(_psum.sum) + ' / 总预算 ' + pjMoney(budget) + '（剩 ' + pjMoney(budget - _psum.sum) + '）</div>';
       }
@@ -1793,8 +1793,8 @@ function renderProjectMoneyTab(p) {
   }
 
   html += '<div class="pj2-money-grid">'
-    + '<div class="pj2-money-cell"><span>🛒 采购</span><b>' + pjMoney(buy) + '</b></div>'
-    + '<div class="pj2-money-cell"><span>💰 记账</span><b>' + pjMoney(exp) + '</b></div>'
+    + '<div class="pj2-money-cell"><span>采购</span><b>' + pjMoney(buy) + '</b></div>'
+    + '<div class="pj2-money-cell"><span>记账</span><b>' + pjMoney(exp) + '</b></div>'
     + '<div class="pj2-money-cell accent"><span>合计</span><b>' + pjMoney(total) + '</b></div>'
     + '</div>';
 
@@ -1820,7 +1820,7 @@ function renderProjectMoneyTab(p) {
         over = row.spend > row.budget;
       }
       html += '<div class="pj2-ledger" onclick="App.project.jumpToPhaseBudget(\'' + id + '\',' + row.i + ')">'
-        + '<span class="ico">📍</span>'
+        + '<span class="ico">·</span>'
         + '<div class="main"><div class="name">' + esc(pjStepTitle(row.ph, row.i)) + '</div>'
         + '<div class="meta">已花 ' + pjMoney(row.spend)
         + (row.budget != null ? ' / 预算 ' + pjMoney(row.budget) + pctTxt : ' · 未设本步预算')
@@ -1858,7 +1858,7 @@ function renderLedgerRow(p, x) {
   meta.push(x.phaseIdx == null || x.phaseIdx < 0 ? '未指定步骤' : pjPhaseLabelFor(p, x.phaseIdx));
   if (x.dateMs) meta.push(pjDateShort(x.dateMs));
   return '<div class="pj2-ledger" onclick="' + fn + '(\'' + x.id + '\')">'
-    + '<span class="ico">' + (x.kind === 'purchase' ? '🛒' : '💰') + '</span>'
+    + '<span class="ico">' + (x.kind === 'purchase' ? uiIcon('cart') : uiIcon('wallet')) + '</span>'
     + '<div class="main"><div class="name">' + esc(x.title || (x.kind === 'purchase' ? '采购' : '记账')) + '</div><div class="meta">' + esc(meta.join(' · ')) + '</div></div>'
     + '<b>' + pjMoney(x.amount) + '</b>'
     + '</div>';
@@ -2047,11 +2047,11 @@ async function setPhase(projectId, idx, status) {
     var nextIdx = (status === 'done' || status === 'skipped') && r && r.currentPhase != null ? Number(r.currentPhase) : idx;
     var msg;
     if (status === 'done') {
-      if (r && r.projectStatus === '已完成') msg = '🏁 项目已通关';
+      if (r && r.projectStatus === '已完成') msg = '项目已通关';
       else if (nextIdx !== idx && nextIdx >= 0 && nextIdx <= 5) {
         var np = (p && p.phases) || [];
-        msg = '✅ 已完成，下一步：' + (np[nextIdx] ? pjStepTitle(np[nextIdx], nextIdx) : ('第' + (nextIdx + 1) + '步'));
-      } else msg = '✅ 已完成';
+        msg = '已完成，下一步：' + (np[nextIdx] ? pjStepTitle(np[nextIdx], nextIdx) : ('第' + (nextIdx + 1) + '步'));
+      } else msg = '已完成';
     } else if (status === 'skipped') msg = '⏭ 已跳过，下一步未自动开始';
     else if (status === 'doing') msg = '▶ 这一步已开始';
     else if (oldStatus === 'done') msg = '↩ 已撤销完成';
@@ -2091,7 +2091,7 @@ async function savePhasePlan(projectId, idx) {
   if (bEl) body.budget = phaseBudget;
   try {
     await phaseApi(body);
-    toast('✅ 已保存');
+    toast('已保存');
     await refreshProjectUI(projectId, idx);
     // C2：刷新后若分步合计已超总预算，补一条提示（不阻断）
     var _p2 = projectList.find(function(x) { return x.id === projectId; });
@@ -2099,7 +2099,7 @@ async function savePhasePlan(projectId, idx) {
       var _tb = _p2.budget == null ? null : Number(_p2.budget);
       if (_tb != null && _tb > 0) {
         var _ps = pjSumPhaseBudgets(_p2);
-        if (_ps.sum > _tb) toast('⚠️ 分步预算合计 ' + pjMoney(_ps.sum) + ' 已超总预算 ' + pjMoney(_tb));
+        if (_ps.sum > _tb) toast('分步预算合计 ' + pjMoney(_ps.sum) + ' 已超总预算 ' + pjMoney(_tb));
       }
     }
   } catch (e) {
@@ -2163,7 +2163,7 @@ function getProjectOptions(selectedId) {
   projectList.filter(function(p) {
     return p.status !== '已归档' || (selectedId && p.id === selectedId);
   }).forEach(function(p) {
-    html += '<option value="' + p.id + '">📁 ' + esc(p.name) + (p.status === '已归档' ? '（已归档）' : '') + '</option>';
+    html += '<option value="' + p.id + '">' + esc(p.name) + (p.status === '已归档' ? '（已归档）' : '') + '</option>';
   });
   return html;
 }

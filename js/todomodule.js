@@ -188,8 +188,8 @@ function renderTodo() {
   var legacyDoneCount = todoList.filter(isLegacyPurchaseTodo).length;
   if ((todoFilter === '全部' || todoFilter === '已完成') && (recDoneCount || legacyDoneCount)) {
     html += '<div class="td3-clean">';
-    if (recDoneCount) html += '<button type="button" class="td3-clean-btn" onclick="runTodoCleanup(\x27recurring\x27)">🧹 清理重复打卡 (' + recDoneCount + ')</button>';
-    if (legacyDoneCount) html += '<button type="button" class="td3-clean-btn" onclick="runTodoCleanup(\x27legacy_purchase\x27)">🧹 清理旧下单/还款 (' + legacyDoneCount + ')</button>';
+    if (recDoneCount) html += '<button type="button" class="td3-clean-btn" onclick="runTodoCleanup(\x27recurring\x27)">清理重复打卡 (' + recDoneCount + ')</button>';
+    if (legacyDoneCount) html += '<button type="button" class="td3-clean-btn" onclick="runTodoCleanup(\x27legacy_purchase\x27)">清理旧下单/还款 (' + legacyDoneCount + ')</button>';
     html += '</div>';
   }
 
@@ -205,7 +205,7 @@ function renderTodo() {
   }
 
   if (filtered.length === 0) {
-    html += '<div class="td3-empty"><div class="ico">🌿</div><div class="t">没有待办</div><div class="s">' + (todoFilter==='全部' ? '轻松一下，或点右下角 + 新建' : '该筛选下暂无内容') + '</div></div>';
+    html += '<div class="td3-empty"><div class="ico">' + uiIcon('todo') + '</div><div class="t">没有待办</div><div class="s">' + (todoFilter==='全部' ? '轻松一下，或点右下角 + 新建' : '该筛选下暂无内容') + '</div></div>';
     el.innerHTML = html;
     return;
   }
@@ -254,7 +254,6 @@ function getLinkDisplay(linkType, linkId) {
 }
 
 function renderTodoCard(t) {
-  var catIcon = { '采购': '🛒', '记账': '💰', '生活': '🏠', '工作': '💼', '健康': '🏥', '其他': '📌' };
   var isDone = t.status === '已完成';
   var isCancel = t.status === '已取消';
   var finished = isDone || isCancel;
@@ -270,8 +269,8 @@ function renderTodoCard(t) {
   h += '<span class="td3-row-title">' + esc(t.title) + '</span>';
   h += '<span class="td3-row-meta">';
   if (t.dueDate) h += '<span class="td2-due ' + getDueClass(t.dueDate, t.status) + '">' + formatDueDate(t.dueDate) + '</span>';
-  h += '<span class="td2-chip">' + (catIcon[t.category] || '📌') + ' ' + esc(t.category) + '</span>';
-  if (t.repeat && t.repeat !== '无') h += '<span class="td2-chip">🔄 ' + t.repeat + '</span>';
+  h += '<span class="td2-chip td2-cat">' + esc(t.category || '其他') + '</span>';
+  if (t.repeat && t.repeat !== '无') h += '<span class="td2-chip">重复 · ' + esc(t.repeat) + '</span>';
   try {
     JSON.parse(t.tags || '[]').forEach(function(tag) {
       h += '<span class="td2-chip td2-tag">' + esc(tag) + '</span>';
@@ -281,15 +280,15 @@ function renderTodoCard(t) {
     try {
       var subs = JSON.parse(t.subtasks);
       var dn = subs.filter(function(s){ return s.done; }).length;
-      if (subs.length) h += '<span class="td2-chip">☑ ' + dn + '/' + subs.length + '</span>';
+      if (subs.length) h += '<span class="td2-chip">子任务 ' + dn + '/' + subs.length + '</span>';
     } catch(e) {}
   }
-  if (t.image) h += '<span class="td2-chip">🖼</span>';
+  if (t.image) h += '<span class="td2-chip">附图</span>';
   if (isCancel && t.cancelReason) {
     var _cr = String(t.cancelReason);
-    h += '<span class="td2-chip" title="' + escAttr(_cr) + '">🚫 ' + esc(_cr.length > 16 ? _cr.slice(0, 16) + '…' : _cr) + '</span>';
+    h += '<span class="td2-chip td2-chip-warn" title="' + escAttr(_cr) + '">已取消' + (_cr ? ' · ' + esc(_cr.length > 16 ? _cr.slice(0, 16) + '…' : _cr) : '') + '</span>';
   }
-  h += '</div></button>';
+  h += '</span></button>';
   h += '<div class="td3-right">';
   if (t.status === '已删除') {
     h += '<button class="td3-mini" onclick="event.stopPropagation();restoreTodo(\x27' + idAttr + '\x27)">恢复</button>';
