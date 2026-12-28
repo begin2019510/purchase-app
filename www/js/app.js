@@ -593,7 +593,7 @@ function renderPurchase(){
   for(const[month,list]of Object.entries(groups)){
     const mt=list.reduce((s,n)=>s+needSpend(n),0);
     const dm=month==='未设置日期'?month:month.replace('-','年')+'月';
-    html+=`<div class="section-title"><span>${dm}</span><span>¥${mt.toFixed(2)}</span></div>`;
+    html+=`<div class="section-title purchase-month"><span class="purchase-month-label">${dm}</span><span class="purchase-month-sum">¥${mt.toFixed(2)}</span></div>`;
     list.forEach(n=>{html+=renderPurchaseCard(n)});
   }
   listEl.innerHTML=html;
@@ -622,8 +622,8 @@ function renderPurchaseCard(n){
   const sups=n.suppliers||[];
   const trials=(n.orders||[]).filter(o=>o.role==='trial');
   const buyCount=(n.orders||[]).filter(o=>isActiveBuy(o['状态'])).length;
-  const colors={'日常护理':'#f472b6','生活用品':'#10b981','食品饮料':'#f59e0b','电子产品':'#8b5cf6','运动装备':'#ef4444','云服务':'#0ea5e9','API':'#8b5cf6','会员':'#f59e0b','软件':'#6366f1'};
-  const icons={'日常护理':'🧴','生活用品':'🏠','食品饮料':'🍕','电子产品':'📱','运动装备':'🏃','云服务':'☁️','API':'🔌','会员':'🎫','软件':'💿','其他':'📦'};
+  const colors={'日常护理':'#f472b6','生活用品':'#10b981','食品饮料':'#f59e0b','电子产品':'#8b5cf6','运动装备':'#ef4444','云服务':'#0ea5e9','API':'#8b5cf6','会员':'#f59e0b','软件':'#6366f1','日用':'#0ea5e9','运动':'#ef4444','家具':'#b45309','数码':'#8b5cf6','服饰':'#ec4899','美妆':'#f472b6','家居':'#10b981','食品':'#f59e0b','图书':'#6366f1'};
+  const icons={'日常护理':'🧴','生活用品':'🏠','食品饮料':'🍕','电子产品':'📱','运动装备':'🏃','云服务':'☁️','API':'🔌','会员':'🎫','软件':'💿','日用':'🧺','运动':'🏃','家具':'🛋️','数码':'📱','服饰':'👕','美妆':'💄','家居':'🏠','食品':'🍕','图书':'📚','其他':'📦'};
   const pinnedIds=Array.isArray(n['定点供应商IDs'])?n['定点供应商IDs']:[];
   const winnerId=n['定点供应商ID']||pinnedIds[0]||'';
   const winner=winnerId?sups.find(s=>s.id===winnerId):null;
@@ -648,13 +648,16 @@ function renderPurchaseCard(n){
   if(n['虚拟']==='1')meta+='<span class="virtual-chip">💾 虚拟</span>';
   if(n['历史']==='1')meta+='<span class="cat-badge">历史</span>';
   const quick=n['极速']==='1'?'<span class="quick-badge">极速免审</span>':'';
+  const palette=['#6366f1','#0ea5e9','#10b981','#f59e0b','#ef4444','#ec4899','#8b5cf6','#14b8a6'];
+  let accent=colors[category];
+  if(!accent){let h=0;for(let i=0;i<category.length;i++)h=(h*31+category.charCodeAt(i))>>>0;accent=palette[h%palette.length];}
   // 需求卡不参与 swipe（左滑删除/右滑改状态是旧 items 模型），操作走卡上按钮
-  return '<article class="card purchase-card" style="--purchase-accent:'+escAttr(colors[category]||'#64748b')+'" data-id="'+escAttr(id)+'">'
+  return '<article class="card purchase-card" style="--purchase-accent:'+escAttr(accent)+'" data-id="'+escAttr(id)+'">'
     +quick
     +'<button type="button" class="purchase-card-main" onclick="openDetailModal(\''+escAttr(id)+'\')" aria-label="打开 '+escAttr(n['名称']||'需求')+'">'
-    +'<span class="top"><span class="name">'+(icons[category]||'📦')+' '+esc(n['名称']||'')+'</span>'+(mainPrice?'<span class="price budget-price">'+esc(mainPrice)+'</span>':'')+'</span>'
+    +'<span class="top"><span class="purchase-head"><span class="purchase-icon" style="background:'+accent+'24" aria-hidden="true">'+(icons[category]||'📦')+'</span><span class="name">'+esc(n['名称']||'')+'</span></span>'+(mainPrice?'<span class="price budget-price">'+esc(mainPrice)+'</span>':'')+'</span>'
     +'<span class="meta">'+meta+'</span>'
-    +'</button><div class="actions"><button type="button" onclick="event.stopPropagation();openNeedEdit(\''+escAttr(id)+'\')" title="编辑" aria-label="编辑 '+escAttr(n['名称']||'需求')+'">✏️</button><button type="button" onclick="event.stopPropagation();deleteNeed(\''+escAttr(id)+'\')" title="删除" aria-label="删除 '+escAttr(n['名称']||'需求')+'">🗑️</button></div></article>';
+    +'</button><div class="actions"><button type="button" onclick="event.stopPropagation();openNeedEdit(\''+escAttr(id)+'\')" title="编辑" aria-label="编辑 '+escAttr(n['名称']||'需求')+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M13.5 5.5l4 4"/></svg></button><button type="button" onclick="event.stopPropagation();deleteNeed(\''+escAttr(id)+'\')" title="删除" aria-label="删除 '+escAttr(n['名称']||'需求')+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></button></div></article>';
 }
 
 // ===== 虚拟商品文件夹（v3.2.9）=====

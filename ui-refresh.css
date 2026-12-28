@@ -503,3 +503,31 @@ body.dark .card, body.dark .pj2-card, body.dark .todo-card { box-shadow: 0 1px 2
 /* 数字列与标题收尾 */
 .ex-entry-amount, .detail-price, .pj2-progress .num { font-variant-numeric: tabular-nums; }
 .card .name, .pj2-card-name, .ex-section-title { text-wrap: balance; }
+
+/* ===== Home art pass v2: purchase cards with category tiles, roomier layout, ledger month header ===== */
+.purchase-month { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 22px 4px 9px; }
+.purchase-month-label { font-size: 15px; font-weight: 750; color: var(--ui-ink); letter-spacing: -.015em; }
+.purchase-month-sum { font-size: 12px; font-weight: 600; color: var(--ui-muted); opacity: 1 !important; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.purchase-card { padding: 15px 58px 15px 16px !important; border-radius: 17px !important; margin-bottom: 11px !important; }
+.purchase-card-main .top { padding-right: 0; align-items: center; gap: 12px; }
+.purchase-head { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; }
+.purchase-icon { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 13px; display: inline-flex; align-items: center; justify-content: center; font-size: 19px; line-height: 1; box-shadow: inset 0 0 0 1px rgba(25,30,55,.045); }
+body.dark .purchase-icon { box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+.purchase-card .name { font-size: 16px; font-weight: 700; line-height: 1.35; }
+.purchase-card .price { font-size: 16px; font-weight: 800; line-height: 1.2; }
+.purchase-card .meta { margin-top: 7px; gap: 6px; }
+.purchase-card .actions { top: 12px; right: 8px; gap: 4px; }
+.purchase-card .actions button { width: 34px; height: 34px; border-radius: 9px; opacity: .45; color: var(--ui-muted); background: transparent !important; }
+.purchase-card .actions button svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.purchase-card .actions button:hover, .purchase-card .actions button:active { opacity: 1; color: var(--ui-accent); background: var(--ui-accent-soft) !important; }
+@media (max-width: 767px) {
+  .purchase-month { padding: 18px 2px 8px; }
+  .purchase-month-label { font-size: 14.5px; }
+  .purchase-card { padding: 14px 54px 14px 15px !important; border-radius: 16px !important; margin-bottom: 10px !important; }
+  .purchase-head { gap: 10px; }
+  .purchase-icon { flex-basis: 38px; width: 38px; height: 38px; border-radius: 12px; font-size: 18px; }
+  .purchase-card .name { font-size: 15.5px; }
+  .purchase-card .price { font-size: 15.5px; }
+  .purchase-card .actions { top: 10px; right: 6px; gap: 3px; }
+  .purchase-card .actions button { width: 33px; height: 33px; }
+}
