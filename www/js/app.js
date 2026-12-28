@@ -633,8 +633,18 @@ function renderPurchaseCard(n){
   const shown=winner||best;
   const mainPrice=needBudgetText(n);
   let meta='<span class="badge badge-'+escAttr(status)+'">'+esc(status)+'</span><span class="cat-badge">'+esc(category)+'</span>';
-  if(shown)meta+='<span class="meta-sec">'+esc(shown['谁']||'')+(shown['平台']?'·'+esc(shown['平台']):'')+' · '+fmtY(shown['报价'])+(pinnedIds.length>1?' 等'+pinnedIds.length+'家':'')+'</span>';
-  if(trials.length||buyCount)meta+='<span class="meta-sec">试用'+trials.length+'·入账'+buyCount+'单</span>';
+  if(shown){
+    const who=esc(shown['谁']||'');
+    const plat=shown['平台']&&shown['平台']!==shown['谁']?'（'+esc(shown['平台'])+'）':'';
+    const price=fmtY(shown['报价'])+(pinnedIds.length>1?'，等'+pinnedIds.length+'家':'');
+    meta+='<span class="meta-sec">'+who+plat+' '+price+'</span>';
+  }
+  if(trials.length||buyCount){
+    const parts=[];
+    if(trials.length)parts.push('试用 '+trials.length+' 次');
+    if(buyCount)parts.push('入账 '+buyCount+' 单');
+    meta+='<span class="meta-sec">'+parts.join('，')+'</span>';
+  }
   if(n['虚拟']==='1')meta+='<span class="virtual-chip">💾 虚拟</span>';
   if(n['历史']==='1')meta+='<span class="cat-badge">历史</span>';
   const quick=n['极速']==='1'?'<span class="quick-badge">极速免审</span>':'';
@@ -670,14 +680,14 @@ function renderVirtualFolder(vNeeds){
   const uncounted=rows.length-count;
   const activeVendor=vendors.find(v=>v.vendor===currentVirtualVendor)||null;
   const filterNote=currentVirtualVendor==='全部'?''
-    :'筛选：'+esc(currentVirtualVendor)+' · '+virtualAuditCount(filteredRows)+' 笔 · '+fmtY(virtualAuditTotal(filteredRows));
+    :'筛选：'+esc(currentVirtualVendor)+'，共 '+virtualAuditCount(filteredRows)+' 笔，'+fmtY(virtualAuditTotal(filteredRows));
 
   const vendorChips=['<button type="button" class="vg-vendor-chip'+(!activeVendor?' active':'')+'" data-vg-vendor="全部" aria-pressed="'+(!activeVendor?'true':'false')+'" onclick="setVirtualVendor(this.dataset.vgVendor)">全部</button>']
     .concat(vendors.map(v=>'<button type="button" class="vg-vendor-chip'+(activeVendor&&activeVendor.vendor===v.vendor?' active':'')+'" data-vg-vendor="'+escAttr(v.vendor)+'" aria-pressed="'+(activeVendor&&activeVendor.vendor===v.vendor?'true':'false')+'" onclick="setVirtualVendor(this.dataset.vgVendor)">'+esc(v.vendor)+' <span>'+v.count+'</span></button>'))
     .join('');
 
   const audit=months.length?months.map(g=>{
-    const vText=g.vendors.length?g.vendors.map(v=>esc(v.vendor)+' '+fmtY(v.amount)).join(' · '):(g.rows.length?'无入账':'—');
+    const vText=g.vendors.length?g.vendors.map(v=>esc(v.vendor)+' '+fmtY(v.amount)).join('，'):(g.rows.length?'无入账':'—');
     return '<div class="vg-audit-row">'
       +'<div class="vg-audit-line"><span class="vg-audit-month">'+esc(_vgMonthLabel(g.month))+'</span><span class="vg-audit-count">'+g.count+' 笔</span><span class="vg-audit-amount">'+fmtY(g.amount)+'</span></div>'
       +'<div class="vg-audit-vendors">'+vText+'</div>'
@@ -697,14 +707,14 @@ function renderVirtualFolder(vNeeds){
         +'<span class="vg-cell-amount'+(r.counted?'':' zero')+'">'+fmtY(r.amount)+'</span>'
         +'</button>';
     }).join('');
-    return '<div class="vg-month"><div class="vg-month-head"><span>'+esc(_vgMonthLabel(g.month))+'</span><span>'+g.count+' 笔 · '+fmtY(g.amount)+'</span></div>'+monthRows+'</div>';
+    return '<div class="vg-month"><div class="vg-month-head"><span>'+esc(_vgMonthLabel(g.month))+'</span><span>共 '+g.count+' 笔，'+fmtY(g.amount)+'</span></div>'+monthRows+'</div>';
   }).join('');
 
   return '<section class="vg-folder" aria-labelledby="vgFolderTitle">'
     +'<button type="button" class="vg-folder-head" aria-expanded="'+(virtualFolderOpen?'true':'false')+'" aria-controls="vgFolderBody" onclick="toggleVirtualFolder()">'
     +'<span class="vg-folder-icon" aria-hidden="true">💾</span>'
     +'<span class="vg-folder-title" id="vgFolderTitle">虚拟商品</span>'
-    +'<span class="vg-folder-meta"><b>'+count+' 笔</b> · 合计 <span class="vg-folder-total">'+fmtY(total)+'</span>'+(uncounted?'<span class="vg-folder-extra"> · '+uncounted+' 未计入</span>':'')+'</span>'
+    +'<span class="vg-folder-meta">共 <b>'+count+' 笔</b>，合计 <span class="vg-folder-total">'+fmtY(total)+'</span>'+(uncounted?'<span class="vg-folder-extra">，'+uncounted+' 笔未计入</span>':'')+'</span>'
     +'<span class="vg-folder-chevron" aria-hidden="true">›</span>'
     +'</button>'
     +'<div class="vg-folder-body" id="vgFolderBody"'+(virtualFolderOpen?'':' hidden')+'>'

@@ -205,11 +205,11 @@ function pjPhaseName(ph, idx) {
 }
 function pjStepTitle(ph, idx) {
   var n = pjPhaseName(ph, idx);
-  return '第' + (idx + 1) + '步' + (n ? ' · ' + n : '');
+  return '第' + (idx + 1) + '步' + (n ? '：' + n : '');
 }
 function pjStepTitleHtml(ph, idx) {
   var n = pjPhaseName(ph, idx);
-  return '第' + (idx + 1) + '步' + (n ? ' · ' + esc(n) : '');
+  return '第' + (idx + 1) + '步' + (n ? '：' + esc(n) : '');
 }
 function pjPhaseStatusText(st) {
   return ({ todo: '待开始', doing: '进行中', done: '已完成', skipped: '已跳过' }[st] || '待开始');
@@ -241,12 +241,12 @@ function pjNextInfo(p) {
   var cur = Number(p.currentPhase) || 0;
   var ph = phases[cur];
   if (ph && ph.status !== 'done' && ph.status !== 'skipped') {
-    return { label: '当前步骤', text: pjStepTitle(ph, cur) + (ph.status === 'doing' ? ' · 进行中' : ' · 待开始') };
+    return { label: '当前步骤', text: pjStepTitle(ph, cur) };
   }
   for (var i = 0; i < 6; i++) {
     var x = phases[i];
     if (x && x.status !== 'done' && x.status !== 'skipped') {
-      return { label: '当前步骤', text: pjStepTitle(x, i) + ' · 待开始' };
+      return { label: '当前步骤', text: pjStepTitle(x, i) };
     }
   }
   return { label: '提示', text: '到「阶段」里推进，或添加待办' };
@@ -312,7 +312,7 @@ function pjFocusItems() {
         phaseIdx: o.idx,
         projectName: p.name,
         color: p.color || '#6366f1',
-        text: pjStepTitle(o.phase, o.idx) + ' · ' + pjOverdueLabel(o.endMs),
+        text: pjStepTitle(o.phase, o.idx) + '，' + pjOverdueLabel(o.endMs),
         rank: 0,
       });
     });
@@ -338,7 +338,7 @@ function pjFocusItems() {
           todoId: t.id,
           projectName: p.name,
           color: p.color || '#6366f1',
-          text: t.title + ' · 已过期',
+          text: t.title + '（已过期）',
           rank: 0.5,
         });
       }
@@ -357,7 +357,7 @@ function pjFocusItems() {
           phaseIdx: cur,
           projectName: p.name,
           color: p.color || '#6366f1',
-          text: pjStepTitle(cph, cur) + ' · ' + open[0].title,
+          text: pjStepTitle(cph, cur) + '，下一步 ' + open[0].title,
           rank: 2,
         });
       }
@@ -511,7 +511,7 @@ function renderProject() {
 
   var html = '';
   html += '<div class="pj2-pagehead">';
-  html += '<div><div class="pj2-pagetitle">项目</div><div class="pj2-pagesub">' + total + ' 个项目 · ' + active + ' 个进行中</div></div>';
+  html += '<div><div class="pj2-pagetitle">项目</div><div class="pj2-pagesub">' + total + ' 个项目，' + active + ' 个进行中</div></div>';
   html += '</div>';
 
   // 一行工具栏：视图切换 + 搜索 + 筛选入口
@@ -653,7 +653,6 @@ function renderProjectCard(p) {
   var overdue = pjOverduePhases(p);
   var budgetLv = pjBudgetLevel(spend, p.budget);
   h += '<div class="pj2-meta">';
-  h += '<span>' + esc(pjStepTitle(cph, cur)) + ' · ' + pjPhaseStatusText(cph.status) + '</span>';
   h += pjDueHtml(p.dueDate, p.status);
   if (spend > 0) h += '<span>💰 ' + pjMoney(spend) + '</span>';
   if (openTodos > 0) h += '<span>☑ ' + openTodos + ' 待办</span>';

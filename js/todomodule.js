@@ -289,7 +289,7 @@ function renderTodoCard(t) {
     var _cr = String(t.cancelReason);
     h += '<span class="td2-chip" title="' + escAttr(_cr) + '">🚫 ' + esc(_cr.length > 16 ? _cr.slice(0, 16) + '…' : _cr) + '</span>';
   }
-  h += '</div></button>';
+  h += '</button>';
   h += '<div class="td3-right">';
   if (t.status === '已删除') {
     h += '<button class="td3-mini" onclick="event.stopPropagation();restoreTodo(\x27' + idAttr + '\x27)">恢复</button>';

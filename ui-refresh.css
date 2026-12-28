@@ -164,7 +164,7 @@ span.chip { cursor: default; }
 .search-input:focus { border-color: rgba(88,101,217,.48); box-shadow: 0 0 0 4px var(--ui-accent-soft); }
 .ex-view-toggle, .a-seg { background: var(--ui-surface-2); border: 1px solid var(--ui-line); border-radius: 14px; padding: 4px; }
 .ex-view-btn { border-radius: 10px; transition: background var(--ui-fast) ease, color var(--ui-fast) ease, box-shadow var(--ui-fast) ease; }
-.ex-view-btn.active { background: var(--ui-surface); box-shadow: 0 1px 4px rgba(25,30,55,.09); }
+.ex-view-btn.active { background: var(--ui-surface); color: var(--pri); box-shadow: 0 1px 4px rgba(25,30,55,.09); }
 .ex-entry { border-bottom-color: var(--ui-line); }
 .ex-budget, .mini-card, .cal-day-detail { border-radius: var(--ui-radius-sm); }
 .stat-card, .ex-total-card { padding: 18px; }
@@ -394,6 +394,9 @@ body.dark .search-input, body.dark .settings-group, body.dark .settings-panel { 
   .fab { bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
   .fab-quick { bottom: calc(138px + env(safe-area-inset-bottom)) !important; }
   #projectContent { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+  #tab-todo #todoContent { padding: 0 14px calc(16px + env(safe-area-inset-bottom)); }
+  #todoSearchArea { padding: 0 14px; }
+  .td3-chips { padding-left: 0; padding-right: 0; }
   .modal-overlay { align-items: flex-end; padding: 0; }
   /* 无 header 的 sheet 才补安全区 padding；有 .modal-header 的由 theme.css 置 0，避免双份空条 */
   .modal-overlay .modal:not(:has(.modal-header)) { width: 100%; max-width: 620px; max-height: min(92dvh, 900px); margin: 0 auto; border-radius: 22px 22px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
@@ -451,3 +454,52 @@ body.dark .search-mode-btn.active { background: var(--card); color: var(--text);
 .td3-clean-btn { border: 1px solid var(--ui-line, var(--border)); background: var(--ui-surface, var(--card)); color: var(--ui-secondary, var(--muted)); font: inherit; font-size: 12px; font-weight: 700; line-height: 1.2; padding: 8px 12px; border-radius: 999px; cursor: pointer; }
 .td3-clean-btn:active { transform: scale(.98); }
 body.dark .td3-clean-btn { background: var(--card); color: var(--text); }
+
+/* ===== Art pass: surface hierarchy, single-focus numbers, ledger details ===== */
+/* 页面级区块安静一些，可点的行卡保持轻浮起 */
+.stats-section, .ex-section, .a-card { border-radius: var(--ui-radius-lg); box-shadow: none; border: 1px solid var(--ui-line); }
+.card, .pj2-card, .todo-card { border-radius: 15px; box-shadow: 0 1px 2px rgba(25,30,55,.035), 0 5px 14px rgba(25,30,55,.03); }
+@media (hover:hover) {
+  .card:hover, .pj2-card:hover, .todo-card:hover { box-shadow: 0 2px 4px rgba(25,30,55,.04), 0 10px 24px rgba(25,30,55,.06); }
+}
+body.dark .card, body.dark .pj2-card, body.dark .todo-card { box-shadow: 0 1px 2px rgba(0,0,0,.22), 0 5px 14px rgba(0,0,0,.12); }
+
+/* 预算瀑布流：总池降为抬头信息，可用池是唯一主数字 */
+.budget-waterfall { border-radius: var(--ui-radius-lg); border: 1px solid var(--ui-line); box-shadow: none; }
+.budget-waterfall-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; margin-bottom: 12px; }
+.budget-waterfall-title { letter-spacing: 0; font-weight: 650; }
+.budget-waterfall-big { font-size: 20px; font-weight: 700; line-height: 1.2; margin: 0; color: var(--text-2); letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.budget-deduction-row span:last-child, .budget-available-num { font-variant-numeric: tabular-nums; }
+.budget-available { margin: 14px 0 10px; }
+.budget-available-label { font-size: 13px; letter-spacing: 0; }
+.budget-available-num { font-size: 36px; line-height: 1.15; letter-spacing: -.02em; }
+@media (min-width: 769px) {
+  .budget-waterfall-big { font-size: 22px; }
+  .budget-available-num { font-size: 42px; }
+}
+
+/* 存下页：本月存下是主数字，收入/累计变成账本式两行 */
+.sav-hero { display: flex; align-items: center; gap: 16px; padding: 16px 18px; margin: 0 0 10px; flex-wrap: wrap; }
+.sav-hero-main { flex: 1 1 128px; min-width: 0; padding-right: 16px; border-right: 1px solid var(--ui-line); }
+.sav-hero-label { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.sav-hero-num { font-size: 30px; font-weight: 800; line-height: 1.15; margin-top: 4px; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.sav-hero-side { flex: 1.15 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sav-hero-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sav-hero-row span { font-size: 11.5px; color: var(--muted); }
+.sav-hero-row b { font-size: 15px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sav-hero-sub { font-size: 10.5px; line-height: 1.4; color: var(--muted-2, var(--muted)); }
+@media (max-width: 420px) {
+  .sav-hero { gap: 12px; padding: 14px 16px; }
+  .sav-hero-main { padding-right: 12px; }
+  .sav-hero-num { font-size: 26px; }
+  .sav-hero-row b { font-size: 14px; }
+}
+
+/* 桌面页签与顶栏统一线性图标 */
+.tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.tab-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.tab-icon svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 数字列与标题收尾 */
+.ex-entry-amount, .detail-price, .pj2-progress .num { font-variant-numeric: tabular-nums; }
+.card .name, .pj2-card-name, .ex-section-title { text-wrap: balance; }

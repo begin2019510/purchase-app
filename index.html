@@ -2,26 +2,27 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-version" content="3.4.9">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="app-version" content="3.4.10">
 <title>个人管家</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#f5f6fa">
+<meta name="theme-color" id="themeColorMeta" content="#f5f6fa">
+<script>try{var _dm=localStorage.getItem('dark_mode');if(_dm==='1'||(_dm!=='0'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)){document.getElementById('themeColorMeta').setAttribute('content','#111216')}}catch(e){}</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="个人管家">
 <link rel="apple-touch-icon" href="icon-180.png" sizes="180x180">
 <style>html,body{background:#f5f6fa}body.dark{background:#000}@media(prefers-color-scheme:dark){html:not(.light){background:#000}}</style>
-<link rel="stylesheet" href="theme.css?v=3.4.9">
-<link rel="stylesheet" href="ui-refresh.css?v=3.4.9">
-<link rel="stylesheet" href="special-budget.css?v=3.4.9">
-<link rel="stylesheet" href="exercises.css?v=3.4.9">
-<link rel="stylesheet" href="ai-expense.css?v=3.4.9">
+<link rel="stylesheet" href="theme.css?v=3.4.10">
+<link rel="stylesheet" href="ui-refresh.css?v=3.4.10">
+<link rel="stylesheet" href="special-budget.css?v=3.4.10">
+<link rel="stylesheet" href="exercises.css?v=3.4.10">
+<link rel="stylesheet" href="ai-expense.css?v=3.4.10">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="3.4.9">
-<script src="js/sortable.min.js?v=3.4.9" defer></script>
+<meta http-equiv="Expires" content="3.4.10">
+<script src="js/sortable.min.js?v=3.4.10" defer></script>
 </head>
 <body>
 <!-- 开屏：加载期间显示随机每日小贴士；关键数据就绪且 ≥1.2s 后淡出（点按可跳过，4.5s 兜底） -->
@@ -111,7 +112,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 </script>
 <script>
 (function(){
-  var V='3.4.9';
+  var V='3.4.10';
   try{ sessionStorage.setItem('app_ver',V); }catch(e){}
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(function(reg){
@@ -194,11 +195,11 @@ body.dark #splash{background:#000;color:#e8e8ea}
       <h1 id="headerTitle" class="logo-text">个人管家<sup class="header-version" id="versionBadge" onclick="openChangelog()" style="cursor:pointer"></sup></h1>
     </div>
     <div class="header-actions" id="headerActions">
-      <button class="icon-btn desktop-only" onclick="manualRefresh()" id="refreshBtn" title="刷新数据"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
-      <button class="icon-btn" onclick="openSpecialBudget()" title="特殊预算" aria-label="特殊预算">🧾</button>
-      <button class="icon-btn desktop-only" onclick="toggleDarkMode()" id="darkModeBtn" title="暗色模式"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/></svg></button>
-      <button class="icon-btn desktop-only" onclick="logout()" title="退出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 12H9M15 12l-3-3M15 12l-3 3"/></svg></button>
-      <button class="settings-btn" onclick="openSettings()" title="设置"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5l1.2 2.2 2.4-.3 1 2.3 2.3 1-.3 2.4L21 12l-1.4 1.9.3 2.4-2.3 1-1 2.3-2.4-.3L12 21l-1.9-1.4-2.4.3-1-2.3-2.3-1 .3-2.4L3 12l1.4-1.9-.3-2.4 2.3-1 1-2.3 2.4.3z"/></svg></button>
+      <button class="icon-btn desktop-only" onclick="manualRefresh()" id="refreshBtn" title="刷新数据" aria-label="刷新数据"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+      <button class="icon-btn" onclick="openSpecialBudget()" title="特殊预算" aria-label="特殊预算"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></button>
+      <button class="icon-btn desktop-only" onclick="toggleDarkMode()" id="darkModeBtn" title="暗色模式" aria-label="暗色模式"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/></svg></button>
+      <button class="icon-btn desktop-only" onclick="logout()" title="退出" aria-label="退出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 12H9M15 12l-3-3M15 12l-3 3"/></svg></button>
+      <button class="settings-btn" onclick="openSettings()" title="设置" aria-label="设置"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5l1.2 2.2 2.4-.3 1 2.3 2.3 1-.3 2.4L21 12l-1.4 1.9.3 2.4-2.3 1-1 2.3-2.4-.3L12 21l-1.9-1.4-2.4.3-1-2.3-2.3-1 .3-2.4L3 12l1.4-1.9-.3-2.4 2.3-1 1-2.3 2.4.3z"/></svg></button>
     </div>
   </div>
   <div class="header-stats" id="headerStats" style="display:none"></div>
@@ -206,12 +207,12 @@ body.dark #splash{background:#000;color:#e8e8ea}
 
 <!-- Tabs - Desktop top nav -->
 <div class="tabs desktop-only" id="mainTabs">
-  <div class="tab active" onclick="switchTab('purchase')">🛒 采购</div>
-  <div class="tab" onclick="switchTab('expense')">💰 记账</div>
-  <div class="tab" onclick="switchTab('savings')">🏦 存下</div>
-  <div class="tab" onclick="switchTab('stats')">📊 统计</div>
-  <div class="tab" onclick="switchTab('todo')">📋 待办</div>
-<div class="tab" onclick="switchTab('project')">📁 项目</div>
+  <div class="tab active" role="button" tabindex="0" onclick="switchTab('purchase')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('purchase')}"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.5L21 8H7"/><circle cx="10" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg></span>采购</div>
+  <div class="tab" role="button" tabindex="0" onclick="switchTab('expense')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('expense')}"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h6"/></svg></span>记账</div>
+  <div class="tab" role="button" tabindex="0" onclick="switchTab('savings')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('savings')}"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 3 7 5.5 7 9a7 7 0 1 1-14 0c0-3.5 3-6 7-9z"/><path d="M9.5 13.5c.8 1.2 2 1.8 2.5 1.8s1.7-.6 2.5-1.8"/></svg></span>存下</div>
+  <div class="tab" role="button" tabindex="0" onclick="switchTab('stats')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('stats')}"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/></svg></span>统计</div>
+  <div class="tab" role="button" tabindex="0" onclick="switchTab('todo')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('todo')}"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v2H9zM9 11l1.5 1.5L14 9M9 16h6"/></svg></span>待办</div>
+  <div class="tab" role="button" tabindex="0" onclick="switchTab('project')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('project')}"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>项目</div>
 </div>
 
 <!-- Settings Overlay - Mobile only -->
@@ -341,27 +342,27 @@ body.dark #splash{background:#000;color:#e8e8ea}
 
 <!-- Bottom Nav - Mobile only -->
 <nav class="bottom-nav mobile-only" id="bottomNav">
-  <div class="nav-item active" onclick="switchTab('purchase')" data-tab="purchase">
+  <div class="nav-item active" role="button" tabindex="0" onclick="switchTab('purchase')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('purchase')}" data-tab="purchase">
     <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.5L21 8H7"/><circle cx="10" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg></span>
     <span class="nav-label">采购</span>
   </div>
-  <div class="nav-item" onclick="switchTab('expense')" data-tab="expense">
+  <div class="nav-item" role="button" tabindex="0" onclick="switchTab('expense')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('expense')}" data-tab="expense">
     <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h6"/></svg></span>
     <span class="nav-label">记账</span>
   </div>
-  <div class="nav-item" onclick="switchTab('savings')" data-tab="savings">
+  <div class="nav-item" role="button" tabindex="0" onclick="switchTab('savings')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('savings')}" data-tab="savings">
     <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 3 7 5.5 7 9a7 7 0 1 1-14 0c0-3.5 3-6 7-9z"/><path d="M9.5 13.5c.8 1.2 2 1.8 2.5 1.8s1.7-.6 2.5-1.8"/></svg></span>
     <span class="nav-label">存下</span>
   </div>
-  <div class="nav-item" onclick="switchTab('stats')" data-tab="stats">
+  <div class="nav-item" role="button" tabindex="0" onclick="switchTab('stats')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('stats')}" data-tab="stats">
     <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/></svg></span>
     <span class="nav-label">统计</span>
   </div>
-  <div class="nav-item" onclick="switchTab('todo')" data-tab="todo">
+  <div class="nav-item" role="button" tabindex="0" onclick="switchTab('todo')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('todo')}" data-tab="todo">
     <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v2H9zM9 11l1.5 1.5L14 9M9 16h6"/></svg></span>
     <span class="nav-label">待办</span>
   </div>
-  <div class="nav-item" onclick="switchTab('project')" data-tab="project">
+  <div class="nav-item" role="button" tabindex="0" onclick="switchTab('project')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchTab('project')}" data-tab="project">
     <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
     <span class="nav-label">项目</span>
   </div>
@@ -369,7 +370,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 
 <!-- 采购 Tab -->
 <div id="tab-purchase">
-  <div class="search-bar"><input class="search-input" id="searchInput" placeholder="搜索需求、供应商..." autocomplete="off" oninput="onSearchInput(this)"><div class="search-mode" role="group" aria-label="搜索范围"><button type="button" class="search-mode-btn active" data-search-scope="normal" aria-pressed="true" onclick="setSearchScope('normal')">普通</button><button type="button" class="search-mode-btn" data-search-scope="global" aria-pressed="false" onclick="setSearchScope('global')">全局</button></div></div>
+  <div class="search-bar"><input class="search-input" id="searchInput" placeholder="搜索需求、供应商…" aria-label="搜索采购需求" autocomplete="off" oninput="onSearchInput(this)"><div class="search-mode" role="group" aria-label="搜索范围"><button type="button" class="search-mode-btn active" data-search-scope="normal" aria-pressed="true" onclick="setSearchScope('normal')">普通</button><button type="button" class="search-mode-btn" data-search-scope="global" aria-pressed="false" onclick="setSearchScope('global')">全局</button></div></div>
   <div class="ptr-wrapper">
     <div class="ptr-indicator"><div class="ptr-spinner"></div><div class="ptr-text"></div></div>
     <div class="chips" id="statusChips"></div>
@@ -379,7 +380,7 @@ body.dark #splash{background:#000;color:#e8e8ea}
 
 <!-- 记账 Tab -->
 <div id="tab-expense" style="display:none">
-  <div class="search-bar"><input class="search-input" id="expenseSearch" placeholder="搜索本月备注..." oninput="onSearchInput(this)"><div class="search-mode" role="group" aria-label="搜索范围"><button type="button" class="search-mode-btn active" data-search-scope="normal" aria-pressed="true" onclick="setSearchScope('normal')">普通</button><button type="button" class="search-mode-btn" data-search-scope="global" aria-pressed="false" onclick="setSearchScope('global')">全局</button></div></div>
+  <div class="search-bar"><input class="search-input" id="expenseSearch" placeholder="搜索本月备注…" aria-label="搜索记账备注" oninput="onSearchInput(this)"><div class="search-mode" role="group" aria-label="搜索范围"><button type="button" class="search-mode-btn active" data-search-scope="normal" aria-pressed="true" onclick="setSearchScope('normal')">普通</button><button type="button" class="search-mode-btn" data-search-scope="global" aria-pressed="false" onclick="setSearchScope('global')">全局</button></div></div>
   <div class="container">
       <div class="ex-view-toggle" style="margin:0">
         <button class="ex-view-btn active" id="viewWeekBtn" onclick="switchExpenseView('week')">📊 周视图</button>
@@ -758,28 +759,28 @@ body.dark #splash{background:#000;color:#e8e8ea}
       <div id="todoDetailBody"></div>
     </div>
   </div>
-<script src="js/utils.js?v=3.4.9" defer></script>
-<script src="js/auth.js?v=3.4.9" defer></script>
-<script src="js/api.js?v=3.4.9" defer></script>
-<script src="js/stats.js?v=3.4.9" defer></script>
-<script src="js/expense.js?v=3.4.9" defer></script>
-<script src="js/savings.js?v=3.4.9" defer></script>
-<script src="js/needs.js?v=3.4.9" defer></script>
-<script src="js/special-budget.js?v=3.4.9" defer></script>
-<script src="js/pivot.js?v=3.4.9" defer></script>
-<script src="js/dashboard.js?v=3.4.9" defer></script>
-<script src="js/audit.js?v=3.4.9" defer></script>
-<script src="js/items.js?v=3.4.9" defer></script>
-<script src="js/claude.js?v=3.4.9" defer></script>
-<script src="js/ai-expense.js?v=3.4.9" defer></script>
-<script src="js/kb-link.js?v=3.4.9" defer></script>
-<script src="js/budget.js?v=3.4.9" defer></script>
-<script src="js/todomodule.js?v=3.4.9" defer></script>
-  <script src="js/project.js?v=3.4.9" defer></script>
-  <script src="js/tracker.js?v=3.4.9" defer></script>
-<script src="js/app.js?v=3.4.9" defer></script>
-<script src="js/globalsearch.js?v=3.4.9" defer></script>
-<script src="js/exercises.js?v=3.4.9" defer></script>
+<script src="js/utils.js?v=3.4.10" defer></script>
+<script src="js/auth.js?v=3.4.10" defer></script>
+<script src="js/api.js?v=3.4.10" defer></script>
+<script src="js/stats.js?v=3.4.10" defer></script>
+<script src="js/expense.js?v=3.4.10" defer></script>
+<script src="js/savings.js?v=3.4.10" defer></script>
+<script src="js/needs.js?v=3.4.10" defer></script>
+<script src="js/special-budget.js?v=3.4.10" defer></script>
+<script src="js/pivot.js?v=3.4.10" defer></script>
+<script src="js/dashboard.js?v=3.4.10" defer></script>
+<script src="js/audit.js?v=3.4.10" defer></script>
+<script src="js/items.js?v=3.4.10" defer></script>
+<script src="js/claude.js?v=3.4.10" defer></script>
+<script src="js/ai-expense.js?v=3.4.10" defer></script>
+<script src="js/kb-link.js?v=3.4.10" defer></script>
+<script src="js/budget.js?v=3.4.10" defer></script>
+<script src="js/todomodule.js?v=3.4.10" defer></script>
+  <script src="js/project.js?v=3.4.10" defer></script>
+  <script src="js/tracker.js?v=3.4.10" defer></script>
+<script src="js/app.js?v=3.4.10" defer></script>
+<script src="js/globalsearch.js?v=3.4.10" defer></script>
+<script src="js/exercises.js?v=3.4.10" defer></script>
 
 
 

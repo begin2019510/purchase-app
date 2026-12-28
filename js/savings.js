@@ -149,16 +149,15 @@ function renderSavings() {
     + '<button type="button" class="chip" onclick="shiftSavingsMonth(1)"' + (isCur ? ' disabled' : '') + ' aria-label="下个月">›</button>'
     + '</div>';
 
-  // 三卡：本月收入 / 本月存下 / 累计
-  html += '<div class="a-card" style="padding:12px 14px;margin:0 0 10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">'
-    + '<div style="flex:1;min-width:96px"><div style="font-size:11px;color:var(--muted)">💰 收入</div>'
-    + '<div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:var(--green)">¥' + inc.toFixed(0) + '</div></div>'
-    + '<div style="flex:1;min-width:96px"><div style="font-size:11px;color:var(--muted)">🏦 存下</div>'
-    + '<div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:' + savColor + '">¥' + saved.toFixed(0) + '</div></div>'
-    + '<div style="flex:1;min-width:130px"><div style="font-size:11px;color:var(--muted)">📈 累计（自 ' + SAVINGS_START + '）</div>'
-    + '<div class="a-num" style="font-size:20px;font-weight:800;margin-top:2px;color:' + cumColor + '">¥' + sum.saved.toFixed(0) + '</div>'
-    + '<div style="font-size:10px;color:var(--muted-2);margin-top:2px">收 ¥' + sum.income.toFixed(0) + ' · 支 ¥' + sum.out.toFixed(0) + '</div></div>'
-    + '</div>';
+  // 汇总：本月存下为主数字；收入与累计收成账本式两行
+  html += '<div class="a-card sav-hero">'
+    + '<div class="sav-hero-main"><div class="sav-hero-label">本月存下</div>'
+    + '<div class="a-num sav-hero-num" style="color:' + savColor + '">¥' + saved.toFixed(0) + '</div></div>'
+    + '<div class="sav-hero-side">'
+    + '<div class="sav-hero-row"><span>本月收入</span><b class="a-num" style="color:var(--green)">¥' + inc.toFixed(0) + '</b></div>'
+    + '<div class="sav-hero-row"><span>累计存下</span><b class="a-num" style="color:' + cumColor + '">¥' + sum.saved.toFixed(0) + '</b></div>'
+    + '<div class="sav-hero-sub">自 ' + SAVINGS_START + ' 起，累计收 ¥' + sum.income.toFixed(0) + '，支 ¥' + sum.out.toFixed(0) + '</div>'
+    + '</div></div>';
 
   // 计算拆解（审计对账）：收入 − 记账 − 采购 − 分期月供 − 特批 = 存下
   html += '<div class="a-card" style="padding:12px 14px;margin:0 0 10px">'
@@ -197,7 +196,7 @@ function renderSavings() {
         + (active ? ';background:var(--pri-light);border-radius:8px;margin:0 -6px;padding-left:6px;padding-right:6px' : '') + '">'
         + '<span style="font-weight:' + (active ? '800' : '600') + '">' + r.month + '</span>'
         + '<span style="text-align:right;color:var(--green)">¥' + r.income.toFixed(0) + '</span>'
-        + '<span style="text-align:right">¥' + r.out.toFixed(0) + '<div style="font-size:9px;color:var(--muted-2);font-weight:400">记' + rp.expense.toFixed(0) + ' 采' + rp.purchase.toFixed(0) + ' 分' + rp.installment.toFixed(0) + ' 特' + rp.special.toFixed(0) + '</div></span>'
+        + '<span style="text-align:right">¥' + r.out.toFixed(0) + '<div style="font-size:9px;color:var(--muted-2);font-weight:400;line-height:1.4">记' + rp.expense.toFixed(0) + (rp.purchase ? ' 采' + rp.purchase.toFixed(0) : '') + (rp.installment ? ' 分' + rp.installment.toFixed(0) : '') + (rp.special ? ' 特' + rp.special.toFixed(0) : '') + '</div></span>'
         + '<span style="text-align:right;font-weight:700;color:' + rc + '">¥' + r.saved.toFixed(0) + '</span>'
         + '</div>';
     });
@@ -240,7 +239,7 @@ function renderSavings() {
         var userNote = stripIncomePeriod(e['备注'] || '');
         var meta = arrDay;
         if (per && arrDay.slice(0, 7) !== per) {
-          meta = '<span style="color:var(--pri);font-weight:700">归属 ' + per + '</span> · 到账 ' + esc(arrDay);
+          meta = '<span style="color:var(--pri);font-weight:700">归属 ' + per + '</span>，到账 ' + esc(arrDay);
         } else {
           meta = esc(arrDay);
         }
@@ -338,7 +337,7 @@ async function saveIncome() {
   // 跳到所属月（不是到账月）
   savingsMonth = period;
   renderSavings();
-  toast((incomeEditId ? '收入已更新 · ' : '收入已记入 ') + period + (day.slice(0, 7) !== period ? '（到账 ' + day.slice(5) + '）' : ''));
+  toast((incomeEditId ? '收入已更新，' : '收入已记入 ') + period + (day.slice(0, 7) !== period ? '（到账 ' + day.slice(5) + '）' : ''));
 }
 
 async function delIncome(id) {

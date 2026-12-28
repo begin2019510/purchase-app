@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.4.9";
+const APP_VERSION = "3.4.10";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.4.10',date:'2026-12-28',items:['采购卡片价格不再截断（如 ¥2000-3500 完整显示）','待办页手机端补齐左右留白，标题和卡片不再贴边','存下页各月拆解只显示非零项，避免多余项换行','记账页视图切换选中项文字不再白底白字','待办卡片右侧优先级/进行中/操作区不再错位到卡片下方','暗色模式下日期等表单输入框不再白底白字','项目卡片去掉与「当前步骤」横幅重复的步骤说明','美术细节：预算卡片只突出可用预算池、存下页突出本月存下，页面区块与可点击行卡区分层级','美术细节：采购/项目/统计元信息去掉密集中点拼接，桌面页签与顶栏统一线性图标','交互细节：页面允许缩放，补充搜索框标签、提示条读屏播报、主题色随深浅色切换、页签键盘可达']},
   {v:'3.4.9',date:'2026-12-26',items:['设置新增「连接知识库（KB）」（仅管理员）：在 App 内直接生成外部 agent 一次性安装链接或 MCP 配置，不用登录服务器执行命令，也不用手动复制 token','安装 skill 不再绑定 Claude：自动适配 Claude Code / Codex / WorkBuddy / WorkBuddy Code / CodeBuddy / 通用 ~/.agents/skills，也支持自定义目录；提供纯 sh+curl 的只读 CLI（不依赖 Node，降低外部 agent 内存压力），并支持原生远程 MCP 零本地进程接入']},
   {v:'3.4.8',date:'2026-12-25',items:['AI 代记账修复：草稿日期时间改为 YYYY-MM-DDTHH:mm（不再只存 00:00），对话会带入当前北京时间；说早餐/午餐/晚餐等餐次时自动推断 08:00/12:00/18:00 等常见时间，多餐拆成多条草稿，草稿卡片显示日期时间']},
   {v:'3.4.7',date:'2026-12-24',items:['AI 升级为 App 专属助手（仅管理员可见）：服务器知识库支持向量 + 关键词混合检索，可读取采购需求、特殊预算、项目、待办、审计等实时数据','新增 AI 代记账：模型只生成待确认草稿，必须由你点「确认记账」才通过现有记账接口写入，不自动保存','采购需求详情、特殊预算申请详情新增「🤖 AI 评审」：按知识库规则输出支持/谨慎支持/不建议/信息不足、评分、依据、风险与建议，只读不自动审批','聊天与评审均可展开只读查询详情；非管理员账号完全看不到 AI 入口且服务端 /api/ai/* 返回 403']},
@@ -213,7 +214,7 @@ function validateAmount(input) {
 function esc(s){const d=document.createElement('div');d.textContent=(s==null||s==='undefined')?'':String(s);return d.innerHTML}
 function stripMd(s){if(!s)return'';return s.replace(/\*\*(.+?)\*\*/g,'').replace(/\*(.+?)\*/g,'').replace(/`([^`]+)`/g,'').replace(/^#{1,6}\s+/gm,'').replace(/^>\s+/gm,'').replace(/^[-*]\s+/gm,'').replace(/^\d+\.\s+/gm,'').replace(/\n{3,}/g,'\n\n').trim()}
 function escAttr(s){return String((s==null||s==='undefined')?'':s).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
+function toast(m){const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
 function getMonth(d){if(!d)return null;try{const ts=typeof d==='number'?d:Date.parse(d);return new Date(ts+8*3600*1000).toISOString().slice(0,7)}catch{return null}}
 function getThisMonth(){return new Date(Date.now()+8*3600*1000).toISOString().slice(0,7)}
 // ===== 全局数据断点：此前的记账/采购等一律不进任何累计 =====

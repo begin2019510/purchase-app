@@ -259,7 +259,7 @@ function getFixedExpenseTotal(month) {
 let currentImages = [];
 let currentImageData = '';
 let currentImageKey = '';
-function toggleDarkMode(){const isDark=document.body.classList.toggle('dark');localStorage.setItem('dark_mode',isDark?'1':'0');if(isDark){document.documentElement.classList.remove('light')}else{document.documentElement.classList.add('light')}var b=document.getElementById('darkModeBtn');if(b)b.title=isDark?'切换浅色':'暗色模式'}
+function toggleDarkMode(){const isDark=document.body.classList.toggle('dark');localStorage.setItem('dark_mode',isDark?'1':'0');if(isDark){document.documentElement.classList.remove('light')}else{document.documentElement.classList.add('light')}var b=document.getElementById('darkModeBtn');if(b)b.title=isDark?'切换浅色':'暗色模式';var tm=document.getElementById('themeColorMeta');if(tm)tm.setAttribute('content',isDark?'#111216':'#f5f6fa')}
 (function(){if(localStorage.getItem('dark_mode')==='1'){document.body.classList.add('dark');var b=document.getElementById('darkModeBtn');if(b)b.title='切换浅色'}else if(!localStorage.getItem('dark_mode')&&window.innerWidth>768){}else if(localStorage.getItem('dark_mode')==='0'){document.documentElement.classList.add('light')}})();
 function _compressToDataUrl(img){
   const canvas=document.createElement("canvas");const MAX=1600;
