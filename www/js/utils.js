@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.4.11";
+const APP_VERSION = "3.4.12";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.4.12',date:'2026-12-29',items:['新增开发者署名 UGRI：管理面板顶部、管理员设置「关于开发者」完整标识、帮助与隐私页页脚；App 自身「个人管家」logo 与品牌保持不变','修复管理员设置中「管理面板」入口未按管理员身份显示的问题（与「关于开发者」一起仅管理员可见）']},
   {v:'3.4.11',date:'2026-12-28',items:['采购首页美术升级：需求卡新增分类彩色图标底块（扩展常见分类映射，未知分类按名称稳定取色）','采购首页月份分组改为粗体标题 + 右侧等宽月合计；卡片更舒展、名称与价格层级更清晰','采购卡片编辑/删除改为统一线性 SVG 图标，悬浮/点击高亮主题色']},
   {v:'3.4.10',date:'2026-12-28',items:['采购卡片价格不再截断（如 ¥2000-3500 完整显示）','待办页手机端补齐左右留白，标题和卡片不再贴边','存下页各月拆解只显示非零项，避免多余项换行','记账页视图切换选中项文字不再白底白字','待办卡片右侧优先级/进行中/操作区不再错位到卡片下方','暗色模式下日期等表单输入框不再白底白字','项目卡片去掉与「当前步骤」横幅重复的步骤说明','美术细节：预算卡片只突出可用预算池、存下页突出本月存下，页面区块与可点击行卡区分层级','美术细节：采购/项目/统计元信息去掉密集中点拼接，桌面页签与顶栏统一线性图标','交互细节：页面允许缩放，补充搜索框标签、提示条读屏播报、主题色随深浅色切换、页签键盘可达']},
   {v:'3.4.9',date:'2026-12-26',items:['设置新增「连接知识库（KB）」（仅管理员）：在 App 内直接生成外部 agent 一次性安装链接或 MCP 配置，不用登录服务器执行命令，也不用手动复制 token','安装 skill 不再绑定 Claude：自动适配 Claude Code / Codex / WorkBuddy / WorkBuddy Code / CodeBuddy / 通用 ~/.agents/skills，也支持自定义目录；提供纯 sh+curl 的只读 CLI（不依赖 Node，降低外部 agent 内存压力），并支持原生远程 MCP 零本地进程接入']},

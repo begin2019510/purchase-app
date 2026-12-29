@@ -1177,6 +1177,7 @@ function settingsAction(action){
     case 'background': toggleBgPicker(); break;
     case 'webpush': setupWebPush(); break;
     case 'admin': openAdminPanel(); break;
+    case 'aboutDev': if (typeof openUgriAbout === 'function') openUgriAbout(); break;
     case 'logs': openLogsPanel(); break;
     case 'help': window.open('/help','_blank'); break;
     case 'export': 

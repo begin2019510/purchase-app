@@ -10,6 +10,9 @@
 :root{--bg:#0f0f23;--card:#1a1a2e;--card2:#16213e;--text:#e2e8f0;--muted:#94a3b8;--pri:#6366f1;--pri-light:rgba(99,102,241,.15);--border:#2d2d44;--green:#10b981;--red:#ef4444;--orange:#f59e0b;--blue:#3b82f6}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh}
 .container{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+.dev-credit{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;font-size:12px;color:var(--muted);line-height:1.5}
+.dev-credit img{width:18px;height:18px;object-fit:contain;filter:invert(1);opacity:.85;flex-shrink:0}
+.dev-credit b{color:var(--text);font-weight:700;letter-spacing:.3px}
 .hero{text-align:center;padding:40px 20px 30px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border-radius:0 0 24px 24px;margin:-20px -16px 24px}
 .hero h1{font-size:28px;font-weight:800;color:#fff;margin-bottom:6px}
 .hero p{font-size:14px;color:rgba(255,255,255,.8)}
@@ -329,6 +332,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted)}
   <div style="text-align:center;margin-top:20px">
     <a href="/" class="back-btn">🏠 返回主页</a>
     <p style="font-size:12px;color:var(--muted);margin-top:12px">个人管家 v3.2.23 · 2026</p>
+    <div class="dev-credit"><img src="ugri-mark.png" alt="UGRI"><span>Developed &amp; managed by <b>UGRI</b></span></div>
     <p style="font-size:12px;margin-top:8px"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖ICP备2026035353号</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=34012202341289" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">皖公网安备34012202341289号</a></p>
   </div>
 </div>
