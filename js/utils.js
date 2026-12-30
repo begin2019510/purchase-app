@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.4.13";
+const APP_VERSION = "3.4.14";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.4.14',date:'2026-12-30',items:['修复电脑端暗色模式下原生下拉选项看不清：给 select option 显式设置底色与文字色（苹果端原生选择器不受影响）']},
   {v:'3.4.13',date:'2026-12-30',items:['预算设置支持月底提前提报下月预算：每月最后 7 天（含月底当天）可在预算弹窗选择下月设置，并支持追加/删除追加；保存后从下月 1 日起生效、不影响本月','历史预算仍只读；月底窗口会在历史预算页显示「设置下月预算」快捷入口并标记可编辑月份；下月可用池按当前固定支出与分期计划预估']},
   {v:'3.4.12',date:'2026-12-29',items:['新增开发者署名 UGRI：管理面板顶部、管理员设置「关于开发者」完整标识、帮助与隐私页页脚；App 自身「个人管家」logo 与品牌保持不变','修复管理员设置中「管理面板」入口未按管理员身份显示的问题（与「关于开发者」一起仅管理员可见）']},
   {v:'3.4.11',date:'2026-12-28',items:['采购首页美术升级：需求卡新增分类彩色图标底块（扩展常见分类映射，未知分类按名称稳定取色）','采购首页月份分组改为粗体标题 + 右侧等宽月合计；卡片更舒展、名称与价格层级更清晰','采购卡片编辑/删除改为统一线性 SVG 图标，悬浮/点击高亮主题色']},

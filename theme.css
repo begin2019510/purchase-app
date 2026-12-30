@@ -257,6 +257,8 @@ body.modal-open .bottom-nav{display:none !important}
 .form-group{margin-bottom:14px}
 .form-group label{display:block;font-size:12px;font-weight:700;margin-bottom:4px;color:var(--muted);letter-spacing:.3px}
 .form-group input,.form-group select,.form-group textarea{width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:12px;font-size:15px;outline:none;background:var(--card);color:var(--text);transition:.2s}
+/* 桌面端原生下拉列表不继承 select 的 dark 配色，显式给 option 设底色/文字色，避免暗色模式下白字白底看不清 */
+select option{background:var(--card);color:var(--text)}
 .form-group input:focus,.form-group select:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(99,102,241,.1)}
 .form-group textarea{resize:vertical;min-height:60px}
 .form-row{display:flex;gap:10px}
