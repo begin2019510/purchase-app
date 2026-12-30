@@ -1,44 +1,154 @@
 // budget.js - Budget Modal UI, Export
 function closeBudgetModal(){document.getElementById('budgetOverlay').classList.remove('active')}
+
+// ===== 可编辑月份：本月 + 月底最后 7 天可提前设置下月（历史月份仍只读） =====
+var BUDGET_NEXT_MONTH_EARLY_DAYS = 7;
+function budgetBjToday(){
+  return new Date(Date.now()+8*3600*1000).toISOString().slice(0,10);
+}
+function budgetNextMonth(ym){
+  var p=String(ym||getThisMonth()).split('-').map(Number);
+  var y=p[0],m=p[1]+1;
+  if(m>12){m=1;y++}
+  return y+'-'+String(m).padStart(2,'0');
+}
+function budgetDaysLeftInMonth(){
+  var d=budgetBjToday().split('-').map(Number);
+  var last=new Date(Date.UTC(d[0],d[1],0)).getUTCDate();
+  return last-d[2]+1;
+}
+function isBudgetNextMonthWindow(){
+  return budgetDaysLeftInMonth()<=BUDGET_NEXT_MONTH_EARLY_DAYS;
+}
+function budgetEditableMonths(){
+  var cur=getThisMonth();
+  var list=[cur];
+  if(isBudgetNextMonthWindow())list.push(budgetNextMonth(cur));
+  return list;
+}
+function isBudgetMonthEditable(ym){
+  return ym===getThisMonth()||(isBudgetNextMonthWindow()&&ym===budgetNextMonth());
+}
+function budgetEditableMonthError(ym){
+  if(ym<getThisMonth())return '历史月份只读，请在「历史预算」中查看';
+  return '只能设置本月预算；月底最后 '+BUDGET_NEXT_MONTH_EARLY_DAYS+' 天可提前设置下月预算';
+}
+// 提前设置下月时，getMonthInstallmentTotal 只算到本月；这里按已有生效的分期计划预估下月扣减。
+function budgetInstallmentForecast(ym){
+  if(typeof orderRows!=='function'||typeof getItemInstallmentStartMonth!=='function'||typeof getItemInstallmentAmount!=='function')return 0;
+  if(typeof monthInDataRange==='function'&&!monthInDataRange(ym))return 0;
+  var t=ym.split('-').map(Number);
+  return orderRows().reduce(function(s,i){
+    if(typeof isActiveBuy==='function'&&!isActiveBuy(i['状态']))return s;
+    var tp=Number(i['分期期数'])||0;
+    if(tp<=1)return s;
+    var sm=getItemInstallmentStartMonth(i);
+    if(!/^\d{4}-\d{2}$/.test(sm))return s;
+    var p=sm.split('-').map(Number);
+    var diff=(t[0]-p[0])*12+(t[1]-p[1]);
+    return diff>=0&&diff<tp?s+getItemInstallmentAmount(i):s;
+  },0);
+}
+function budgetPreviewPool(month){
+  var totalBudget=getBudgetNum(month);
+  var fixedDeduction=typeof getFixedExpenseTotal==='function'?getFixedExpenseTotal(month):0;
+  var installmentDeduction=month>getThisMonth()
+    ? budgetInstallmentForecast(month)
+    : (typeof getMonthInstallmentTotal==='function'?getMonthInstallmentTotal(month):0);
+  var totalDeduction=fixedDeduction+installmentDeduction;
+  return {
+    totalBudget:totalBudget,fixedDeduction:fixedDeduction,installmentDeduction:installmentDeduction,
+    totalDeduction:totalDeduction,available:Math.max(totalBudget-totalDeduction,0)
+  };
+}
+function renderBudgetPreview(month){
+  var previewEl=document.getElementById('budgetFixedPreview');
+  if(!previewEl)return;
+  var pool=budgetPreviewPool(month);
+  var total=getBudgetNum(month);
+  if(pool.totalDeduction>0&&total>0){
+    var isFuture=month>getThisMonth();
+    previewEl.style.display='block';
+    var html='';
+    if(pool.fixedDeduction>0)html+='<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>📌 固定支出</span><span style="color:var(--orange);font-weight:700">-¥'+pool.fixedDeduction.toFixed(0)+'</span></div>';
+    if(pool.installmentDeduction>0)html+='<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>📦 分期还款'+(isFuture?'（预估）':'')+'</span><span style="color:#8b5cf6;font-weight:700">-¥'+pool.installmentDeduction.toFixed(0)+'</span></div>';
+    html+='<div style="border-top:1px dashed var(--border);padding-top:6px;margin-top:6px;display:flex;justify-content:space-between"><span style="font-weight:700">💰 可用预算</span><span style="font-size:16px;font-weight:800;color:var(--pri)">¥'+pool.available.toFixed(0)+'</span></div>';
+    if(isFuture)html+='<div style="font-size:10px;color:var(--muted);margin-top:6px">按当前生效的固定支出与分期计划预估，实际以当月为准</div>';
+    previewEl.innerHTML=html;
+  }else{
+    previewEl.style.display='none';
+  }
+}
+function budgetFillMonthOptions(month){
+  var sel=document.getElementById('budgetMonth');
+  if(!sel)return;
+  var cur=getThisMonth();
+  var months=budgetEditableMonths();
+  sel.innerHTML=months.map(function(m){
+    return '<option value="'+m+'">'+monthLabel(m)+(m===cur?'（本月）':'（下月 · 提前设置）')+'</option>';
+  }).join('');
+  sel.value=months.indexOf(month)>=0?month:cur;
+}
+function budgetUpdateMonthHint(month){
+  var el=document.getElementById('budgetMonthHint');
+  if(!el)return;
+  var cur=getThisMonth();
+  if(month!==cur){
+    el.textContent='下月预算提前设置：保存后从 '+monthLabel(month)+' 起生效，不影响本月预算';
+    el.style.color='var(--pri)';
+  }else if(isBudgetNextMonthWindow()){
+    el.textContent='已进入月底，可提前设置下月（'+monthLabel(budgetNextMonth(cur))+'）预算；历史月份只读';
+    el.style.color='var(--pri)';
+  }else{
+    el.textContent='当前月可编辑；历史月份只读；月底最后 '+BUDGET_NEXT_MONTH_EARLY_DAYS+' 天可提前设置下月';
+    el.style.color='var(--muted)';
+  }
+}
+function renderBudgetForm(month){
+  var sel=document.getElementById('budgetMonth');
+  if(sel&&sel.value!==month)sel.value=month;
+  var b=getBudgets()[month];
+  var total=(b&&typeof b==='object')?b.total:(typeof b==='number'?b:0);
+  var input=document.getElementById('budgetInput');
+  if(input){input.value=total||'';input.min=0}
+  var _src=document.getElementById('budgetAppendSource');if(_src)_src.value='工资结余';
+  var _cus=document.getElementById('budgetAppendCustom');if(_cus){_cus.value='';_cus.style.display='none'}
+  var _note=document.getElementById('budgetAppendNote');if(_note)_note.value='';
+  var _api=document.getElementById('budgetAppendInput');if(_api)_api.value='';
+  budgetUpdateMonthHint(month);
+  renderBudgetPreview(month);
+  renderBudgetAdditions(month);
+}
+function onBudgetMonthChange(){
+  var sel=document.getElementById('budgetMonth');
+  if(!sel)return;
+  var m=sel.value;
+  if(!isBudgetMonthEditable(m)){
+    budgetFillMonthOptions(getThisMonth());
+    m=getThisMonth();
+  }
+  renderBudgetForm(m);
+}
 // ===== 导出格式选择弹窗 =====
 function showExportDialog(type,callback){let overlay=document.getElementById('exportOverlay');if(!overlay){overlay=document.createElement('div');overlay.id='exportOverlay';overlay.className='modal-overlay';overlay.onclick=function(e){if(e.target===overlay)overlay.classList.remove('active')};overlay.innerHTML=`<div class="modal"><h2>📤 导出${type}</h2><div style="padding:10px 0"><div style="font-size:14px;margin-bottom:12px;color:var(--muted)">选择导出格式</div><div style="display:flex;gap:10px"><button class="btn btn-primary" style="flex:1" id="exportCsvBtn">📄 CSV（逗号分隔）</button><button class="btn btn-primary" style="flex:1" id="exportTsvBtn">📋 TSV（Tab分隔）</button></div></div><div class="btn-row"><button class="btn btn-secondary" onclick="document.getElementById('exportOverlay').classList.remove('active')">取消</button></div></div>`;document.body.appendChild(overlay)}document.getElementById('exportCsvBtn').onclick=function(){overlay.classList.remove('active');callback('csv')};document.getElementById('exportTsvBtn').onclick=function(){overlay.classList.remove('active');callback('tsv')};overlay.classList.add('active')}
 function saveBudget(){
   const month=document.getElementById('budgetMonth').value;
   const total=parseFloat(document.getElementById('budgetInput').value)||0;
   if(!month)return alert('请选择月份');
-  if(month!==getThisMonth())return alert('历史月份只读，请在「历史预算」中查看');
+  if(!isBudgetMonthEditable(month))return alert(budgetEditableMonthError(month));
   if(total<0)return alert('预算不能为负数');
   setWeekBudgets(month,total,0,{});
-  toast('已设置 月预算'+total);
+  var cur=getThisMonth();
+  if(month===cur)toast('已设置月预算 ¥'+total);
+  else toast('已设置下月预算 ¥'+total+'（'+monthLabel(month)+'起生效）');
   closeBudgetModal();
   render();
 }
 
-function openBudgetModal(){
-  const m=getThisMonth();
-  document.getElementById('budgetMonth').value=m;
-  const b=getBudgets()[m];
-  const total=(b&&typeof b==='object')?b.total:(typeof b==='number'?b:0);
-  document.getElementById('budgetInput').value=total||'';document.getElementById('budgetInput').min=0;
-  var pool=getBudgetPool(m);
-  var previewEl=document.getElementById('budgetFixedPreview');
-  if(previewEl){
-    if(pool.totalDeduction>0&&total>0){
-      previewEl.style.display='block';
-      var html='';
-      if(pool.fixedDeduction>0) html+='<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>📌 固定支出</span><span style="color:var(--orange);font-weight:700">-¥'+pool.fixedDeduction.toFixed(0)+'</span></div>';
-      if(pool.installmentDeduction>0) html+='<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>📦 分期还款</span><span style="color:#8b5cf6;font-weight:700">-¥'+pool.installmentDeduction.toFixed(0)+'</span></div>';
-      html+='<div style="border-top:1px dashed var(--border);padding-top:6px;margin-top:6px;display:flex;justify-content:space-between"><span style="font-weight:700">💰 可用预算</span><span style="font-size:16px;font-weight:800;color:var(--pri)">¥'+pool.available.toFixed(0)+'</span></div>';
-      previewEl.innerHTML=html;
-    } else {
-      previewEl.style.display='none';
-    }
-  }
-  var _src=document.getElementById('budgetAppendSource');if(_src)_src.value='工资结余';
-  var _cus=document.getElementById('budgetAppendCustom');if(_cus){_cus.value='';_cus.style.display='none'}
-  var _note=document.getElementById('budgetAppendNote');if(_note)_note.value='';
-  var _api=document.getElementById('budgetAppendInput');if(_api)_api.value='';
-  renderBudgetAdditions(m);
+function openBudgetModal(month){
+  const m=(month&&isBudgetMonthEditable(month))?month:getThisMonth();
+  budgetFillMonthOptions(m);
+  renderBudgetForm(m);
   document.getElementById('budgetOverlay').classList.add('active');
 }
 
@@ -110,20 +220,27 @@ function renderBudgetHistory(){
   if(!el)return;
   var rows=budgetHistoryRows();
   var escFn=(typeof esc==='function')?esc:function(x){return String(x==null?'':x)};
+  var curMonth=getThisMonth();
+  var nextEditable=isBudgetNextMonthWindow()?budgetNextMonth(curMonth):'';
+  var nextBtn=document.getElementById('budgetHistoryNextBtn');
+  if(nextBtn){
+    nextBtn.style.display=nextEditable?'block':'none';
+    if(nextEditable)nextBtn.textContent='设置下月预算（'+monthLabel(nextEditable)+'，提前设置）';
+  }
   if(!rows.length){
     el.innerHTML='<div style="color:var(--muted);text-align:center;padding:20px">暂无预算记录</div>';
     return;
   }
-  var curMonth=getThisMonth();
-  var html='<div style="font-size:11px;color:var(--muted);margin-bottom:8px">共 '+rows.length+' 个月 · 当前月为 '+curMonth+'（可编辑）</div>';
+  var html='<div style="font-size:11px;color:var(--muted);margin-bottom:8px">共 '+rows.length+' 个月 · 当前月为 '+curMonth+'（本月可编辑'+(nextEditable?'；下月 '+nextEditable+' 可提前设置':'')+'）</div>';
   rows.forEach(function(r){
     var isCur=r.month===curMonth;
+    var isNext=r.month===nextEditable;
     var label=(typeof monthLabel==='function')?monthLabel(r.month):r.month;
     var baseColor=r.base<0?'var(--red)':'var(--text)';
     html+='<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px">'
       +'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">'
       +'<div style="font-size:15px;font-weight:800">'+escFn(label)
-      +(isCur?' <span style="font-size:10px;color:var(--green);font-weight:700">本月可编辑</span>':' <span style="font-size:10px;color:var(--muted);font-weight:600">历史只读</span>')
+      +(isCur?' <span style="font-size:10px;color:var(--green);font-weight:700">本月可编辑</span>':(isNext?' <span style="font-size:10px;color:var(--pri);font-weight:700">下月可编辑（提前设置）</span>':' <span style="font-size:10px;color:var(--muted);font-weight:600">历史只读</span>'))
       +'</div>'
       +'<div class="a-num" style="font-size:17px;font-weight:800">¥'+r.total.toFixed(0)+'</div>'
       +'</div>'
@@ -172,12 +289,17 @@ function closeBudgetHistory(){
   var overlay=document.getElementById('budgetHistoryOverlay');
   if(overlay)overlay.classList.remove('active');
 }
+function openNextMonthBudget(){
+  closeBudgetHistory();
+  if(isBudgetNextMonthWindow())openBudgetModal(budgetNextMonth());
+  else openBudgetModal();
+}
 
 function appendBudget(){
   var month=document.getElementById('budgetMonth').value;
   var appendVal=parseFloat(document.getElementById('budgetAppendInput').value)||0;
   if(!month)return alert('请选择月份');
-  if(month!==getThisMonth())return alert('历史月份只读，请在「历史预算」中查看');
+  if(!isBudgetMonthEditable(month))return alert(budgetEditableMonthError(month));
   if(appendVal<=0)return alert('追加金额必须大于0');
   var sel=document.getElementById('budgetAppendSource');
   var src=sel?sel.value:'其他';
@@ -198,30 +320,21 @@ function appendBudget(){
   cur.additions=(Array.isArray(cur.additions)?cur.additions:[]).concat([{id:'a'+Date.now()+Math.random().toString(36).slice(2,6),amt:appendVal,src:src,note:note,ts:Date.now()}]);
   b[month]=cur;
   setBudgets(b);
-  toast('已追加 ¥'+appendVal.toFixed(0)+'（'+src+'），总预算 ¥'+current.toFixed(0)+' → ¥'+newTotal.toFixed(0));
+  toast('已追加 ¥'+appendVal.toFixed(0)+'（'+src+'）'+(month===getThisMonth()?'':' · 计入'+monthLabel(month))+'，总预算 ¥'+current.toFixed(0)+' → ¥'+newTotal.toFixed(0));
   document.getElementById('budgetAppendInput').value='';
   if(noteEl)noteEl.value='';
   var c2=document.getElementById('budgetAppendCustom');if(c2){c2.value='';c2.style.display='none'}
   if(sel)sel.value='工资结余';
   document.getElementById('budgetInput').value=newTotal;
   renderBudgetAdditions(month);
-  var pool=getBudgetPool(month);
-  var previewEl=document.getElementById('budgetFixedPreview');
-  if(previewEl&&pool.totalDeduction>0){
-    previewEl.style.display='block';
-    var html='';
-    if(pool.fixedDeduction>0)html+='<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>📌 固定支出</span><span style="color:var(--orange);font-weight:700">-¥'+pool.fixedDeduction.toFixed(0)+'</span></div>';
-    if(pool.installmentDeduction>0)html+='<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>📦 分期还款</span><span style="color:#8b5cf6;font-weight:700">-¥'+pool.installmentDeduction.toFixed(0)+'</span></div>';
-    html+='<div style="border-top:1px dashed var(--border);padding-top:6px;margin-top:6px;display:flex;justify-content:space-between"><span style="font-weight:700">💰 可用预算</span><span style="font-size:16px;font-weight:800;color:var(--pri)">¥'+pool.available.toFixed(0)+'</span></div>';
-    previewEl.innerHTML=html;
-  }
+  renderBudgetPreview(month);
   render();
 }
 
 function removeBudgetAddition(id){
   var month=document.getElementById('budgetMonth').value;
   if(!month)return;
-  if(month!==getThisMonth())return alert('历史月份只读，请在「历史预算」中查看');
+  if(!isBudgetMonthEditable(month))return alert(budgetEditableMonthError(month));
   var b=getBudgets();
   var cur=b[month];
   if(!cur||typeof cur!=='object')return;
@@ -237,6 +350,7 @@ function removeBudgetAddition(id){
   setBudgets(b);
   document.getElementById('budgetInput').value=cur.total;
   renderBudgetAdditions(month);
+  renderBudgetPreview(month);
   render();
   toast('已删除该笔追加（总预算扣减 ¥'+Number(a.amt||0).toFixed(0)+'）');
 }
@@ -255,3 +369,11 @@ App.budget.closeBudgetHistory = closeBudgetHistory;
 App.budget.budgetHistoryRows = budgetHistoryRows;
 App.budget.renderBudgetHistory = renderBudgetHistory;
 App.budget.budgetBjDateTime = budgetBjDateTime;
+App.budget.budgetNextMonth = budgetNextMonth;
+App.budget.budgetDaysLeftInMonth = budgetDaysLeftInMonth;
+App.budget.isBudgetNextMonthWindow = isBudgetNextMonthWindow;
+App.budget.budgetEditableMonths = budgetEditableMonths;
+App.budget.isBudgetMonthEditable = isBudgetMonthEditable;
+App.budget.onBudgetMonthChange = onBudgetMonthChange;
+App.budget.openNextMonthBudget = openNextMonthBudget;
+App.budget.budgetPreviewPool = budgetPreviewPool;
