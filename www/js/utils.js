@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.4.18";
+const APP_VERSION = "3.4.19";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+{v:'3.4.19',date:'2026-12-31',items:['AI 助手升级为独立「AI 助手工作台」全屏页：顶栏 ✨ 图标、设置入口、统计页摘要卡三处进入；历史对话与工具调用记录按月保存到账号','工作台桌面左右分栏（会话概览/草稿管理/工具调用记录侧栏），手机单列+抽屉侧栏；输入框固定底部，月份切换与供应商切换在顶部','统计页 AI 卡改为简洁摘要入口（报告状态/对话条数/待确认草稿），完整对话移入工作台']},
 {v:'3.4.18',date:'2026-12-31',items:['修复设置「AI 助手」入口：点击直接进入 AI 对话界面（统计页 AI 区块）并自动定位，不再只弹模型配置；模型配置入口保留在 AI 区块内「⚙ 模型设置」','修复版本自愈循环重载：页面内联版本号与 APP_VERSION 统一，消除反复弹回首页的问题']},
 {v:'3.4.17',date:'2026-12-31',items:['AI 立项助手：对话里描述项目（如出行计划），AI 自动拆解阶段并给出带依据的预算，生成可编辑的立项草稿卡','立项草稿支持 AI 联合评审（不建议时阻断创建、可人工覆盖），评审通过后一键创建项目（含阶段/预算/时间线）','评审标准升级 review-v1.1']},
   {v:'3.4.15',date:'2026-12-31',items:['AI 追问对话记录改为按账号+月份保存到服务端：重新打开、刷新或换设备登录后仍可查看所选月份历史（单月最多 200 条）','记账草稿的待确认/已记账/已取消/失败状态会随对话一并保存；写入中途关闭页面，重开会还原为待确认，避免草稿卡死；保存失败显示「重试保存」']},

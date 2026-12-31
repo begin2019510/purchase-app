@@ -1170,14 +1170,10 @@ function settingsAction(action){
     case 'claude': openClaudeChat(); break;
     case 'ai':
       if (typeof aixIsAdmin === 'function' && !aixIsAdmin()) { toast('AI 功能仅限管理员使用'); break; }
-      // v3.4.18：进入 AI 对话界面（统计页 AI 区块），不再只弹模型配置；配置入口在区块内「⚙ 模型设置」
-      if (typeof switchTab === 'function') {
-        switchTab('stats');
-        setTimeout(function(){
-          var el = document.getElementById('aixCard') || document.getElementById('aiExpenseMount');
-          if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 120);
-      } else if (typeof openAiSettings === 'function') openAiSettings();
+      // v3.4.19：打开独立「AI 助手工作台」全屏页（历史对话/工具调用记录/草稿管理）；模型配置在工作台内「⚙」
+      if (typeof closeSettings === 'function') closeSettings();
+      if (typeof openAiWorkbench === 'function') openAiWorkbench();
+      else if (typeof openAiSettings === 'function') openAiSettings();
       break;
     case 'kb': if (typeof openKbLink === 'function') openKbLink(); break;
     case 'agent': openAgentLink(); break;

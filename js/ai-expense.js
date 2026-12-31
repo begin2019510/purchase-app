@@ -41,7 +41,12 @@ var AIX = {
   draft: '',
   seq: 0,
   set: null,
-  review: null
+  review: null,
+  // AI 助手工作台（独立全屏页，v3.4.19）：与统计页共用 AIX 数据与接口
+  wbOpen: false,
+  wbSideOpen: false,
+  wbToolsOpen: {},
+  wbLastMsgCount: 0
 };
 
 // 管理员可见性：AI 功能当前仅 admin 账号可用（服务端 /api/ai/* 同样 403 兜底）
@@ -56,6 +61,8 @@ function aixIsAdmin() {
 function aiSyncAdminVis() {
   var el = document.getElementById('settingsItemAi');
   if (el) el.style.display = aixIsAdmin() ? '' : 'none';
+  var hb = document.getElementById('aixHeaderBtn');
+  if (hb) hb.style.display = aixIsAdmin() ? '' : 'none';
 }
 (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aiSyncAdminVis);
@@ -430,16 +437,8 @@ function aixSendChat(text) {
 
 function aixRender() {
   var mount = document.getElementById('aiExpenseMount');
-  if (!mount) return;
-  var month = AIX.month || aixBjNowMonth();
-  var keepScroll = null;
-  var list = document.getElementById('aixChatList');
-  if (list) keepScroll = true;
-  mount.innerHTML = aixSectionHtml();
-  if (keepScroll || AIX.chatLoadingMonth === month) {
-    var nl = document.getElementById('aixChatList');
-    if (nl) nl.scrollTop = nl.scrollHeight;
-  }
+  if (mount) mount.innerHTML = aixSectionHtml();
+  if (AIX.wbOpen) aixWbRender();
 }
 
 function aixListHtml(items, cls) {
@@ -610,11 +609,12 @@ function aixReportHtml() {
   return html;
 }
 
-function aixChatHtml() {
+function aixChatHtml(wb) {
   var month = AIX.month || aixBjNowMonth();
   var conv = aixConvo(month);
   var loading = aixChatLoading();
   var err = aixChatErr();
+  var openMap = (wb && AIX.wbToolsOpen[month]) || {};
   var html = '<div class="aix-chat-wrap">';
   if (!AIX.convoLoaded[month]) {
     html += '<div class="aix-chat-title"><span>💬 针对 ' + esc(month) + ' 继续追问</span></div>';
@@ -635,9 +635,10 @@ function aixChatHtml() {
     }).join('') + '</div>';
   }
   html += '<div class="aix-chat-list" id="aixChatList">';
-  conv.forEach(function (m) {
+  conv.forEach(function (m, idx) {
+    var midxAttr = wb ? ' data-midx="' + idx + '"' : '';
     if (m.role === 'user') {
-      html += '<div class="aix-msg user">' + esc(m.content) + '</div>';
+      html += '<div class="aix-msg user"' + midxAttr + '>' + esc(m.content) + '</div>';
     } else {
       var mm = m.meta || {};
       var metaBits = [];
@@ -646,10 +647,13 @@ function aixChatHtml() {
       if (hasTools) metaBits.push('只读查询 ' + mm.toolCalls.length + ' 次');
       var msgTools = '';
       if (hasTools) {
-        msgTools = '<details class="aix-msg-tools"><summary>查看工具调用详情（' + mm.toolCalls.length + ' 次）</summary>'
+        var detAttrs = wb
+          ? ' data-midx="' + idx + '" ontoggle="aixWbToolToggle(this)"' + (openMap[idx] ? ' open' : '')
+          : '';
+        msgTools = '<details class="aix-msg-tools"' + detAttrs + '><summary>🔧 工具调用记录（' + mm.toolCalls.length + ' 次）</summary>'
           + aixToolCallsHtml(mm.toolCalls) + '</details>';
       }
-      html += '<div class="aix-msg assistant">' + esc(m.content)
+      html += '<div class="aix-msg assistant"' + midxAttr + '>' + esc(m.content)
         + aixProposalsHtml(m)
         + (metaBits.length ? '<span class="aix-msg-meta">' + esc(metaBits.join(' · ')) + '</span>' : '')
         + msgTools
@@ -665,12 +669,14 @@ function aixChatHtml() {
     html += '<div class="aix-err">对话记录保存失败：' + esc(AIX.convoSaveErrByMonth[month])
       + ' <button type="button" class="aix-btn sm" onclick="aixRetrySaveConvo()">重试保存</button></div>';
   }
-  var disabled = loading ? ' disabled' : '';
-  html += '<div class="aix-chat-input-row">'
-    + '<textarea class="aix-textarea" id="aixChatInput" rows="1" maxlength="1000" placeholder="例如：记一笔午饭 25 元 / 评审最近一条采购需求 / 10 月牛肉面花了几次？" oninput="AIX.draft=this.value" onkeydown="aixChatKeydown(event)">' + esc(AIX.draft) + '</textarea>'
-    + '<button class="aix-send-btn" onclick="aixSendChat()"' + disabled + '>' + (loading ? '…' : '发送') + '</button>'
-    + '</div>';
-  html += '<div class="aix-note" style="margin-top:5px">Enter 发送，Shift+Enter 换行 · 对话按月份保存到账号，重新打开或换设备登录后可继续查看</div>';
+  if (!wb) {
+    var disabled = loading ? ' disabled' : '';
+    html += '<div class="aix-chat-input-row">'
+      + '<textarea class="aix-textarea" id="aixChatInput" rows="1" maxlength="1000" placeholder="例如：记一笔午饭 25 元 / 评审最近一条采购需求 / 10 月牛肉面花了几次？" oninput="AIX.draft=this.value" onkeydown="aixChatKeydown(event)">' + esc(AIX.draft) + '</textarea>'
+      + '<button class="aix-send-btn" onclick="aixSendChat()"' + disabled + '>' + (loading ? '…' : '发送') + '</button>'
+      + '</div>';
+    html += '<div class="aix-note" style="margin-top:5px">Enter 发送，Shift+Enter 换行 · 对话按月份保存到账号，重新打开或换设备登录后可继续查看</div>';
+  }
   html += '</div>';
   return html;
 }
@@ -1367,11 +1373,12 @@ function aixReloadReport() {
   aixLoadProviders(true).then(aixRender);
 }
 
+// 统计页 AI 摘要入口卡（v3.4.19）：完整对话/报告/草稿/工具记录在独立工作台页，这里只留摘要与入口
 function aixSectionHtml() {
   var month = AIX.month || aixBjNowMonth();
-  var html = '<article class="aix-card" id="aixCard">';
+  var html = '<article class="aix-card aix-card-compact" id="aixCard">';
   html += '<div class="aix-head"><div class="aix-title">🤖 AI 助手'
-    + '<span class="aix-sub">' + esc(month) + ' · App 专属分析 · 记账草稿 · 需求/特批评审</span></div>'
+    + '<span class="aix-sub">' + esc(month) + ' · 月度报告 · 对话历史 · 记账/立项草稿</span></div>'
     + '<button type="button" class="aix-linkbtn" onclick="openAiSettings()">⚙ 模型设置</button></div>';
 
   if (AIX.providersLoading && !AIX.providers) {
@@ -1385,23 +1392,276 @@ function aixSectionHtml() {
       + '<button class="aix-btn pri" onclick="openAiSettings()">＋ 配置模型供应商</button></div>';
   } else {
     var prov = aixSelectedProvider();
-    html += '<div class="aix-provider-row"><label for="aixProviderSel">模型供应商</label>';
-    html += '<select class="aix-select" id="aixProviderSel" onchange="aixSelectProvider(this.value)">';
+    var conv = aixConvo(month);
+    var pend = aixMonthDrafts(month).filter(function (d) { return aixDraftStatus(d.p).cls === 'pending'; }).length;
+    var hasRep = !!(AIX.report && AIX.repMonth === month);
+    html += '<div class="aix-compact-stats">';
+    if (prov) html += '<span class="aix-pill">' + esc(prov.name + ' · ' + prov.model) + '</span>';
+    html += '<span class="aix-pill' + (hasRep ? ' pri' : '') + '">' + (hasRep ? '📊 报告已生成' : '📊 报告未生成') + '</span>';
+    html += '<span class="aix-pill">💬 对话 ' + conv.length + ' 条</span>';
+    if (pend) html += '<span class="aix-pill warn">📝 待确认草稿 ' + pend + '</span>';
+    html += '</div>';
+    if (hasRep && AIX.report.summary) html += '<div class="aix-compact-summary">' + esc(AIX.report.summary) + '</div>';
+    html += '<button class="aix-btn pri block" onclick="openAiWorkbench()">🚀 打开 AI 助手工作台</button>';
+    html += '<div class="aix-note" style="margin-top:7px">完整对话、月度报告、工具调用记录与草稿管理在独立工作台页；历史按月份保存到账号，换设备可续聊。</div>';
+  }
+  html += '</article>';
+  return html;
+}
+
+// ---------- AI 助手工作台（独立全屏页，v3.4.19） ----------
+// 与统计页共用 AIX 状态与 /api/ai/* 接口；历史对话与工具调用记录按月持久化在账号（ai_conversations）。
+// 布局：桌面左右分栏（左侧会话概览/草稿/工具调用记录，右侧报告+对话），手机单列+抽屉侧栏；输入框固定底部。
+
+function aixDraftStatus(p) {
+  var s = p && p._status;
+  var isProj = p && p.action === 'create_project';
+  if (s === 'done') return { label: isProj ? '已立项' : '已记账', cls: 'done' };
+  if (s === 'saving') return { label: '写入中', cls: 'saving' };
+  if (s === 'cancelled') return { label: '已取消', cls: 'cancelled' };
+  if (s === 'error') return { label: '写入失败', cls: 'error' };
+  return { label: '待确认', cls: 'pending' };
+}
+
+function aixMonthDrafts(month) {
+  var conv = aixConvo(month);
+  var out = [];
+  conv.forEach(function (m, idx) {
+    if (m.role !== 'assistant' || !Array.isArray(m.proposals)) return;
+    m.proposals.forEach(function (p) {
+      if (p && typeof p === 'object' && p.id) out.push({ p: p, msgIdx: idx });
+    });
+  });
+  return out;
+}
+
+function aixEnsureWorkbench() {
+  if (document.getElementById('aixWorkbench')) return;
+  var html = '<div class="aix-wb-overlay" id="aixWorkbench" style="display:none" role="dialog" aria-modal="true" aria-label="AI 助手工作台">'
+    + '<div class="aix-wb">'
+    + '<div class="aix-wb-top">'
+    + '<button type="button" class="aix-wb-back" onclick="closeAiWorkbench()" aria-label="返回">←</button>'
+    + '<div class="aix-wb-title">🤖 AI 助手工作台<span class="aix-wb-title-sub" id="aixWbTitleSub"></span></div>'
+    + '<div class="aix-wb-top-actions">'
+    + '<button type="button" class="aix-wb-iconbtn aix-wb-side-toggle" onclick="aixWbToggleSide()" title="会话概览与工具记录" aria-label="会话概览与工具记录">☰</button>'
+    + '<button type="button" class="aix-wb-iconbtn" onclick="openAiSettings()" title="模型设置" aria-label="模型设置">⚙</button>'
+    + '</div></div>'
+    + '<div class="aix-wb-controls" id="aixWbControls"></div>'
+    + '<div class="aix-wb-body">'
+    + '<aside class="aix-wb-side" id="aixWbSide"></aside>'
+    + '<div class="aix-wb-main" id="aixWbMain"></div>'
+    + '</div>'
+    + '<div class="aix-wb-input-wrap"><div class="aix-wb-input" id="aixWbInputRow"></div>'
+    + '<div class="aix-wb-input-note">Enter 发送，Shift+Enter 换行 · 对话与工具调用记录按月份保存到账号</div></div>'
+    + '</div></div>';
+  var wrap = document.createElement('div');
+  wrap.innerHTML = html;
+  while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
+}
+
+function openAiWorkbench() {
+  if (!aixIsAdmin()) { toast('AI 功能仅限管理员使用'); return; }
+  aixEnsureWorkbench();
+  var month = AIX.month || (typeof getViewMonth === 'function' ? getViewMonth() : aixBjNowMonth());
+  AIX.month = month;
+  AIX.wbOpen = true;
+  AIX.wbLastMsgCount = 0;
+  var ov = document.getElementById('aixWorkbench');
+  ov.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  if (!AIX.providersLoading) aixLoadProviders(false).then(function () { aixRender(); });
+  aixLoadConvo(month);
+  if (AIX.repMonth !== month) aixLoadReport(month);
+  aixRender();
+  if (window.innerWidth >= 900) {
+    var inp = document.getElementById('aixWbInput');
+    if (inp) { try { inp.focus(); } catch (e) {} }
+  }
+}
+
+function closeAiWorkbench() {
+  AIX.wbOpen = false;
+  AIX.wbSideOpen = false;
+  var ov = document.getElementById('aixWorkbench');
+  if (ov) { ov.style.display = 'none'; ov.classList.remove('side-open'); }
+  document.body.style.overflow = '';
+  aixRender();
+}
+
+function aixWbToggleSide() {
+  AIX.wbSideOpen = !AIX.wbSideOpen;
+  var ov = document.getElementById('aixWorkbench');
+  if (ov) ov.classList.toggle('side-open', AIX.wbSideOpen);
+}
+
+function aixWbShiftMonth(delta) {
+  var cur = (AIX.month || aixBjNowMonth()).split('-').map(Number);
+  var y = cur[0], m = cur[1] + delta;
+  if (m < 1) { m = 12; y--; }
+  if (m > 12) { m = 1; y++; }
+  var next = y + '-' + String(m).padStart(2, '0');
+  if (next > aixBjNowMonth()) { toast('不能查看未来月份'); return; }
+  if (typeof monthInDataRange === 'function' && !monthInDataRange(next)) {
+    if (typeof dataStartToast === 'function') dataStartToast(); else toast('该月份早于数据起点');
+    return;
+  }
+  AIX.month = next;
+  aixLoadConvo(next);
+  if (AIX.repMonth !== next) aixLoadReport(next);
+  aixRender();
+}
+
+function aixWbToolToggle(el) {
+  if (!el) return;
+  var month = AIX.month || aixBjNowMonth();
+  var idx = el.getAttribute('data-midx');
+  if (idx === null) return;
+  if (!AIX.wbToolsOpen[month]) AIX.wbToolsOpen[month] = {};
+  if (el.open) AIX.wbToolsOpen[month][idx] = true;
+  else delete AIX.wbToolsOpen[month][idx];
+}
+
+function aixWbJumpMsg(idx) {
+  var main = document.getElementById('aixWbMain');
+  if (!main) return;
+  var el = main.querySelector('.aix-msg[data-midx="' + idx + '"]');
+  if (!el) return;
+  if (window.innerWidth < 900 && AIX.wbSideOpen) aixWbToggleSide();
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('flash');
+  setTimeout(function () { el.classList.remove('flash'); }, 1200);
+}
+
+function aixWbControlsHtml() {
+  var month = AIX.month || aixBjNowMonth();
+  var label = typeof monthLabel === 'function' ? monthLabel(month) : month;
+  var html = '<div class="aix-wb-monthnav">'
+    + '<button type="button" class="aix-wb-mbtn" onclick="aixWbShiftMonth(-1)" aria-label="上一月">‹</button>'
+    + '<span class="aix-wb-mlabel">' + esc(label) + '</span>'
+    + '<button type="button" class="aix-wb-mbtn" onclick="aixWbShiftMonth(1)" aria-label="下一月">›</button>'
+    + '</div>';
+  if (AIX.providers && AIX.providers.length) {
+    var prov = aixSelectedProvider();
+    html += '<select class="aix-select aix-wb-prov" onchange="aixSelectProvider(this.value)" aria-label="模型供应商">';
     AIX.providers.forEach(function (p) {
       html += '<option value="' + escAttr(p.id) + '"' + (prov && String(p.id) === String(prov.id) ? ' selected' : '') + '>'
         + esc(p.name) + ' · ' + esc(p.model) + (p.isDefault ? '（默认）' : '') + '</option>';
     });
     html += '</select>';
-    if (prov) html += '<span class="aix-provider-meta">' + (prov.supportsTools ? '支持工具查询' : '无工具快照模式') + '</span>';
-    html += '</div>';
+    if (prov) html += '<span class="aix-wb-prov-meta">' + (prov.supportsTools ? '支持工具查询' : '无工具快照模式') + '</span>';
+  } else if (!AIX.providersLoading) {
+    html += '<button type="button" class="aix-btn sm" onclick="openAiSettings()">＋ 配置模型供应商</button>';
   }
-
-  html += aixReportHtml();
-  if (AIX.providers && AIX.providers.length) html += aixChatHtml();
-  html += '<div class="aix-foot">口径与页面一致：总支出 = 直购 + 分期月供 + 一般记账 + 特批净现金。模型本身不写库：帮记账只生成待确认草稿，点击确认后才通过记账接口写入并留日志；采购需求/特殊预算评审只是辅助建议，不会自动审批。</div>';
-  html += '</article>';
   return html;
 }
+
+function aixWbSideHtml() {
+  var month = AIX.month || aixBjNowMonth();
+  var conv = aixConvo(month);
+  var drafts = aixMonthDrafts(month);
+  var pend = drafts.filter(function (d) { return aixDraftStatus(d.p).cls === 'pending'; }).length;
+  var toolGroups = [];
+  var toolTotal = 0;
+  conv.forEach(function (m, idx) {
+    if (m.role !== 'assistant' || !m.meta || !Array.isArray(m.meta.toolCalls) || !m.meta.toolCalls.length) return;
+    toolGroups.push({ idx: idx, at: m.at, tcs: m.meta.toolCalls });
+    toolTotal += m.meta.toolCalls.length;
+  });
+  var hasRep = !!(AIX.report && AIX.repMonth === month);
+  var html = '<div class="aix-wb-side-sec"><div class="aix-wb-side-t">📋 会话概览</div>'
+    + '<div class="aix-wb-kv"><span>对话消息</span><b>' + conv.length + ' 条</b></div>'
+    + '<div class="aix-wb-kv"><span>待确认草稿</span><b>' + pend + ' 个</b></div>'
+    + '<div class="aix-wb-kv"><span>月度报告</span><b>' + (hasRep ? '已生成' : '未生成') + '</b></div>'
+    + '<div class="aix-wb-kv"><span>本月工具调用</span><b>' + toolTotal + ' 次</b></div>'
+    + '<div class="aix-btn-row" style="margin-top:8px">'
+    + '<button type="button" class="aix-btn sm block" onclick="aixGenerateReport(true)">🔄 重新生成报告</button>'
+    + '<button type="button" class="aix-btn sm block" onclick="aixClearChat()">🗑 清空本月对话</button>'
+    + '</div></div>';
+  if (drafts.length) {
+    html += '<div class="aix-wb-side-sec"><div class="aix-wb-side-t">📝 记账 / 立项草稿</div>';
+    drafts.slice(-10).reverse().forEach(function (d) {
+      var st = aixDraftStatus(d.p);
+      html += '<div class="aix-wb-draft" role="button" tabindex="0" onclick="aixWbJumpMsg(' + d.msgIdx + ')" onkeydown="if(event.key===\'Enter\')aixWbJumpMsg(' + d.msgIdx + ')">'
+        + '<span class="aix-wb-draft-sum">' + esc(d.p.summary || '草稿') + '</span>'
+        + '<span class="aix-wb-draft-st ' + st.cls + '">' + st.label + '</span></div>';
+    });
+    html += '</div>';
+  }
+  html += '<div class="aix-wb-side-sec"><div class="aix-wb-side-t">🔧 工具调用记录</div>';
+  if (!toolGroups.length) {
+    html += '<div class="aix-note">本月还没有工具调用。AI 回答问题时会通过只读命令查询账本，每次调用的命令与返回都随对话保存。</div>';
+  } else {
+    toolGroups.slice(-8).reverse().forEach(function (g) {
+      html += '<div class="aix-wb-toolgroup"><div class="aix-wb-toolgroup-t">' + esc(aixFmtTime(g.at)) + ' · ' + g.tcs.length + ' 次查询'
+        + ' <button type="button" class="aix-linkbtn" onclick="aixWbJumpMsg(' + g.idx + ')">定位对话</button></div>'
+        + aixToolCallsHtml(g.tcs) + '</div>';
+    });
+    if (toolGroups.length > 8) html += '<div class="aix-note">仅显示最近 8 组，完整记录在对话消息内可展开。</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function aixWbMainHtml() {
+  var html = '<div class="aix-wb-report">' + aixReportHtml() + '</div>';
+  if (AIX.providers && AIX.providers.length) {
+    html += aixChatHtml(true);
+  } else if (!AIX.providersLoading && !AIX.providersErr) {
+    html += '<div class="aix-cta"><div class="aix-cta-title">还没有配置 AI 模型供应商</div>'
+      + '<div class="aix-cta-sub">配置后即可生成月度报告、追问分析、帮记账与帮立项。</div>'
+      + '<button type="button" class="aix-btn pri" onclick="openAiSettings()">＋ 配置模型供应商</button></div>';
+  }
+  html += '<div class="aix-foot">口径与页面一致：总支出 = 直购 + 分期月供 + 一般记账 + 特批净现金。模型本身不写库：帮记账/帮立项只生成待确认草稿，点击确认后才写入并留日志；评审只是辅助建议，不会自动审批。</div>';
+  return html;
+}
+
+function aixWbInputHtml() {
+  var loading = aixChatLoading();
+  var noProv = !AIX.providers || !AIX.providers.length;
+  var disabled = (loading || noProv) ? ' disabled' : '';
+  return '<textarea class="aix-textarea" id="aixWbInput" rows="1" maxlength="1000" placeholder="例如：记一笔午饭 25 元 / 帮我立项元旦出行 / 评审最近一条采购需求" oninput="AIX.draft=this.value" onkeydown="aixChatKeydown(event)"' + (noProv ? ' disabled' : '') + '>' + esc(AIX.draft) + '</textarea>'
+    + '<button type="button" class="aix-send-btn" onclick="aixSendChat()"' + disabled + '>' + (loading ? '…' : '发送') + '</button>';
+}
+
+function aixWbRender() {
+  var ov = document.getElementById('aixWorkbench');
+  if (!ov) return;
+  var month = AIX.month || aixBjNowMonth();
+  var main = document.getElementById('aixWbMain');
+  var prevScroll = main ? main.scrollTop : 0;
+  var conv = aixConvo(month);
+  var stick = AIX.chatLoadingMonth === month || conv.length > (AIX.wbLastMsgCount || 0);
+  var active = document.activeElement;
+  var wasTyping = !!(active && active.id === 'aixWbInput');
+  var selStart = wasTyping ? active.selectionStart : 0;
+  var sub = document.getElementById('aixWbTitleSub');
+  if (sub) sub.textContent = month;
+  var ctl = document.getElementById('aixWbControls');
+  if (ctl) ctl.innerHTML = aixWbControlsHtml();
+  var side = document.getElementById('aixWbSide');
+  if (side) side.innerHTML = aixWbSideHtml();
+  if (main) main.innerHTML = aixWbMainHtml();
+  var inputRow = document.getElementById('aixWbInputRow');
+  if (inputRow) inputRow.innerHTML = aixWbInputHtml();
+  AIX.wbLastMsgCount = conv.length;
+  if (main) main.scrollTop = stick ? main.scrollHeight : prevScroll;
+  if (wasTyping) {
+    var ni = document.getElementById('aixWbInput');
+    if (ni) { try { ni.focus(); ni.setSelectionRange(selStart, selStart); } catch (e) {} }
+  }
+  ov.classList.toggle('side-open', !!AIX.wbSideOpen);
+}
+
+// Esc 关闭工作台（模型设置/评审弹窗打开时不拦截）
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || !AIX.wbOpen) return;
+  var set = document.getElementById('aixSetOverlay');
+  var rev = document.getElementById('aixReviewOverlay');
+  if ((set && set.classList.contains('active')) || (rev && rev.classList.contains('active'))) return;
+  var settings = document.getElementById('settingsOverlay');
+  if (settings && typeof getComputedStyle === 'function' && getComputedStyle(settings).display !== 'none') return;
+  closeAiWorkbench();
+});
 
 // ---------- 供应商设置弹窗 ----------
 function aixEnsureSetOverlay() {
@@ -1775,3 +2035,9 @@ window.aixTestProvider = aixTestProvider;
 window.aixAskDelete = aixAskDelete;
 window.aixCancelDelete = aixCancelDelete;
 window.aixConfirmDelete = aixConfirmDelete;
+window.openAiWorkbench = openAiWorkbench;
+window.closeAiWorkbench = closeAiWorkbench;
+window.aixWbToggleSide = aixWbToggleSide;
+window.aixWbShiftMonth = aixWbShiftMonth;
+window.aixWbToolToggle = aixWbToolToggle;
+window.aixWbJumpMsg = aixWbJumpMsg;
