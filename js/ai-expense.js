@@ -29,6 +29,13 @@ var AIX = {
   genForce: false,
   providerId: null,
   convos: {},
+  convoLoaded: {},
+  convoLoading: {},
+  convoErrByMonth: {},
+  convoPromises: {},
+  convoSaving: {},
+  convoDirty: {},
+  convoSaveErrByMonth: {},
   chatLoadingMonth: null,
   chatErrByMonth: {},
   draft: '',
@@ -261,12 +268,101 @@ function aixConvo(month) {
 function aixChatLoading() { return AIX.chatLoadingMonth === (AIX.month || aixBjNowMonth()); }
 function aixChatErr() { return AIX.chatErrByMonth[AIX.month || aixBjNowMonth()] || null; }
 
+var AIX_CONVO_MAX_MESSAGES = 200;
+
+function aixNormalizeConvo(input) {
+  if (!Array.isArray(input)) return [];
+  var arr = input.filter(function (m) {
+    return m && typeof m === 'object' && (m.role === 'user' || m.role === 'assistant');
+  }).slice(-AIX_CONVO_MAX_MESSAGES);
+  arr.forEach(function (m) {
+    if (m.role !== 'assistant' || !Array.isArray(m.proposals)) return;
+    m.proposals.forEach(function (p) {
+      // 页面在写入账本中途关闭时，下次打开把「记账中」还原为待确认，避免草稿卡死
+      if (p && p._status === 'saving') p._status = 'pending';
+    });
+  });
+  return arr;
+}
+
+function aixLoadConvo(month, force) {
+  var m = month || AIX.month || aixBjNowMonth();
+  if (AIX.convoPromises[m] && !force) return AIX.convoPromises[m];
+  if (AIX.convoLoaded[m] && !force) return Promise.resolve(true);
+  AIX.convoLoading[m] = true;
+  delete AIX.convoErrByMonth[m];
+  var p = aixFetch('GET', '/conversations?month=' + encodeURIComponent(m), undefined, 15000).then(function (r) {
+    if (AIX.convoPromises[m] === p) delete AIX.convoPromises[m];
+    AIX.convoLoading[m] = false;
+    if (!r || !r.ok) {
+      AIX.convoErrByMonth[m] = aixErrMsg(r);
+      if (AIX.month === m) aixRender();
+      return false;
+    }
+    AIX.convos[m] = aixNormalizeConvo((r.data || {}).messages);
+    AIX.convoLoaded[m] = true;
+    delete AIX.convoErrByMonth[m];
+    delete AIX.convoSaveErrByMonth[m];
+    if (AIX.month === m) aixRender();
+    return true;
+  });
+  AIX.convoPromises[m] = p;
+  if (AIX.month === m) aixRender();
+  return p;
+}
+
+function aixRetryLoadConvo() {
+  var m = AIX.month || aixBjNowMonth();
+  aixLoadConvo(m, true);
+}
+
+function aixPersistConvo(month) {
+  var m = month || AIX.month || aixBjNowMonth();
+  if (!AIX.convoLoaded[m]) return Promise.resolve(false);
+  if (AIX.convoSaving[m]) {
+    AIX.convoDirty[m] = true;
+    return AIX.convoSaving[m];
+  }
+  AIX.convoDirty[m] = false;
+  var hadSaveErr = !!AIX.convoSaveErrByMonth[m];
+  var snapshot = [];
+  try { snapshot = JSON.parse(JSON.stringify(AIX.convos[m] || [])); }
+  catch (e) { snapshot = (AIX.convos[m] || []).slice(); }
+  var p = aixFetch('PUT', '/conversations', { month: m, messages: snapshot }, 20000).then(function (r) {
+    if (AIX.convoSaving[m] === p) delete AIX.convoSaving[m];
+    if (!r || !r.ok) {
+      AIX.convoDirty[m] = true;
+      AIX.convoSaveErrByMonth[m] = aixErrMsg(r);
+      if (AIX.month === m) aixRender();
+      return false;
+    }
+    if (hadSaveErr) {
+      delete AIX.convoSaveErrByMonth[m];
+      if (AIX.month === m) aixRender();
+    }
+    if (AIX.convoDirty[m]) return aixPersistConvo(m);
+    return true;
+  });
+  AIX.convoSaving[m] = p;
+  return p;
+}
+
+function aixRetrySaveConvo() {
+  var m = AIX.month || aixBjNowMonth();
+  if (!AIX.convoLoaded[m]) return;
+  aixPersistConvo(m);
+}
+
 function aixClearChat() {
   var m = AIX.month || aixBjNowMonth();
+  if (aixChatLoading()) { toast('正在回答中，请稍候再清空'); return; }
+  if (!AIX.convoLoaded[m]) return;
   AIX.convos[m] = [];
   delete AIX.chatErrByMonth[m];
+  delete AIX.convoSaveErrByMonth[m];
   AIX.draft = '';
   aixRender();
+  aixPersistConvo(m);
 }
 
 function aixAskPreset(q) {
@@ -278,16 +374,19 @@ function aixSendChat(text) {
   var q = String(text !== undefined ? text : AIX.draft).trim();
   var month = AIX.month || aixBjNowMonth();
   if (!q || aixChatLoading()) return;
+  if (!AIX.convoLoaded[month]) { toast('对话记录尚在加载，请稍候'); return; }
   if (q.length > 1000) { toast('问题最多 1000 字'); return; }
   var prov = aixSelectedProvider();
   if (!prov) { toast('请先配置 AI 模型供应商'); openAiSettings(); return; }
   var conv = aixConvo(month);
+  if (conv.length + 2 > AIX_CONVO_MAX_MESSAGES) { toast('对话记录已达 ' + AIX_CONVO_MAX_MESSAGES + ' 条上限，请清空后再继续'); return; }
   var history = conv.slice(-12).map(function (m) { return { role: m.role, content: m.content }; });
-  conv.push({ role: 'user', content: q });
+  conv.push({ role: 'user', content: q, at: new Date().toISOString() });
   AIX.draft = '';
   AIX.chatLoadingMonth = month;
   delete AIX.chatErrByMonth[month];
   aixRender();
+  aixPersistConvo(month);
   var provId = prov.id;
   aixFetch('POST', '/chat', {
     month: month,
@@ -295,13 +394,13 @@ function aixSendChat(text) {
     question: q,
     history: history
   }, 75000).then(function (r) {
-    var c = aixConvo(month);
     if (AIX.chatLoadingMonth === month) AIX.chatLoadingMonth = null;
     if (!r.ok) {
       AIX.chatErrByMonth[month] = aixErrMsg(r);
       // 失败时撤回本次未获回答的提问，并把问题放回输入框，避免把失败提问带进下一轮上下文
       var cc = aixConvo(month);
       if (cc.length && cc[cc.length - 1].role === 'user' && cc[cc.length - 1].content === q) cc.pop();
+      aixPersistConvo(month);
       if (AIX.month === month) {
         if (!AIX.draft) AIX.draft = q;
         aixRender();
@@ -316,12 +415,15 @@ function aixSendChat(text) {
       copy._status = 'pending';
       return copy;
     }).filter(Boolean) : [];
+    var c = aixConvo(month);
     c.push({
       role: 'assistant',
       content: String(d.answer || ''),
       meta: d.meta || null,
-      proposals: props
+      proposals: props,
+      at: new Date().toISOString()
     });
+    aixPersistConvo(month);
     if (AIX.month === month) aixRender();
   });
 }
@@ -514,6 +616,17 @@ function aixChatHtml() {
   var loading = aixChatLoading();
   var err = aixChatErr();
   var html = '<div class="aix-chat-wrap">';
+  if (!AIX.convoLoaded[month]) {
+    html += '<div class="aix-chat-title"><span>💬 针对 ' + esc(month) + ' 继续追问</span></div>';
+    if (AIX.convoErrByMonth[month]) {
+      html += '<div class="aix-err">读取历史对话失败：' + esc(AIX.convoErrByMonth[month]) + '</div>';
+      html += '<div class="aix-btn-row"><button type="button" class="aix-btn sm" onclick="aixRetryLoadConvo()">重试读取</button></div>';
+    } else {
+      html += '<div class="aix-loading"><span class="aix-spin"></span>正在读取历史对话…</div>';
+    }
+    html += '</div>';
+    return html;
+  }
   html += '<div class="aix-chat-title"><span>💬 针对 ' + esc(month) + ' 继续追问</span>'
     + (conv.length ? '<button type="button" onclick="aixClearChat()">清空对话</button>' : '') + '</div>';
   if (!conv.length && !loading) {
@@ -548,12 +661,16 @@ function aixChatHtml() {
   }
   html += '</div>';
   if (err) html += '<div class="aix-err">' + esc(err) + '</div>';
+  if (AIX.convoSaveErrByMonth[month]) {
+    html += '<div class="aix-err">对话记录保存失败：' + esc(AIX.convoSaveErrByMonth[month])
+      + ' <button type="button" class="aix-btn sm" onclick="aixRetrySaveConvo()">重试保存</button></div>';
+  }
   var disabled = loading ? ' disabled' : '';
   html += '<div class="aix-chat-input-row">'
     + '<textarea class="aix-textarea" id="aixChatInput" rows="1" maxlength="1000" placeholder="例如：记一笔午饭 25 元 / 评审最近一条采购需求 / 10 月牛肉面花了几次？" oninput="AIX.draft=this.value" onkeydown="aixChatKeydown(event)">' + esc(AIX.draft) + '</textarea>'
     + '<button class="aix-send-btn" onclick="aixSendChat()"' + disabled + '>' + (loading ? '…' : '发送') + '</button>'
     + '</div>';
-  html += '<div class="aix-note" style="margin-top:5px">Enter 发送，Shift+Enter 换行 · 对话按月份分别保留，仅本次打开页面期间有效</div>';
+  html += '<div class="aix-note" style="margin-top:5px">Enter 发送，Shift+Enter 换行 · 对话按月份保存到账号，重新打开或换设备登录后可继续查看</div>';
   html += '</div>';
   return html;
 }
@@ -640,6 +757,7 @@ function aixRetryProposal(id) {
   if (!hit) return;
   hit.proposal._status = 'pending';
   hit.proposal.error = null;
+  aixPersistConvo(hit.month);
   aixRender();
   aixConfirmProposal(id);
 }
@@ -669,12 +787,14 @@ async function aixConfirmProposal(id) {
       p._status = 'error';
       p.error = String(res.error || '写入失败，请稍后重试');
       p._retryable = true;
+      aixPersistConvo(hit.month);
       aixRender();
       toast('记账失败：' + p.error);
       return;
     }
     p._status = 'done';
     p.savedId = (res && (res.id || (res.data && res.data.id))) || '';
+    aixPersistConvo(hit.month);
     aixRender();
     toast('已记账，已写入账本');
     try {
@@ -694,9 +814,11 @@ async function aixConfirmProposal(id) {
       try { aixLoadReport(AIX.month || aixBjNowMonth()); } catch (e) {}
     }
   } catch (e) {
+    if (p._status === 'done') return;
     p._status = 'error';
     p.error = (e && e.message) ? String(e.message) : '网络异常，写入失败';
     p._retryable = true;
+    aixPersistConvo(hit.month);
     aixRender();
     toast('记账失败：' + p.error);
   }
@@ -707,6 +829,7 @@ function aixCancelProposal(id) {
   if (!hit) return;
   if (hit.proposal._status === 'saving' || hit.proposal._status === 'done') return;
   hit.proposal._status = 'cancelled';
+  aixPersistConvo(hit.month);
   aixRender();
 }
 
@@ -1255,6 +1378,7 @@ function renderAiExpenseSection(month) {
   if (!AIX.providersLoading) {
     aixLoadProviders(false).then(function () { aixRender(); });
   }
+  aixLoadConvo(month);
   if (AIX.repMonth !== month) {
     aixLoadReport(month);
   } else {
@@ -1276,6 +1400,9 @@ window.aixSelectProvider = aixSelectProvider;
 window.aixAskPreset = aixAskPreset;
 window.aixSendChat = aixSendChat;
 window.aixClearChat = aixClearChat;
+window.aixLoadConvo = aixLoadConvo;
+window.aixRetryLoadConvo = aixRetryLoadConvo;
+window.aixRetrySaveConvo = aixRetrySaveConvo;
 window.aixChatKeydown = aixChatKeydown;
 window.openAiSettings = openAiSettings;
 window.aixCloseSettings = aixCloseSettings;
