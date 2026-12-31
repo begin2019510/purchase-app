@@ -1048,6 +1048,7 @@ async function needOrderSave(orderId, needId) {
 }
 
 async function needDecide(needId) {
+  if (_needCreateBusy) return;
   const radio = document.querySelector('input[name="decideSup"]:checked');
   if (!radio) { toast('请选择供应商'); return; }
   const mode = (document.getElementById('decideMode') || {}).value || 'new';
@@ -1065,10 +1066,23 @@ async function needDecide(needId) {
       body.installmentStart = needMonthOf(body.date);
     }
   }
-  const r = await needsApi('POST', '/needs/' + needId + '/decide', body);
-  if (r && r.error) { toast('定点失败: ' + r.error); return; }
-  toast(r && r.promoted ? '已定点（试用转正）' : '已定点');
-  await needRefresh(needId);
+  const n = findNeed(needId);
+  const proposal = {
+    action: 'decide', supplierId: radio.value, mode: mode, retireLosers: body.retireLosers,
+    qty: body.qty, pricePaid: body.pricePaid, date: body.date, note: body.note,
+    installments: body.installments, installmentAmount: body.installmentAmount, installmentStart: body.installmentStart
+  };
+  _needCreateBusy = true;
+  try {
+    if (typeof aixPrecheckReview === 'function') {
+      const pre = await aixPrecheckReview('need', needId, n ? (n['名称'] || '') : '', proposal, '定点');
+      if (!pre || !pre.proceed) return;
+    }
+    const r = await needsApi('POST', '/needs/' + needId + '/decide', body);
+    if (r && r.error) { toast('定点失败: ' + r.error); return; }
+    toast(r && r.promoted ? '已定点（试用转正）' : '已定点');
+    await needRefresh(needId);
+  } finally { _needCreateBusy = false; }
 }
 
 // 已定点后追加另一家供应商：各自生成一张正式单，互不影响
@@ -1091,8 +1105,18 @@ async function needDecideAdd(needId) {
       body.installmentStart = needMonthOf(body.date);
     }
   }
+  const n = findNeed(needId);
+  const proposal = {
+    action: 'decide_add', supplierId: radio.value, mode: mode, retireLosers: false,
+    qty: body.qty, pricePaid: body.pricePaid, date: body.date, note: body.note,
+    installments: body.installments, installmentAmount: body.installmentAmount, installmentStart: body.installmentStart
+  };
   _needCreateBusy = true;
   try {
+    if (typeof aixPrecheckReview === 'function') {
+      const pre = await aixPrecheckReview('need', needId, n ? (n['名称'] || '') : '', proposal, '追加定点');
+      if (!pre || !pre.proceed) return;
+    }
     const r = await needsApi('POST', '/needs/' + needId + '/decide', body);
     if (r && r.error) { toast('追加定点失败: ' + r.error); return; }
     toast('已追加定点（共 ' + (r.pinnedCount || 2) + ' 家）');

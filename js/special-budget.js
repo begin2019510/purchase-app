@@ -537,6 +537,20 @@ async function sbApprove(id) {
   }
   var reason = prompt('批准备注（可选）', '') || '';
   if (reason) body.reason = reason;
+  if (SB.prechecking) return;
+  if (typeof aixPrecheckReview === 'function') {
+    SB.prechecking = true;
+    var pre = null;
+    try {
+      pre = await aixPrecheckReview('special', id, a.purpose || a.approval_no || ('#' + id), {
+        action: 'approve',
+        approvedAmount: amount,
+        installments: body.installments,
+        reason: body.reason || ''
+      }, '批准');
+    } finally { SB.prechecking = false; }
+    if (!pre || !pre.proceed) return;
+  }
   await sbWrite('approval-' + id, sbApi('POST', '/approvals/' + id + '/approve', body, sbNewKey('approve')), '已批准');
 }
 async function sbReject(id) {

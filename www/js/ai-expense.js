@@ -838,7 +838,7 @@ function aixEnsureReviewOverlay() {
   if (document.getElementById('aixReviewOverlay')) return;
   var html = '<div class="modal-overlay" id="aixReviewOverlay" onclick="if(event.target===this)aixCloseReview()">'
     + '<div class="modal aix-review-modal" role="dialog" aria-modal="true" aria-label="AI 评审">'
-    + '<div class="aix-set-head"><h2>🤖 AI 评审</h2><button type="button" class="aix-set-close" onclick="aixCloseReview()" aria-label="关闭">✕</button></div>'
+    + '<div class="aix-set-head"><h2 id="aixReviewTitle">🤖 AI 评审</h2><button type="button" class="aix-set-close" onclick="aixCloseReview()" aria-label="关闭">✕</button></div>'
     + '<div id="aixReviewBox"></div></div></div>';
   var wrap = document.createElement('div');
   wrap.innerHTML = html;
@@ -850,7 +850,8 @@ function openAiReview(kind, id, title) {
   aixEnsureReviewOverlay();
   AIX.review = {
     kind: String(kind || ''), id: String(id || ''), title: String(title || ''),
-    loading: false, error: null, data: null, providerId: null
+    loading: false, error: null, data: null, providerId: null,
+    precheck: false, proposal: null, actionLabel: '', resolve: null
   };
   var ov = document.getElementById('aixReviewOverlay');
   if (ov) ov.classList.add('active');
@@ -867,7 +868,60 @@ function openAiReview(kind, id, title) {
   });
 }
 
+// 提交前 AI 前置校验：返回 Promise<{proceed, data?, skipped?, cancelled?}>。
+// 非管理员没有 AI 入口，直接放行；管理员可人工覆盖「不建议/信息不足」或跳过不可用的校验。
+function aixPrecheckReview(kind, id, title, proposal, actionLabel) {
+  if (!aixIsAdmin()) return Promise.resolve({ proceed: true, skipped: true, reason: 'non_admin' });
+  aixEnsureReviewOverlay();
+  return new Promise(function (resolve) {
+    var st = {
+      kind: String(kind || ''), id: String(id || ''), title: String(title || ''),
+      loading: false, error: null, data: null, providerId: null,
+      precheck: true, proposal: proposal || null, actionLabel: String(actionLabel || '继续'), resolve: resolve
+    };
+    AIX.review = st;
+    var ov = document.getElementById('aixReviewOverlay');
+    if (ov) ov.classList.add('active');
+    aixRenderReview();
+    aixLoadProviders(false).then(function () {
+      if (AIX.review !== st) return;
+      var prov = aixSelectedProvider();
+      if (prov) {
+        st.providerId = prov.id;
+        if (!st.data && !st.loading) aixRunReview();
+      } else {
+        aixRenderReview();
+      }
+    });
+  });
+}
+
+function aixPrecheckChoose(proceed) {
+  var st = AIX.review;
+  if (!st || !st.precheck) return;
+  if (proceed) {
+    var rev = st.data && st.data.review;
+    var verdict = rev ? String(rev.verdict || '') : '';
+    if (verdict === '不建议' || verdict === '信息不足') {
+      var label = st.actionLabel || '继续';
+      var msg = verdict === '不建议'
+        ? 'AI 前置校验结论为「不建议」' + (rev && rev.blockers && rev.blockers.length ? '（' + rev.blockers[0] + '）' : '') + '。仍要人工覆盖并继续' + label + '？'
+        : 'AI 前置校验认为信息不足，仍要跳过补充并继续' + label + '？';
+      if (!confirm(msg)) return;
+    }
+  }
+  var resolve = st.resolve;
+  AIX.review = null;
+  var ov = document.getElementById('aixReviewOverlay');
+  if (ov) ov.classList.remove('active');
+  if (typeof resolve === 'function') {
+    resolve(proceed ? { proceed: true, data: st.data || null } : { proceed: false, cancelled: true });
+  }
+}
+
 function aixCloseReview() {
+  var st = AIX.review;
+  if (st && st.precheck) { aixPrecheckChoose(false); return; }
   var ov = document.getElementById('aixReviewOverlay');
   if (ov) ov.classList.remove('active');
 }
@@ -885,37 +939,40 @@ function aixReviewProviderChange(v) {
 }
 
 function aixRunReview() {
-  if (!AIX.review) return;
-  if (!aixIsAdmin()) { AIX.review.error = 'AI 功能仅限管理员使用'; aixRenderReview(); return; }
+  var st = AIX.review;
+  if (!st) return;
+  if (!aixIsAdmin()) { st.error = 'AI 功能仅限管理员使用'; aixRenderReview(); return; }
   var prov = null;
   for (var i = 0; i < (AIX.providers || []).length; i++) {
-    if (String(AIX.providers[i].id) === String(AIX.review.providerId)) { prov = AIX.providers[i]; break; }
+    if (String(AIX.providers[i].id) === String(st.providerId)) { prov = AIX.providers[i]; break; }
   }
   if (!prov) prov = aixSelectedProvider();
-  if (!prov) { AIX.review.error = '请先配置 AI 模型供应商'; aixRenderReview(); return; }
-  AIX.review.providerId = prov.id;
-  AIX.review.loading = true;
-  AIX.review.error = null;
-  AIX.review.data = null;
+  if (!prov) { st.error = '请先配置 AI 模型供应商'; aixRenderReview(); return; }
+  st.providerId = prov.id;
+  st.loading = true;
+  st.error = null;
+  st.data = null;
   aixRenderReview();
-  aixFetch('POST', '/review', {
-    kind: AIX.review.kind,
-    id: AIX.review.id,
+  var payload = {
+    kind: st.kind,
+    id: st.id,
     providerId: prov.id
-  }, 80000).then(function (r) {
-    if (!AIX.review) return;
-    AIX.review.loading = false;
+  };
+  if (st.proposal) payload.proposal = st.proposal;
+  aixFetch('POST', '/review', payload, 80000).then(function (r) {
+    if (AIX.review !== st) return;
+    st.loading = false;
     if (!r.ok) {
-      AIX.review.error = aixErrMsg(r);
+      st.error = aixErrMsg(r);
       aixRenderReview();
       return;
     }
-    AIX.review.data = r.data || null;
+    st.data = r.data || null;
     aixRenderReview();
   }, function () {
-    if (!AIX.review) return;
-    AIX.review.loading = false;
-    AIX.review.error = '网络异常，评审失败';
+    if (AIX.review !== st) return;
+    st.loading = false;
+    st.error = '网络异常，评审失败';
     aixRenderReview();
   });
 }
@@ -930,8 +987,12 @@ function aixRenderReview() {
   var box = document.getElementById('aixReviewBox');
   var st = AIX.review;
   if (!box || !st) return;
+  var isPre = !!st.precheck;
+  var head = document.getElementById('aixReviewTitle');
+  if (head) head.textContent = isPre ? '🤖 AI 前置校验' : '🤖 AI 评审';
   var kindLabel = st.kind === 'need' ? '采购需求' : '特殊预算申请';
-  var h = '<div class="aix-review-sub">' + esc(kindLabel) + (st.title ? ' · ' + esc(st.title) : '') + ' · 只读分析</div>';
+  var actionLabel = st.actionLabel || '继续';
+  var h = '<div class="aix-review-sub">' + esc(kindLabel) + (st.title ? ' · ' + esc(st.title) : '') + (isPre ? ' · 提交前校验（只读）' : ' · 只读分析') + '</div>';
   var provs = AIX.providers || [];
   if (provs.length) {
     h += '<div class="aix-provider-row"><label for="aixReviewProvider">模型</label><select class="aix-select" id="aixReviewProvider" onchange="aixReviewProviderChange(this.value)">';
@@ -940,14 +1001,29 @@ function aixRenderReview() {
     });
     h += '</select></div>';
   } else if (!AIX.providersLoading) {
-    h += '<div class="aix-warn">还没有配置 AI 模型供应商，请先在 AI 助手设置里添加。</div>'
-      + '<div class="aix-btn-row" style="margin-bottom:9px"><button type="button" class="aix-btn pri sm" onclick="aixCloseReview();openAiSettings()">⚙ 配置模型供应商</button></div>';
+    if (AIX.providersErr) {
+      h += '<div class="aix-err">加载模型配置失败：' + esc(AIX.providersErr) + '</div>';
+    } else {
+      h += '<div class="aix-warn">还没有配置 AI 模型供应商，请先在 AI 助手设置里添加。</div>'
+        + '<div class="aix-btn-row" style="margin-bottom:9px"><button type="button" class="aix-btn pri sm" onclick="aixCloseReview();openAiSettings()">⚙ 配置模型供应商</button></div>';
+    }
+    if (isPre) {
+      h += '<div class="aix-btn-row" style="margin-bottom:9px">'
+        + '<button type="button" class="aix-btn sm" onclick="aixPrecheckChoose(true)">跳过校验并' + esc(actionLabel) + '</button>'
+        + '<button type="button" class="aix-btn sm" onclick="aixPrecheckChoose(false)">取消</button></div>';
+    }
   }
   if (st.loading) {
-    h += '<div class="aix-loading"><span class="aix-spin"></span>AI 正在读取数据并按规则评审，请稍候…</div>';
+    h += '<div class="aix-loading"><span class="aix-spin"></span>' + (isPre ? 'AI 正在进行前置校验，请稍候…' : 'AI 正在读取数据并按规则评审，请稍候…') + '</div>';
+    if (isPre) {
+      h += '<div class="aix-btn-row"><button type="button" class="aix-btn sm" onclick="aixPrecheckChoose(false)">取消</button></div>';
+    }
   } else if (st.error) {
     h += '<div class="aix-err">' + esc(st.error) + '</div>'
-      + '<div class="aix-btn-row"><button type="button" class="aix-btn pri sm" onclick="aixRunReview()">重试评审</button></div>';
+      + '<div class="aix-btn-row"><button type="button" class="aix-btn pri sm" onclick="aixRunReview()">重试评审</button>'
+      + (isPre ? '<button type="button" class="aix-btn sm" onclick="aixPrecheckChoose(true)">跳过校验并' + esc(actionLabel) + '</button>'
+        + '<button type="button" class="aix-btn sm" onclick="aixPrecheckChoose(false)">取消</button>' : '')
+      + '</div>';
   } else if (st.data) {
     var d = st.data || {};
     var rev = d.review || {};
@@ -957,6 +1033,7 @@ function aixRenderReview() {
     var vcls = verdict === '支持' ? 'ok' : verdict === '不建议' ? 'bad' : verdict === '谨慎支持' ? 'warn' : 'muted';
     h += '<div class="aix-review-verdict ' + vcls + '"><span class="v">' + esc(verdict) + '</span><span class="s">建议评分 ' + esc(String(rev.score == null ? '—' : rev.score)) + '/100</span></div>';
     h += '<div class="aix-review-summary">' + esc(rev.summary || '') + '</div>';
+    h += aixReviewList('硬门槛命中', 'risk', rev.blockers);
     h += aixReviewList('关键依据', '', rev.reasons);
     h += aixReviewList('风险与疑点', 'risk', rev.risks);
     h += aixReviewList('可执行建议', 'sugg', rev.suggestions);
@@ -964,16 +1041,32 @@ function aixRenderReview() {
     var mm = d.meta || {};
     var bits = [];
     if (mm.model) bits.push(mm.model);
+    if (rev.rubricVersion || mm.rubricVersion) bits.push('标准 ' + (rev.rubricVersion || mm.rubricVersion));
     if (Array.isArray(mm.toolCalls) && mm.toolCalls.length) bits.push('只读查询 ' + mm.toolCalls.length + ' 次');
-    h += '<div class="aix-note" style="margin-top:8px">评审仅为 AI 辅助建议，不会自动批准、记账或修改任何数据；请以实际数据与流程规则为准。</div>';
+    h += '<div class="aix-note" style="margin-top:8px">'
+      + (isPre ? 'AI 前置校验仅为辅助，不会自动批准、记账或修改任何数据；最终由你人工确认。'
+        : '评审仅为 AI 辅助建议，不会自动批准、记账或修改任何数据；请以实际数据与流程规则为准。')
+      + '</div>';
     if (bits.length) h += '<div class="aix-msg-meta">' + esc(bits.join(' · ')) + '</div>';
     if (Array.isArray(mm.toolCalls) && mm.toolCalls.length) {
       h += '<details class="aix-msg-tools"><summary>查看只读查询详情（' + mm.toolCalls.length + ' 次）</summary>' + aixToolCallsHtml(mm.toolCalls) + '</details>';
     }
-    h += '<div class="aix-btn-row" style="margin-top:10px"><button type="button" class="aix-btn sm" onclick="aixRunReview()">🔄 重新评审</button>'
-      + '<button type="button" class="aix-btn sm" onclick="aixCloseReview()">关闭</button></div>';
+    if (isPre) {
+      var risky = verdict === '不建议' || verdict === '信息不足';
+      h += '<div class="aix-btn-row" style="margin-top:10px">'
+        + '<button type="button" class="aix-btn ' + (risky ? 'danger' : 'pri') + ' sm" onclick="aixPrecheckChoose(true)">' + (risky ? '仍要' : '确认') + esc(actionLabel) + '</button>'
+        + '<button type="button" class="aix-btn sm" onclick="aixPrecheckChoose(false)">取消</button>'
+        + '<button type="button" class="aix-btn sm" onclick="aixRunReview()">🔄 重新评审</button>'
+        + '</div>';
+    } else {
+      h += '<div class="aix-btn-row" style="margin-top:10px"><button type="button" class="aix-btn sm" onclick="aixRunReview()">🔄 重新评审</button>'
+        + '<button type="button" class="aix-btn sm" onclick="aixCloseReview()">关闭</button></div>';
+    }
   } else {
     h += '<div class="aix-note">准备中…</div>';
+    if (isPre) {
+      h += '<div class="aix-btn-row"><button type="button" class="aix-btn sm" onclick="aixPrecheckChoose(false)">取消</button></div>';
+    }
   }
   box.innerHTML = h;
 }
@@ -982,6 +1075,8 @@ window.aixConfirmProposal = aixConfirmProposal;
 window.aixCancelProposal = aixCancelProposal;
 window.aixRetryProposal = aixRetryProposal;
 window.openAiReview = openAiReview;
+window.aixPrecheckReview = aixPrecheckReview;
+window.aixPrecheckChoose = aixPrecheckChoose;
 window.aixCloseReview = aixCloseReview;
 window.aixRunReview = aixRunReview;
 window.aixReviewProviderChange = aixReviewProviderChange;

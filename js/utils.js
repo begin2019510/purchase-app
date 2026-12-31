@@ -6,9 +6,10 @@ const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 const API_BASE = IS_NATIVE ? 'https://121212121.top' : '';
 
 // utils.js - Version, Changelog, Utilities
-const APP_VERSION = "3.4.15";
+const APP_VERSION = "3.4.16";
 function showVersion(){document.getElementById('versionBadge').textContent='v'+APP_VERSION}
 const CHANGELOG = [
+  {v:'3.4.16',date:'2026-12-31',items:['AI 评审升级为 UGRI 与 Claude 联合标准 review-v1.0：新增硬门槛 blockers、评分权重与结论保守校正，评审结果展示标准版本','特殊预算批准、采购需求首次定点/追加定点提交前增加 AI 前置校验：支持/谨慎支持可确认继续，不建议/信息不足需二次确认人工覆盖；模型不可用可重试或跳过，不影响人工最终决策']},
   {v:'3.4.15',date:'2026-12-31',items:['AI 追问对话记录改为按账号+月份保存到服务端：重新打开、刷新或换设备登录后仍可查看所选月份历史（单月最多 200 条）','记账草稿的待确认/已记账/已取消/失败状态会随对话一并保存；写入中途关闭页面，重开会还原为待确认，避免草稿卡死；保存失败显示「重试保存」']},
   {v:'3.4.14',date:'2026-12-30',items:['修复电脑端暗色模式下原生下拉选项看不清：给 select option 显式设置底色与文字色（苹果端原生选择器不受影响）']},
   {v:'3.4.13',date:'2026-12-30',items:['预算设置支持月底提前提报下月预算：每月最后 7 天（含月底当天）可在预算弹窗选择下月设置，并支持追加/删除追加；保存后从下月 1 日起生效、不影响本月','历史预算仍只读；月底窗口会在历史预算页显示「设置下月预算」快捷入口并标记可编辑月份；下月可用池按当前固定支出与分期计划预估']},
