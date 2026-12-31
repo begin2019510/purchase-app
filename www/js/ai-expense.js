@@ -709,6 +709,7 @@ function aixProposalsHtml(m) {
   var html = '';
   m.proposals.forEach(function (p) {
     if (!p || typeof p !== 'object') return;
+    if (p.action === 'create_project') { html += aixProjectProposalHtml(p); return; }
     var pl = p.payload || {};
     var st = p._status || 'pending';
     var badge = st === 'done' ? '<span class="aix-prop-status done">✅ 已记账</span>'
@@ -831,6 +832,244 @@ function aixCancelProposal(id) {
   hit.proposal._status = 'cancelled';
   aixPersistConvo(hit.month);
   aixRender();
+}
+
+// ---------- 项目立项草稿（create_project） ----------
+function aixProjStepsTotal(pl) {
+  var t = 0;
+  (Array.isArray(pl && pl.steps) ? pl.steps : []).forEach(function (s) {
+    var n = Number(s && s.budget);
+    if (Number.isFinite(n) && n > 0) t += n;
+  });
+  return Math.round(t * 100) / 100;
+}
+
+function aixProjInput(pid, path, value, type) {
+  return '<input class="aix-prop-input" type="' + escAttr(type || 'text') + '" value="' + escAttr(String(value == null ? '' : value)) + '" onchange="aixProjDraftField(\'' + escAttr(pid) + '\',\'' + escAttr(path) + '\',this.value)">';
+}
+
+function aixProjectProposalHtml(p) {
+  var pl = p.payload || {};
+  var st = p._status || 'pending';
+  var editable = st === 'pending';
+  var badge = st === 'done' ? '<span class="aix-prop-status done">✅ 已创建</span>'
+    : st === 'saving' ? '<span class="aix-prop-status">⏳ 创建中…</span>'
+    : st === 'cancelled' ? '<span class="aix-prop-status muted">已取消</span>'
+    : st === 'error' ? '<span class="aix-prop-status err">创建失败</span>'
+    : '<span class="aix-prop-status warn">待确认</span>';
+  var steps = Array.isArray(pl.steps) ? pl.steps : [];
+  var stepsTotal = aixProjStepsTotal(pl);
+  var mismatch = pl.budget != null && stepsTotal > 0 && Math.abs(stepsTotal - Number(pl.budget)) > 0.005;
+  var html = '<div class="aix-prop" data-prop="' + escAttr(p.id || '') + '">'
+    + '<div class="aix-prop-head"><span class="aix-prop-title">🏗️ 项目立项草稿</span>' + badge + '</div>'
+    + '<div class="aix-prop-grid">'
+    + '<div class="wide"><span>项目名</span>' + (editable ? aixProjInput(p.id, 'name', pl.name || '', 'text') : '<b>' + esc(pl.name || '') + '</b>') + '</div>'
+    + '<div><span>总预算</span>' + (editable ? aixProjInput(p.id, 'budget', pl.budget == null ? '' : pl.budget, 'number') : '<b>¥' + Number(pl.budget || 0).toFixed(2) + '</b>') + '</div>'
+    + '<div><span>截止</span>' + (editable ? aixProjInput(p.id, 'dueDate', pl.dueDate || '', 'date') : '<b>' + esc(pl.dueDate || '未填') + '</b>') + '</div>'
+    + (pl.description ? '<div class="wide"><span>描述</span><b>' + esc(pl.description) + '</b></div>' : '')
+    + '</div>';
+  if (steps.length) {
+    html += '<div class="aix-proj-steps">';
+    steps.forEach(function (s, i) {
+      html += '<div class="aix-proj-step">'
+        + '<span class="aix-proj-step-idx">第' + (i + 1) + '步</span>'
+        + (editable ? aixProjInput(p.id, 'steps.' + i + '.name', s.name || '', 'text')
+          : '<b>' + esc(s.name || ('第' + (i + 1) + '步')) + '</b>')
+        + (editable ? aixProjInput(p.id, 'steps.' + i + '.budget', s.budget == null ? '' : s.budget, 'number')
+          : '<b>' + (s.budget != null ? '¥' + Number(s.budget).toFixed(2) : '—') + '</b>')
+        + '<span class="aix-proj-step-days">' + (s.plannedDays ? s.plannedDays + '天' : '') + '</span>'
+        + '</div>';
+    });
+    html += '</div>'
+      + '<div class="aix-prop-note">阶段合计 ¥' + stepsTotal.toFixed(2) + (mismatch ? ' ⚠️ 与总预算不一致，确认前请核对' : '') + '；创建后第一步=P0、最后一步=P5，中间依次占 P1~P4。</div>';
+  }
+  if (pl.basis) html += '<div class="aix-prop-note">💡 预算依据：' + esc(pl.basis) + '</div>';
+  if (Array.isArray(pl.assumptions) && pl.assumptions.length) {
+    html += '<div class="aix-proj-extra"><div class="aix-proj-extra-t">📌 假设与口径</div>'
+      + pl.assumptions.map(function (x) { return '<div class="aix-proj-extra-i">' + esc(x) + '</div>'; }).join('')
+      + '</div>';
+  }
+  if (Array.isArray(pl.considerations) && pl.considerations.length) {
+    html += '<div class="aix-proj-extra"><div class="aix-proj-extra-t">🤔 AI 额外考虑的点</div>'
+      + pl.considerations.map(function (x) { return '<div class="aix-proj-extra-i">' + esc(x) + '</div>'; }).join('')
+      + '</div>';
+  }
+  if (p.review) {
+    var v = String(p.review.verdict || '');
+    var vcls = v === '支持' ? 'ok' : v === '不建议' ? 'bad' : v === '谨慎支持' ? 'warn' : 'muted';
+    html += '<div class="aix-proj-review"><span class="aix-review-verdict ' + vcls + '"><span class="v">' + esc(v || '未评审') + '</span><span class="s">' + (p.review.score != null ? '评分 ' + esc(String(p.review.score)) + '/100' : '') + '</span></span>'
+      + (p.review.summary ? '<div class="aix-proj-review-sum">' + esc(p.review.summary) + '</div>' : '')
+      + (Array.isArray(p.review.blockers) && p.review.blockers.length ? '<div class="aix-prop-error">硬门槛：' + esc(p.review.blockers.join('；')) + '</div>' : '')
+      + '</div>';
+  }
+  if (st === 'pending') {
+    var blocked = p.review && p.review.verdict === '不建议' && !p._override;
+    html += '<div class="aix-prop-note">确认后才会创建项目；可先在上方修改预算与阶段，建议先 AI 评审。</div>'
+      + '<div class="aix-prop-actions">'
+      + '<button type="button" class="aix-btn sm" onclick="aixReviewProject(\'' + escAttr(p.id || '') + '\')">🤖 AI 评审</button>'
+      + (blocked
+        ? '<button type="button" class="aix-btn danger sm" onclick="aixOverrideProject(\'' + escAttr(p.id || '') + '\')">⚠️ 评审不建议 · 人工覆盖后创建</button>'
+        : '<button type="button" class="aix-btn pri sm" onclick="aixConfirmProject(\'' + escAttr(p.id || '') + '\')">✅ 确认立项</button>')
+      + '<button type="button" class="aix-btn sm" onclick="aixCancelProposal(\'' + escAttr(p.id || '') + '\')">取消</button>'
+      + '</div>';
+  } else if (st === 'saving') {
+    html += '<div class="aix-prop-note"><span class="aix-spin"></span> 正在创建项目，请稍候…</div>';
+  } else if (st === 'done') {
+    html += '<div class="aix-prop-note">项目已创建' + (p.savedId ? '（ID ' + esc(String(p.savedId)) + '）' : '') + '，可在项目页查看。</div>';
+  } else if (st === 'cancelled') {
+    html += '<div class="aix-prop-note">立项草稿已取消，未创建任何项目。</div>';
+  } else if (st === 'error') {
+    html += '<div class="aix-prop-error">' + esc(p.error || '创建失败，请重试') + '</div>';
+    if (p._retryable !== false) {
+      html += '<div class="aix-prop-actions">'
+        + '<button type="button" class="aix-btn pri sm" onclick="aixRetryProject(\'' + escAttr(p.id || '') + '\')">重试创建</button>'
+        + '<button type="button" class="aix-btn sm" onclick="aixCancelProposal(\'' + escAttr(p.id || '') + '\')">放弃草稿</button>'
+        + '</div>';
+    }
+  }
+  html += '</div>';
+  return html;
+}
+
+function aixProjDraftField(id, path, value) {
+  var hit = aixFindProposal(id);
+  if (!hit) return;
+  var st = hit.proposal._status || 'pending';
+  if (st !== 'pending') return;
+  var pl = hit.proposal.payload || (hit.proposal.payload = {});
+  if (path === 'name') pl.name = String(value || '').trim().slice(0, 100);
+  else if (path === 'budget') {
+    var v = String(value == null ? '' : value).trim();
+    pl.budget = v === '' ? null : Math.round(Number(v) * 100) / 100;
+  } else if (path === 'dueDate') pl.dueDate = /^\d{4}-\d{2}-\d{2}$/.test(String(value == null ? '' : value).trim()) ? String(value).trim() : '';
+  else if (path.indexOf('steps.') === 0) {
+    var m = /^steps\.(\d+)\.(name|budget)$/.exec(path);
+    var idx = m ? Number(m[1]) : -1;
+    if (m && Array.isArray(pl.steps) && pl.steps[idx]) {
+      if (m[2] === 'name') pl.steps[idx].name = String(value || '').trim().slice(0, 50);
+      else {
+        var v2 = String(value == null ? '' : value).trim();
+        pl.steps[idx].budget = v2 === '' ? null : Math.round(Number(v2) * 100) / 100;
+      }
+    }
+  }
+  aixPersistConvo(hit.month);
+  aixRender();
+}
+
+function aixReviewProject(id) {
+  if (!aixIsAdmin()) { toast('AI 功能仅限管理员使用'); return; }
+  var hit = aixFindProposal(id);
+  if (!hit) return;
+  var curSt = hit.proposal._status || 'pending';
+  if (curSt !== 'pending') { toast('草稿已处理，无法评审'); return; }
+  aixEnsureReviewOverlay();
+  AIX.review = {
+    kind: 'project', id: hit.proposal.id, title: (hit.proposal.payload && hit.proposal.payload.name) || '项目立项',
+    loading: false, error: null, data: null, providerId: null,
+    proposalId: id, draft: JSON.parse(JSON.stringify(hit.proposal.payload || {}))
+  };
+  var ov = document.getElementById('aixReviewOverlay');
+  if (ov) ov.classList.add('active');
+  aixRenderReview();
+  aixLoadProviders(false).then(function () {
+    if (!AIX.review) return;
+    var prov = aixSelectedProvider();
+    if (prov) {
+      AIX.review.providerId = prov.id;
+      if (!AIX.review.data && !AIX.review.loading) aixRunReview();
+    } else {
+      aixRenderReview();
+    }
+  });
+}
+
+function aixOverrideProject(id) {
+  var hit = aixFindProposal(id);
+  if (!hit) return;
+  var rv = hit.proposal.review || {};
+  var msg = 'AI 评审结论为「' + (rv.verdict || '不建议') + '」' + (Array.isArray(rv.blockers) && rv.blockers.length ? '（' + rv.blockers[0] + '）' : '') + '。确认人工覆盖评审结论并允许创建该项目？';
+  if (!confirm(msg)) return;
+  hit.proposal._override = true;
+  aixPersistConvo(hit.month);
+  aixRender();
+  toast('已人工覆盖评审结论，可确认立项');
+}
+
+async function aixConfirmProject(id) {
+  var hit = aixFindProposal(id);
+  if (!hit) return;
+  var p = hit.proposal;
+  if (p._status === 'saving' || p._status === 'done') return;
+  var pl = p.payload || {};
+  if (!String(pl.name || '').trim()) { toast('项目名称不能为空'); return; }
+  if (p.review && p.review.verdict === '不建议' && !p._override) {
+    toast('AI 评审结论为「不建议」，请先查看评审意见或人工覆盖');
+    return;
+  }
+  if (p.review && p.review.verdict === '信息不足' && !p._override) {
+    if (!confirm('AI 评审认为信息不足，仍要创建该项目？')) return;
+    p._override = true;
+  }
+  if (!p.review) {
+    if (!confirm('尚未进行 AI 评审，建议先评审再创建。仍要直接创建吗？')) return;
+  }
+  p._status = 'saving';
+  p.error = null;
+  aixPersistConvo(hit.month);
+  aixRender();
+  try {
+    var data = {
+      name: String(pl.name || '').trim(),
+      description: String(pl.description || ''),
+      dueDate: pl.dueDate ? pl.dueDate : null,
+      budget: pl.budget != null ? Number(pl.budget) : null,
+      projectType: 'plan'
+    };
+    if (Array.isArray(pl.steps) && pl.steps.length) {
+      data.steps = pl.steps
+        .filter(function (s) { return s && String(s.name || '').trim(); })
+        .map(function (s) {
+          return {
+            name: String(s.name).trim(),
+            budget: s.budget != null ? Number(s.budget) : null,
+            plannedDays: s.plannedDays != null ? Number(s.plannedDays) : null
+          };
+        });
+    }
+    if (typeof projectApi !== 'function') throw new Error('项目接口不可用');
+    var r = await projectApi('POST', data);
+    if (!r || !r.ok || !r.id) throw new Error((r && r.error) || '服务端未返回项目 ID');
+    p._status = 'done';
+    p.savedId = r.id;
+    aixPersistConvo(hit.month);
+    aixRender();
+    toast('✅ 项目已创建');
+    if (typeof loadProjects === 'function') {
+      try { await loadProjects(); } catch (e) {}
+    }
+    if (typeof render === 'function') {
+      try { render(); } catch (e) {}
+    }
+  } catch (e) {
+    if (p._status === 'done') return;
+    p._status = 'error';
+    p.error = (e && e.message) ? String(e.message) : '网络异常，创建失败';
+    p._retryable = true;
+    aixPersistConvo(hit.month);
+    aixRender();
+    toast('立项失败：' + p.error);
+  }
+}
+
+function aixRetryProject(id) {
+  var hit = aixFindProposal(id);
+  if (!hit) return;
+  hit.proposal._status = 'pending';
+  hit.proposal.error = null;
+  aixPersistConvo(hit.month);
+  aixRender();
+  return aixConfirmProject(id);
 }
 
 // ---------- AI 评审（采购需求 / 特殊预算申请） ----------
@@ -959,6 +1198,7 @@ function aixRunReview() {
     providerId: prov.id
   };
   if (st.proposal) payload.proposal = st.proposal;
+  if (st.kind === 'project' && st.draft) payload.draft = st.draft;
   aixFetch('POST', '/review', payload, 80000).then(function (r) {
     if (AIX.review !== st) return;
     st.loading = false;
@@ -968,6 +1208,23 @@ function aixRunReview() {
       return;
     }
     st.data = r.data || null;
+    // 立项评审：把结论写回草稿卡，供确认立项时阻断/提示
+    if (st.kind === 'project' && st.proposalId) {
+      var hit = aixFindProposal(st.proposalId);
+      var hpSt = hit && hit.proposal ? (hit.proposal._status || 'pending') : null;
+      if (hit && hit.proposal && hpSt === 'pending' && r.data && r.data.review) {
+        var rev = r.data.review;
+        hit.proposal.review = {
+          verdict: rev.verdict || '信息不足',
+          score: rev.score,
+          summary: rev.summary || '',
+          blockers: Array.isArray(rev.blockers) ? rev.blockers : []
+        };
+        hit.proposal._override = false;
+        aixPersistConvo(hit.month);
+        aixRender();
+      }
+    }
     aixRenderReview();
   }, function () {
     if (AIX.review !== st) return;
@@ -990,7 +1247,7 @@ function aixRenderReview() {
   var isPre = !!st.precheck;
   var head = document.getElementById('aixReviewTitle');
   if (head) head.textContent = isPre ? '🤖 AI 前置校验' : '🤖 AI 评审';
-  var kindLabel = st.kind === 'need' ? '采购需求' : '特殊预算申请';
+  var kindLabel = st.kind === 'need' ? '采购需求' : st.kind === 'project' ? '项目立项方案' : '特殊预算申请';
   var actionLabel = st.actionLabel || '继续';
   var h = '<div class="aix-review-sub">' + esc(kindLabel) + (st.title ? ' · ' + esc(st.title) : '') + (isPre ? ' · 提交前校验（只读）' : ' · 只读分析') + '</div>';
   var provs = AIX.providers || [];
@@ -1074,6 +1331,12 @@ function aixRenderReview() {
 window.aixConfirmProposal = aixConfirmProposal;
 window.aixCancelProposal = aixCancelProposal;
 window.aixRetryProposal = aixRetryProposal;
+window.aixProjectProposalHtml = aixProjectProposalHtml;
+window.aixProjDraftField = aixProjDraftField;
+window.aixReviewProject = aixReviewProject;
+window.aixOverrideProject = aixOverrideProject;
+window.aixConfirmProject = aixConfirmProject;
+window.aixRetryProject = aixRetryProject;
 window.openAiReview = openAiReview;
 window.aixPrecheckReview = aixPrecheckReview;
 window.aixPrecheckChoose = aixPrecheckChoose;

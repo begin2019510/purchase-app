@@ -170,3 +170,19 @@ body.dark .aix-review-verdict.bad{color:#fca5a5}
 .aix-review-summary{font-size:13px;line-height:1.65;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:9px}
 .aix-review-block{background:var(--bg);border-radius:12px;padding:9px 11px;margin-bottom:8px}
 .aix-review-block-title{font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:5px}
+/* ---- 项目立项草稿卡（v3.4.17） ---- */
+.aix-prop-input{min-height:32px;padding:4px 9px;border:1.5px solid var(--border);border-radius:9px;background:var(--card);color:var(--text);font-size:12px;outline:none;max-width:100%}
+.aix-prop-input:focus{border-color:var(--pri)}
+.aix-proj-steps{display:flex;flex-direction:column;gap:4px;margin-top:7px}
+.aix-proj-step{display:flex;align-items:center;gap:6px;font-size:11.5px;min-width:0}
+.aix-proj-step-idx{font-size:10px;font-weight:800;color:var(--muted);flex-shrink:0;min-width:34px}
+.aix-proj-step .aix-prop-input[type="text"]{flex:1;min-width:0}
+.aix-proj-step .aix-prop-input[type="number"]{width:76px;flex-shrink:0}
+.aix-proj-step b{overflow-wrap:anywhere}
+.aix-proj-step-days{font-size:10.5px;color:var(--muted);flex-shrink:0}
+.aix-proj-review{margin-top:7px;font-size:11.5px}
+.aix-proj-review-sum{color:var(--muted);line-height:1.5;margin-top:3px;overflow-wrap:anywhere}
+.aix-proj-extra{margin-top:7px;padding:6px 9px;border:1px dashed var(--border);border-radius:9px;font-size:11.5px}
+.aix-proj-extra-t{font-weight:700;font-size:11px;color:var(--muted);margin-bottom:3px}
+.aix-proj-extra-i{color:var(--text);line-height:1.5;overflow-wrap:anywhere}
+.aix-proj-extra-i::before{content:'· ';color:var(--muted)}

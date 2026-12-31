@@ -5,7 +5,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const webDir = path.join(root, 'www');
 for (const name of [
-  'index.html', 'chat.html', 'help.html', 'privacy.html', 'agent.html',
+  'index.html', 'chat.html', 'help.html', 'privacy.html', 'agent.html', 'annual-music.html',
   'theme.css', 'chat.css', 'special-budget.css', 'exercises.css', 'ai-expense.css', 'sw.js', 'ui-refresh.css', 'manifest.json',
   'icon-180.png', 'icon-192.png', 'icon-512.png', 'ugri-logo.png', 'ugri-mark.png',
 ]) {
