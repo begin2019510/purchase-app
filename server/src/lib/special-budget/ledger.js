@@ -16,6 +16,7 @@ const { BizError } = require('./errors');
 
 const EVENT_LABEL = {
   submit: '提交申请',
+  resubmit: '重新提交',
   approve: '批准',
   reject: '驳回',
   cancel: '取消',

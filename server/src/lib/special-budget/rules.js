@@ -127,6 +127,7 @@ function fail(code, message, extra) {
 // 普通 / 周六追加 / 大额的提交校验（§3.1、§3.2）。
 // 大额的多年度占用必须另调 checkAnnualAvailability(segments, ...)，
 // 本函数只对普通/周六追加做当年年度上限校验，避免与分期分段重复计算。
+// opts.skipWindow=true 仅用于「驳回后重新提交」（§3.2.1）：跳过申请窗口日期限制，其余校验不变。
 function validateApplication(opts) {
   const o = opts || {};
   const type = String(o.type || '');
@@ -137,7 +138,13 @@ function validateApplication(opts) {
   const amount = round2(rawAmount);
 
   const win = windowFor(type, o.at || new Date());
-  if (!win.ok) return fail(win.code, win.message, { window: win });
+  // 被驳回后重新提交（v3.4.20）：同一张申请单的修正，不受申请窗口「日期」限制；
+  // 仅窗口日期校验（NOT_IN_WINDOW）可跳过，类型/时间非法、额度、月度 800、周六前置与上限、大额门槛一律照常校验。
+  const bypassWindow = o.skipWindow === true && win.code === 'NOT_IN_WINDOW';
+  if (!win.ok && !bypassWindow) return fail(win.code, win.message, { window: win });
+  const winInfo = bypassWindow
+    ? Object.assign({}, win, { ok: true, code: null, message: null, bypassed: true, bypass_reason: 'resubmit' })
+    : win;
 
   const bj = win.at;
   const config = o.config || defaultConfig(bj.year);
@@ -159,7 +166,7 @@ function validateApplication(opts) {
     at: bj,
     at_text: fmtBeijing(bj),
     rule_version: config.rule_version,
-    window: win,
+    window: winInfo,
     config: {
       year: config.year,
       annual_cap: annualCap,

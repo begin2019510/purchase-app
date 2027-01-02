@@ -139,6 +139,25 @@
 - 周六追加每个周六合计 ≤ 年度上限的 10%；
 - 10% 按年度上限固定计算，不按剩余额度计算。
 
+### 3.2.1 驳回后修改并重新提交（v3.4.20，2027-01-02）
+
+> 场景：1 号在窗口内提交申请 → 2 号被驳回 → 申请人当天就能改金额/其他内容后重新提交，不必等到 15 号或下一个周六。
+
+- **适用范围**：只有 `status='rejected'`（被驳回）的申请可以「修改并重新提交」；只有申请人本人可操作；待审批 / 已批准 / 已取消 / 已过期 / 已关闭均不可（`NOT_REJECTED` 409）。
+- **可改内容**：类型（普通 / 周六追加 / 大额）、金额、用途、分期期数（仅大额）、备注。类型也可以改（例如普通被驳回后改走大额），改后按新类型全套规则校验。
+- **原地更新同一张审批单**：`approval_no` / `id` 不变，状态 `rejected → pending`；`applied_at` 更新为重提时间，`expires_at` 为当月月末；`approved_amount` 等批准字段清空。原申请时间与每次驳回/重提都保留在事件链里（`submit → reject → resubmit → …`）。
+- **窗口豁免（核心）**：重新提交不受申请窗口**日期**限制——普通不再要求 1/15、周六追加不再要求周六、大额不再要求 1/15 或周六。理由：这是对同一张被驳回申请的修正，不是新增申请。
+- **但有以下硬边界，一条都不豁免**：
+  - 仅限**原申请当月有效期内**（`now <= expires_at` 且当前年月 = 原申请 `first_year/first_month`）；跨月后原单失效，须按新月份的窗口重新申请（`RESUBMIT_EXPIRED` 409）。
+  - 额度校验照常按重提时的占用执行：年度上限、月度常规 800、大额 >800 门槛、大额分期跨年与各年度上限。
+  - 周六追加仍要求「当月 800 已全部批完」，且仍受单日（年度上限 × 10%）上限约束。
+  - 可反复「驳回 → 修改重提 → 再驳回 → 再重提」，每次都要重新过一遍上述校验。
+- **审批同样豁免窗口日期**：`approve` 校验时，若该单当前待审批周期来自 `resubmit`（最近一次 submit/resubmit 事件为 resubmit），只跳过窗口日期检查，其余校验照旧；新提交的单不受影响。
+- **审计**：重提写 `resubmit` 事件（`amount`=新申请金额，`before`=被驳回时审批单，`after`={approval, calculation}，`reason` 自动生成变更摘要如「修改：金额 300→260；用途…」）。时间线标签「重新提交」。
+- **列表/详情字段**：被驳回的单附带 `reject_reason`（最近一次驳回原因）与 `can_resubmit`（是否仍在原申请当月有效期内）；`GET /approvals/:id` 另返回 `last_rejection{reason,actor,at}`，重提后 `calculation` 取最近一次 submit/resubmit 的计算。
+- **监控口径**：`additional_window` 检查排除已重提过的单（`resubmit` 事件存在），因为其 `applied_at` 为重提时间、可能不是周六；新提交的周六追加仍严格校验。
+- **接口**：`POST /api/special-budget/approvals/:id/resubmit`，body `{type, amount, purpose, installments?, note?}`，必须带 `Idempotency-Key`（scope=`approval.resubmit`，同键换参 409）。成功返回 200 `{ok, resubmitted:true, approval, calculation}`。
+
 ### 3.3 审批、占用、失效
 
 - 审批通过即占用；
@@ -228,6 +247,7 @@
 ### 3.9 审计
 
 - 追加式事件，不物理删除；
+- 驳回后修改重提写 `resubmit` 事件（修改摘要 + 前后值），不覆盖原 `submit`/`reject` 事件；
 - 事件包含：申请人、审批人、二次确认、金额、时间、IP、规则版本、前后值；
 - 每月快照；
 - 审批页展示计算过程；
@@ -397,6 +417,7 @@ POST /api/special-budget/approvals
 POST /api/special-budget/approvals/:id/approve
 POST /api/special-budget/approvals/:id/reject
 POST /api/special-budget/approvals/:id/cancel
+POST /api/special-budget/approvals/:id/resubmit   # v3.4.20 驳回后修改重提（§3.2.1）
 POST /api/special-budget/approvals/:id/link-order
 POST /api/special-budget/orders/:orderId/pay
 POST /api/special-budget/orders/:orderId/refund

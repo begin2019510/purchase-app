@@ -122,6 +122,33 @@ t('窗口外大额拒绝', () => {
   err(R.validateApplication({ type: 'large', amount: 900, at: bj('2026-12-02T10:00:00') }), 'NOT_IN_WINDOW');
 });
 
+console.log('== 驳回后重新提交：skipWindow 只跳过窗口日期（v3.4.20）==');
+t('非窗口日普通 300：默认拒绝，skipWindow 通过并标记 bypassed', () => {
+  const base = { type: 'normal', amount: 300, at: bj('2026-12-02T10:00:00'), monthlyApproved: 0, annualCommitted: 0 };
+  err(R.validateApplication(base), 'NOT_IN_WINDOW');
+  const v = ok(R.validateApplication(Object.assign({}, base, { skipWindow: true })));
+  assert.strictEqual(v.window.bypassed, true);
+  assert.strictEqual(v.window.bypass_reason, 'resubmit');
+});
+t('skipWindow 不跳过额度：月度 800 / 年度上限 / 800 门槛照常', () => {
+  const at = bj('2026-12-02T10:00:00');
+  err(R.validateApplication({ type: 'normal', amount: 801, at, skipWindow: true }), 'LARGE_REQUIRED');
+  err(R.validateApplication({ type: 'normal', amount: 700.01, at, monthlyApproved: 100, annualCommitted: 100, skipWindow: true }), 'MONTHLY_CAP_EXCEEDED');
+  err(R.validateApplication({ type: 'normal', amount: 200, at, annualCommitted: 900, skipWindow: true }), 'ANNUAL_EXCEEDED');
+});
+t('skipWindow 不跳过周六追加前置与单日上限', () => {
+  const at = bj('2026-12-06T10:00:00'); // 周日
+  err(R.validateApplication({ type: 'additional', amount: 50, at, monthlyApproved: 700, skipWindow: true }), 'MONTHLY_NOT_FULLY_APPROVED');
+  const v = ok(R.validateApplication({ type: 'additional', amount: 100, at, monthlyApproved: 800, annualCommitted: 800, skipWindow: true }));
+  assert.strictEqual(v.window.bypassed, true);
+  err(R.validateApplication({ type: 'additional', amount: 100.01, at, monthlyApproved: 800, annualCommitted: 800, skipWindow: true }), 'SATURDAY_CAP_EXCEEDED');
+});
+t('skipWindow 不跳过类型/时间/大额门槛', () => {
+  err(R.validateApplication({ type: 'hack', amount: 100, at: bj('2026-12-02T10:00:00'), skipWindow: true }), 'INVALID_TYPE');
+  err(R.validateApplication({ type: 'large', amount: 800, at: bj('2026-12-02T10:00:00'), skipWindow: true }), 'LARGE_THRESHOLD_NOT_MET');
+  ok(R.validateApplication({ type: 'large', amount: 900, at: bj('2026-12-02T10:00:00'), skipWindow: true }));
+});
+
 console.log('== 未来年度承诺 ==');
 t('多年度充足', () => {
   const r = ok(R.checkAnnualAvailability({

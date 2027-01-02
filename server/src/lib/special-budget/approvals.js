@@ -488,6 +488,130 @@ async function submit(opts) {
   });
 }
 
+// ---------------- 驳回后重新提交（v3.4.20，§3.2.1） ----------------
+const TYPE_TEXT = { normal: '普通申请', additional: '周六追加', large: '大额采购' };
+
+// 自动生成变更摘要，写入 resubmit 事件 reason（便于时间线直接看出改了什么）
+function resubmitDiff(appr, next) {
+  const parts = [];
+  const clip = s => { const t = String(s == null ? '' : s); return t.length > 30 ? t.slice(0, 30) + '…' : t; };
+  if (appr.type !== next.type) parts.push(`类型 ${TYPE_TEXT[appr.type] || appr.type}→${TYPE_TEXT[next.type] || next.type}`);
+  const oldAmt = R.round2(appr.requested_amount);
+  if (Math.abs(oldAmt - next.amount) > 0.005) parts.push(`金额 ${oldAmt}→${next.amount}`);
+  if (String(appr.purpose || '') !== String(next.purpose || '')) parts.push(`用途「${clip(appr.purpose)}」→「${clip(next.purpose)}」`);
+  if ((Number(appr.installments) || 1) !== next.installments) parts.push(`分期 ${Number(appr.installments) || 1}→${next.installments} 期`);
+  if (String(appr.note == null ? '' : appr.note) !== String(next.note == null ? '' : next.note)) parts.push('备注已修改');
+  return (parts.length ? '修改：' + parts.join('；') : '内容未改，重新提交').slice(0, 500);
+}
+
+// 当前待审批周期是否来自「驳回后重新提交」：最近一次 submit/resubmit 事件为 resubmit 即视为重提单。
+// 仅用于 approve 的窗口豁免判定（新提交的单最近事件一定是 submit）。
+async function pendingCycleIsResubmit(conn, id) {
+  const rows = await qall(conn,
+    "SELECT event_type FROM special_budget_events WHERE approval_id = ? AND event_type IN ('submit','resubmit') ORDER BY id DESC LIMIT 1",
+    [id]);
+  return !!(rows[0] && rows[0].event_type === 'resubmit');
+}
+
+// 是否仍在「原申请当月」有效期内：已驳回 + 未过 expires_at + 当前年月等于原申请年月。
+function canResubmitAt(row, now) {
+  if (!row || row.status !== 'rejected' || !row.expires_at) return false;
+  const ms = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  if (!Number.isFinite(ms)) return false;
+  const exp = row.expires_at instanceof Date ? row.expires_at.getTime() : new Date(row.expires_at).getTime();
+  if (!Number.isFinite(exp) || ms > exp) return false;
+  const bj = R.beijingParts(new Date(ms));
+  if (!bj) return false;
+  return Number(row.first_year) === bj.year && Number(row.first_month) === bj.month;
+}
+
+// 重新提交：同一张被驳回的申请单原地修改 → 回到 pending，approval_no 不变、事件链完整保留。
+// 不受申请窗口日期限制；额度/门槛仍按重新提交时的占用重新校验（额度占用口径未变，驳回单本身不占额度）。
+async function resubmit(opts) {
+  const o = opts || {};
+  const username = requireUsername(o.username);
+  const id = requireId(o.id);
+  const now = o.now instanceof Date ? o.now : new Date();
+  const bj = R.beijingParts(now);
+  if (!bj) throw new BizError('INVALID_TIME', '时间格式无效', 400);
+  const type = String(o.type || '');
+  if (!TYPES.includes(type)) throw new BizError('INVALID_TYPE', '申请类型只能是 normal / additional / large', 400);
+  const amount = assertAmount(o.amount, '申请金额');
+  const purpose = requireText(o.purpose, 'purpose', 500);
+  const installments = normalizeInstallments(o.installments, type);
+  const note = o.note == null ? null : String(o.note).slice(0, 2000);
+
+  const requestHash = idem.hash({ id, type, amount, purpose, installments, note });
+
+  return idem.run({ username, scope: 'approval.resubmit', key: o.idemKey, requestHash }, async conn => {
+    const appr = await lockApproval(conn, id, username);
+    if (!appr) throw new BizError('APPROVAL_NOT_FOUND', '审批单不存在', 404);
+    if (appr.status !== 'rejected') {
+      throw new BizError('NOT_REJECTED', `审批单状态为 ${appr.status}，只有已驳回的申请可以修改后重新提交`, 409);
+    }
+    if (!canResubmitAt(appr, now)) {
+      throw new BizError('RESUBMIT_EXPIRED', '原申请已过有效期（仅限原申请当月内修改后重新提交），请在新的申请窗口重新申请', 409);
+    }
+
+    const cfgRow = await latestConfigRow(conn, bj.year);
+    if (!cfgRow) throw new BizError('CONFIG_MISSING', `${bj.year} 年未配置特殊预算`, 400);
+    const config = R.configView(cfgRow);
+    const committed = await committedForYear(conn, bj.year);
+    const agg = await monthAgg(conn, bj.year, bj.month, T.bjDate(now), null);
+
+    let calc;
+    const v = R.validateApplication({
+      type, amount, at: now, config, skipWindow: true,
+      monthlyApproved: agg.monthlyApproved,
+      annualCommitted: committed,
+      saturdayApprovedToday: agg.saturdayApproved,
+    });
+    if (!v.ok) ruleFail(v);
+    if (type === 'large') {
+      const plan = SCH.buildInstallmentSchedule({
+        total: amount, installments,
+        firstYear: bj.year, firstMonth: bj.month,
+        crossYearAllowed: config.cross_year_allowed === 1,
+      });
+      if (!plan.ok) ruleFail(plan);
+      const years = plan.segments.map(s => s.year);
+      const configs = await configsForYears(conn, years);
+      const yearlyCommitted = {};
+      for (const y of years) yearlyCommitted[y] = await committedForYear(conn, y);
+      const annual = R.checkAnnualAvailability({ segments: plan.segments, yearlyCommitted, configs });
+      if (!annual.ok) ruleFail(annual);
+      calc = Object.assign({}, v.calculation, { schedule: planSummary(plan), annual_years: annual.years });
+    } else {
+      calc = Object.assign({}, v.calculation);
+    }
+    // 重提的审计留痕：记录窗口日期被豁免（window.bypassed=true），额度等校验结果与普通提交同口径
+    calc.window = v.window;
+
+    const expiresAt = T.monthEndDateTime(bj.year, bj.month);
+    await conn.query(
+      `UPDATE special_budget_approvals
+          SET type = ?, purpose = ?, requested_amount = ?, status = 'pending', rule_version = ?,
+              applied_at = ?, expires_at = ?, installments = ?, first_year = ?, first_month = ?, note = ?,
+              approved_amount = NULL, approved_at = NULL, second_confirmed_by = NULL, second_confirmed_at = NULL
+        WHERE id = ?`,
+      [type, purpose, amount, config.rule_version, T.bjDateTime(now), expiresAt, installments,
+        bj.year, bj.month, note, id]);
+    const updated = await approvalRow(conn, id);
+    await audit.appendEvent(conn, {
+      approvalId: id, eventType: 'resubmit', amount, actor: username, at: now, ip: o.ip,
+      reason: resubmitDiff(appr, { type, amount, purpose, installments, note }),
+      before: approvalView(appr),
+      after: { approval: approvalView(updated), calculation: calc },
+      ruleVersion: config.rule_version,
+    });
+    return {
+      status: 200,
+      body: { ok: true, approval: approvalView(updated), calculation: calc, resubmitted: true },
+      resourceId: id,
+    };
+  });
+}
+
 // ---------------- 过期处理 ----------------
 // 申请只在申请当月有效；审批前若已过期，先落 expire 事件再拒绝，避免 pending 永久悬挂。
 async function expireIfDue(opts) {
@@ -577,12 +701,15 @@ async function approve(opts) {
 
     const committed = await committedForYear(conn, bj.year);
     const agg = await monthAgg(conn, bj.year, bj.month, T.bjDate(appr.applied_at), id);
+    // 驳回后重新提交的单：重提发生在非窗口日，批准时同样只跳过窗口日期校验（§3.2.1），额度等校验不变。
+    const resubmittedCycle = await pendingCycleIsResubmit(conn, id);
     let calc;
     const v = R.validateApplication({
       type, amount: reviewedAmount, at: appr.applied_at, config,
       monthlyApproved: agg.monthlyApproved,
       annualCommitted: committed,
       saturdayApprovedToday: agg.saturdayApproved,
+      skipWindow: resubmittedCycle,
     });
     if (!v.ok) ruleFail(v);
 
@@ -1117,7 +1244,7 @@ async function getApproval(username, id) {
   const schedules = await db.query('SELECT * FROM special_budget_schedules WHERE approval_id = ? ORDER BY seq', [n]);
   const links = await db.query('SELECT * FROM special_budget_links WHERE approval_id = ? ORDER BY id', [n]);
   const evs = await db.query(
-    "SELECT after_json FROM special_budget_events WHERE approval_id = ? AND event_type IN ('approve','submit') ORDER BY id DESC",
+    "SELECT after_json FROM special_budget_events WHERE approval_id = ? AND event_type IN ('approve','submit','resubmit') ORDER BY id DESC",
     [n]);
   let calculation = null;
   for (const e of evs) {
@@ -1125,12 +1252,23 @@ async function getApproval(username, id) {
     if (typeof after === 'string') { try { after = JSON.parse(after); } catch (err) { after = null; } }
     if (after && after.calculation) { calculation = after.calculation; break; }
   }
+  const lastReject = await db.one(
+    "SELECT reason, actor, at FROM special_budget_events WHERE approval_id = ? AND event_type = 'reject' ORDER BY id DESC LIMIT 1",
+    [n]);
+  const lastRejection = lastReject
+    ? { reason: lastReject.reason, actor: lastReject.actor, at: T.bjDateTime(lastReject.at, true) }
+    : null;
+  const approval = Object.assign(approvalView(appr), {
+    can_resubmit: canResubmitAt(appr, new Date()),
+    reject_reason: lastRejection ? lastRejection.reason : null,
+  });
   return {
     ok: true,
-    approval: approvalView(appr),
+    approval,
     schedules: schedules.map(scheduleView),
     links: links.map(linkView),
     calculation,
+    last_rejection: lastRejection,
   };
 }
 
@@ -1169,7 +1307,30 @@ async function listApprovals(username, opts) {
   const rows = await db.query(
     `SELECT * FROM special_budget_approvals WHERE ${where} ORDER BY applied_at DESC, id DESC LIMIT 200`,
     params);
-  return { ok: true, year, month, status, approvals: rows.map(approvalView) };
+  // 被驳回的单附带最近一次驳回原因 + 是否仍可修改后重新提交（当月有效期内）
+  const rejectedIds = rows.filter(r => r.status === 'rejected').map(r => Number(r.id));
+  const rejectBy = {};
+  if (rejectedIds.length) {
+    const marks = rejectedIds.map(() => '?').join(',');
+    const revs = await db.query(
+      `SELECT e.approval_id, e.reason, e.at, e.actor
+         FROM special_budget_events e
+         JOIN (SELECT approval_id, MAX(id) AS mid FROM special_budget_events
+                WHERE event_type = 'reject' AND approval_id IN (${marks}) GROUP BY approval_id) x
+           ON x.mid = e.id`,
+      rejectedIds);
+    for (const e of revs) {
+      rejectBy[Number(e.approval_id)] = { reason: e.reason, at: T.bjDateTime(e.at, true), actor: e.actor };
+    }
+  }
+  const now = new Date();
+  return {
+    ok: true, year, month, status,
+    approvals: rows.map(r => Object.assign(approvalView(r), {
+      can_resubmit: canResubmitAt(r, now),
+      reject_reason: rejectBy[Number(r.id)] ? rejectBy[Number(r.id)].reason : null,
+    })),
+  };
 }
 
 async function getAudit(username, id) {
@@ -1190,6 +1351,7 @@ module.exports = {
   latestConfigRow,
   committedForYear,
   submit,
+  resubmit,
   approve,
   reject,
   cancel,

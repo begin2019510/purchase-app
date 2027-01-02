@@ -238,6 +238,25 @@ router.route('/special-budget/approvals/:id/cancel')
   }))
   .all(methodNotAllowed('POST'));
 
+// 驳回后修改并重新提交（v3.4.20）：仅 rejected 且仍在原申请当月有效期内可调用；不受窗口日期限制（规则见 §3.2.1）
+router.route('/special-budget/approvals/:id/resubmit')
+  .post(handle(async req => {
+    const body = bodyOf(req);
+    const key = idemKeyOf(req, body);
+    return A.resubmit({
+      username: req.username,
+      id: req.params.id,
+      type: body.type,
+      amount: body.amount,
+      purpose: body.purpose,
+      installments: body.installments,
+      note: body.note,
+      idemKey: key,
+      ip: clientIP(req),
+    });
+  }))
+  .all(methodNotAllowed('POST'));
+
 router.route('/special-budget/approvals/:id/link-order')
   .post(handle(async req => {
     const body = bodyOf(req);

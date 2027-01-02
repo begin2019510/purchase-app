@@ -182,9 +182,13 @@ async function collect(conn, opts) {
         GROUP BY DATE(applied_at)
         ORDER BY amount DESC, day ASC`, [yearStart, yearEnd]),
     qone(conn,
-      `SELECT COUNT(*) AS count FROM special_budget_approvals
-        WHERE type = 'additional' AND status = 'approved'
-          AND applied_at >= ? AND applied_at < ? AND DAYOFWEEK(applied_at) <> 7`,
+      // v3.4.20：驳回后重新提交的单不受窗口日期限制（§3.2.1），其 applied_at 为重提时间（可能非周六），
+      // 不纳入「周六追加必须周六提交」检查；新提交的 additional 仍严格校验。
+      `SELECT COUNT(*) AS count FROM special_budget_approvals a
+        WHERE a.type = 'additional' AND a.status = 'approved'
+          AND a.applied_at >= ? AND a.applied_at < ? AND DAYOFWEEK(a.applied_at) <> 7
+          AND NOT EXISTS (SELECT 1 FROM special_budget_events e
+                           WHERE e.approval_id = a.id AND e.event_type = 'resubmit')`,
       [yearStart, yearEnd]),
     qone(conn,
       `SELECT COUNT(*) AS count, COALESCE(SUM(sc.amount), 0) AS amount

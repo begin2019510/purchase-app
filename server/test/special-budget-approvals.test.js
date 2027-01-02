@@ -15,6 +15,7 @@ const audit = require('../src/lib/special-budget/audit');
 const A = require('../src/lib/special-budget/approvals');
 const C = require('../src/lib/special-budget/config-service');
 const S = require('../src/lib/special-budget/summary');
+const R = require('../src/lib/special-budget/rules');
 
 const U = 'sb_svc_test';
 const U2 = 'sb_svc_other';
@@ -78,6 +79,21 @@ async function approve(id, when, extra) {
     username: U, id, now: at(when),
     idemKey: `k-${Math.random().toString(36).slice(2, 12)}`,
   }, extra || {}));
+}
+async function reject(id, when, reason, extra) {
+  return A.reject(Object.assign({
+    username: U, id, reason: reason || '单测驳回', now: at(when),
+    idemKey: `k-${Math.random().toString(36).slice(2, 12)}`,
+  }, extra || {}));
+}
+// 重提：默认沿用当前单的字段，只覆盖 fields 里给出的（v3.4.20）
+async function resubmit(id, when, fields, extra) {
+  const row = await db.one('SELECT * FROM special_budget_approvals WHERE id = ?', [id]);
+  return A.resubmit(Object.assign({
+    username: U, id, type: row.type, amount: row.requested_amount, purpose: row.purpose,
+    installments: row.installments, note: row.note == null ? undefined : row.note,
+    now: at(when), idemKey: `k-${Math.random().toString(36).slice(2, 12)}`,
+  }, fields || {}, extra || {}));
 }
 async function count(table) {
   const r = await db.one(`SELECT COUNT(*) AS c FROM ${table}`);
@@ -551,6 +567,200 @@ async function count(table) {
       list.approvals[0].applied_at.indexOf('2026-12-15') === 0, JSON.stringify(list.approvals));
     const inv = await err(() => A.listApprovals(U, { year: 2026, month: 13 }));
     ok('非法月份 → INVALID_MONTH', isErr(inv, 'INVALID_MONTH'), JSON.stringify(inv));
+
+    // ================= 14. 驳回后重新提交（v3.4.20，§3.2.1）=================
+    await fresh();
+    // 12-01（窗口日）提交 300 → 12-02（非窗口日）驳回 → 当天修改金额后重提
+    const rb0 = await submit('normal', 300, '2026-12-01T10:00');
+    const rb0id = rb0.body.approval.id;
+    const rb0no = rb0.body.approval.approval_no;
+    await reject(rb0id, '2026-12-02T09:00', '金额偏高');
+
+    const blockedAgain = await err(() => submit('normal', 100, '2026-12-02T09:30'));
+    ok('对照：12-02 新提交普通申请仍 NOT_IN_WINDOW', isErr(blockedAgain, 'NOT_IN_WINDOW'), JSON.stringify(blockedAgain));
+
+    const rb0rs = await resubmit(rb0id, '2026-12-02T10:00', {
+      amount: 260, purpose: '单测用途（调低金额）', note: '按要求调低',
+    }, { idemKey: 'k-rs-replay' });
+    ok('驳回后非窗口日修改重提 → 200 pending / 260 / 编号不变',
+      rb0rs.status === 200 && rb0rs.body.resubmitted === true && rb0rs.body.approval.status === 'pending' &&
+      rb0rs.body.approval.requested_amount === 260 && rb0rs.body.approval.approval_no === rb0no &&
+      rb0rs.body.approval.id === rb0id, JSON.stringify(rb0rs.body && rb0rs.body.approval));
+    ok('重提后 applied_at=重提时间，expires_at 仍为当月月末',
+      rb0rs.body.approval.applied_at === '2026-12-02 10:00:00' &&
+      rb0rs.body.approval.expires_at === '2026-12-31 23:59:59',
+      JSON.stringify({ a: rb0rs.body.approval.applied_at, e: rb0rs.body.approval.expires_at }));
+    ok('重提计算标记 window.bypassed=true（只豁免窗口日期）',
+      rb0rs.body.calculation.window && rb0rs.body.calculation.window.bypassed === true &&
+      rb0rs.body.calculation.window.bypass_reason === 'resubmit',
+      JSON.stringify(rb0rs.body.calculation.window));
+    ok('重提后 pending 不占年度额度', await committed(2026) === 0, String(await committed(2026)));
+
+    const rb0ev = await A.getAudit(U, rb0id);
+    ok('事件链 submit,reject,resubmit', rb0ev.events.map(e => e.event_type).join(',') === 'submit,reject,resubmit',
+      JSON.stringify(rb0ev.events.map(e => e.event_type)));
+    const rsEv = rb0ev.events[2];
+    ok('resubmit 事件：金额 260 / 变更摘要 / before=驳回单 / after=新值',
+      rsEv.amount === 260 && /金额 300→260/.test(rsEv.reason || '') && /用途/.test(rsEv.reason || '') &&
+      rsEv.before && rsEv.before.status === 'rejected' && rsEv.before.requested_amount === 300 &&
+      rsEv.after && rsEv.after.approval && rsEv.after.approval.requested_amount === 260 &&
+      rsEv.after.approval.status === 'pending', JSON.stringify({ reason: rsEv.reason }));
+    const rb0detail = await A.getApproval(U, rb0id);
+    ok('详情 calculation 取重提后的计算（含 window.bypassed）',
+      rb0detail.calculation && rb0detail.calculation.window && rb0detail.calculation.window.bypassed === true,
+      JSON.stringify(rb0detail.calculation && rb0detail.calculation.window));
+
+    const rsReplay = await A.resubmit({
+      username: U, id: rb0id, type: 'normal', amount: 260, purpose: '单测用途（调低金额）', installments: 1,
+      note: '按要求调低', now: at('2026-12-02T10:00'), idemKey: 'k-rs-replay',
+    });
+    ok('重提幂等重放（同键同参）', rsReplay.replayed === true && rsReplay.status === 200 &&
+      rsReplay.body.approval.id === rb0id, JSON.stringify(rsReplay.body && rsReplay.body.approval));
+    const rsConflict = await err(() => A.resubmit({
+      username: U, id: rb0id, type: 'normal', amount: 261, purpose: '单测用途（调低金额）', installments: 1,
+      note: '按要求调低', now: at('2026-12-02T10:00'), idemKey: 'k-rs-replay',
+    }));
+    ok('重提同键换参 → 409 IDEMPOTENCY_CONFLICT', isErr(rsConflict, 'IDEMPOTENCY_CONFLICT') && rsConflict.status === 409,
+      JSON.stringify(rsConflict));
+    const rsNotRejected = await err(() => resubmit(rb0id, '2026-12-02T10:05', { amount: 200 }));
+    ok('pending 再重提 → NOT_REJECTED 409', isErr(rsNotRejected, 'NOT_REJECTED') && rsNotRejected.status === 409,
+      JSON.stringify(rsNotRejected));
+    const rsOther = await err(() => resubmit(rb0id, '2026-12-02T10:05', { amount: 200 }, { username: U2 }));
+    ok('他人重提 → 404 APPROVAL_NOT_FOUND', isErr(rsOther, 'APPROVAL_NOT_FOUND') && rsOther.status === 404,
+      JSON.stringify(rsOther));
+
+    const rb0ap = await approve(rb0id, '2026-12-02T11:00');
+    ok('重提单在非窗口日批准 → 200 approved / 260',
+      rb0ap.status === 200 && rb0ap.body.approval.status === 'approved' && rb0ap.body.approval.approved_amount === 260,
+      JSON.stringify(rb0ap.body && rb0ap.body.approval));
+    ok('重提批准后占用年度 260', await committed(2026) === 260, String(await committed(2026)));
+
+    // 驳回 → 重提 → 再驳回 → 再重提；额度仍按重提时占用校验
+    const rb1 = await submit('normal', 200, '2026-12-15T10:00');
+    const rb1id = rb1.body.approval.id;
+    await reject(rb1id, '2026-12-15T11:00', '先驳回');
+    const rb1a = await resubmit(rb1id, '2026-12-16T09:00', { amount: 150, purpose: '第二次修改' });
+    ok('12-16 非窗口日第一次重提 150 → pending',
+      rb1a.status === 200 && rb1a.body.approval.status === 'pending' && rb1a.body.approval.requested_amount === 150,
+      JSON.stringify(rb1a.body && rb1a.body.approval));
+    await reject(rb1id, '2026-12-16T10:00', '还是不行');
+    const rb1b = await resubmit(rb1id, '2026-12-16T11:00', { amount: 120, purpose: '第三次修改' });
+    ok('再次驳回后再重提 120 → pending',
+      rb1b.status === 200 && rb1b.body.approval.status === 'pending' && rb1b.body.approval.requested_amount === 120,
+      JSON.stringify(rb1b.body && rb1b.body.approval));
+    const rb1ev = await A.getAudit(U, rb1id);
+    ok('可反复驳回重提：事件链 submit,reject,resubmit,reject,resubmit',
+      rb1ev.events.map(e => e.event_type).join(',') === 'submit,reject,resubmit,reject,resubmit',
+      JSON.stringify(rb1ev.events.map(e => e.event_type)));
+    await approve(rb1id, '2026-12-16T12:00');
+    ok('重提 120 批准后年度占用 380', await committed(2026) === 380, String(await committed(2026)));
+
+    const rb2 = await submit('normal', 300, '2026-12-15T12:00');
+    await approve(rb2.body.approval.id, '2026-12-15T12:05');
+    ok('再批 300 → 本月常规已批 680 / 剩 120', await committed(2026) === 680, String(await committed(2026)));
+    const rb3 = await submit('normal', 100, '2026-12-15T12:10');
+    const rb3id = rb3.body.approval.id;
+    await reject(rb3id, '2026-12-16T13:00', '额度调整');
+    const rb3over = await err(() => resubmit(rb3id, '2026-12-16T13:30', { amount: 200 }));
+    ok('重提仍受月度 800 约束：680+200 → MONTHLY_CAP_EXCEEDED 400',
+      isErr(rb3over, 'MONTHLY_CAP_EXCEEDED') && rb3over.status === 400, JSON.stringify(rb3over));
+    const rb3edge = await resubmit(rb3id, '2026-12-16T13:40', { amount: 120 });
+    ok('重提刚好到 800（680+120）→ 200 pending',
+      rb3edge.status === 200 && rb3edge.body.approval.requested_amount === 120, JSON.stringify(rb3edge.body && rb3edge.body.approval));
+
+    // 普通驳回 → 改大额（跨年分期）重提；非窗口日（周日）批准生成 12 期计划
+    await fresh();
+    const lg0 = await submit('normal', 300, '2027-01-01T10:00');
+    const lg0id = lg0.body.approval.id;
+    await reject(lg0id, '2027-01-02T09:00', '应走大额采购');
+    const lgBad = await err(() => resubmit(lg0id, '2027-01-03T09:30', { type: 'large', amount: 700, installments: 1 }));
+    ok('重提改大额但金额 ≤800 → LARGE_THRESHOLD_NOT_MET', isErr(lgBad, 'LARGE_THRESHOLD_NOT_MET'), JSON.stringify(lgBad));
+    const lg1 = await resubmit(lg0id, '2027-01-03T10:00', {
+      type: 'large', amount: 1200, purpose: '改走大额分期', installments: 12,
+    });
+    ok('普通驳回 → 改大额 1200/12 期重提成功（2027-01-03 周日非窗口日）',
+      lg1.status === 200 && lg1.body.approval.type === 'large' && lg1.body.approval.installments === 12 &&
+      lg1.body.calculation.schedule && lg1.body.calculation.schedule.installments === 12,
+      JSON.stringify(lg1.body && lg1.body.calculation && lg1.body.calculation.schedule));
+    const lg1noConfirm = await err(() => approve(lg0id, '2027-01-03T10:30'));
+    ok('改大额后批准仍需二次确认', isErr(lg1noConfirm, 'SECOND_CONFIRM_REQUIRED'), JSON.stringify(lg1noConfirm));
+    const lg1ap = await approve(lg0id, '2027-01-03T10:40', { secondConfirm: true });
+    ok('重提的大额在非窗口日二次确认后批准，生成 12 期计划',
+      lg1ap.status === 200 && lg1ap.body.approval.status === 'approved' && lg1ap.body.schedules.length === 12,
+      JSON.stringify(lg1ap.body && lg1ap.body.schedules && lg1ap.body.schedules.length));
+
+    // 周六追加：周六提交被驳回 → 周日重提；单日 10% 上限照常校验
+    await fresh();
+    const an1 = await submit('normal', 500, '2026-12-01T09:00');
+    await approve(an1.body.approval.id, '2026-12-01T09:05');
+    const an2 = await submit('normal', 300, '2026-12-01T09:10');
+    await approve(an2.body.approval.id, '2026-12-01T09:15');
+    const ad1 = await submit('additional', 60, '2026-12-05T10:00');
+    const ad1id = ad1.body.approval.id;
+    await reject(ad1id, '2026-12-05T11:00', '金额偏高');
+    const adOver = await err(() => resubmit(ad1id, '2026-12-06T10:00', { amount: 100.01 }));
+    ok('周六追加重提超单日上限 → SATURDAY_CAP_EXCEEDED', isErr(adOver, 'SATURDAY_CAP_EXCEEDED'), JSON.stringify(adOver));
+    const adRs = await resubmit(ad1id, '2026-12-06T10:10', { amount: 30, purpose: '周六追加重提' });
+    ok('周六追加被驳回后周日重提 30 → 200 pending',
+      adRs.status === 200 && adRs.body.approval.status === 'pending' && adRs.body.approval.type === 'additional',
+      JSON.stringify(adRs.body && adRs.body.approval));
+    const adAp = await approve(ad1id, '2026-12-06T10:30');
+    ok('周日批准重提的周六追加 30 → 200 approved',
+      adAp.status === 200 && adAp.body.approval.status === 'approved', JSON.stringify(adAp.body && adAp.body.approval));
+
+    // 取消不可重提；跨月后不可重提；原申请月内最后时刻仍可重提
+    await fresh();
+    const cn0 = await submit('normal', 100, '2026-12-01T10:00');
+    await A.cancel({ username: U, id: cn0.body.approval.id, now: at('2026-12-02T09:00') });
+    const cn0rs = await err(() => resubmit(cn0.body.approval.id, '2026-12-02T10:00', { amount: 80 }));
+    ok('已取消的申请不可重提 → NOT_REJECTED', isErr(cn0rs, 'NOT_REJECTED') && cn0rs.status === 409, JSON.stringify(cn0rs));
+
+    const ex0 = await submit('normal', 100, '2026-12-15T10:00');
+    const ex0id = ex0.body.approval.id;
+    await reject(ex0id, '2026-12-31T20:00', '月底驳回');
+    const exLate = await err(() => resubmit(ex0id, '2027-01-02T10:00', { amount: 80 }));
+    ok('跨月后重提 → RESUBMIT_EXPIRED 409', isErr(exLate, 'RESUBMIT_EXPIRED') && exLate.status === 409, JSON.stringify(exLate));
+    const exSame = await resubmit(ex0id, '2026-12-31T22:00', { amount: 80, purpose: '月末当天重提' });
+    ok('原申请月内（12-31 22:00）仍可重提 → 200 pending',
+      exSame.status === 200 && exSame.body.approval.status === 'pending', JSON.stringify(exSame.body && exSame.body.approval));
+
+    // 列表 / 详情：reject_reason、last_rejection、can_resubmit
+    await fresh();
+    const d0 = await submit('normal', 100, '2026-12-01T10:00');
+    const d0id = d0.body.approval.id;
+    await reject(d0id, '2026-12-02T09:00', '预算不合规');
+    const nowB = R.beijingParts(new Date());
+    const decNow = nowB.year === 2026 && nowB.month === 12;
+    const dList = await A.listApprovals(U, { year: 2026, month: 12 });
+    const dItem = dList.approvals.find(x => x.id === d0id);
+    ok('列表：rejected 项带驳回原因，can_resubmit 按当前是否仍在 2026-12 判定',
+      dItem && dItem.reject_reason === '预算不合规' && dItem.can_resubmit === decNow, JSON.stringify(dItem));
+    const dDetail = await A.getApproval(U, d0id);
+    ok('详情：reject_reason / last_rejection / can_resubmit 与列表一致',
+      dDetail.approval.reject_reason === '预算不合规' && dDetail.last_rejection &&
+      dDetail.last_rejection.reason === '预算不合规' && dDetail.approval.can_resubmit === decNow,
+      JSON.stringify(dDetail.last_rejection));
+    // 用「当前真实月份」的种子驳回单验证 can_resubmit=true（用例结果不随运行日漂移）
+    const mmB = String(nowB.month).padStart(2, '0');
+    const lastDayB = new Date(Date.UTC(nowB.year, nowB.month, 0)).getUTCDate();
+    const insB = await db.exec(
+      `INSERT INTO special_budget_approvals
+         (approval_no, username, type, purpose, requested_amount, status, rule_version,
+          applied_at, expires_at, installments, first_year, first_month)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ['SBRSCUR' + Date.now(), U, 'normal', '当月种子驳回单', 100, 'rejected', `${nowB.year}-v1`,
+        `${nowB.year}-${mmB}-01 00:00:00`,
+        `${nowB.year}-${mmB}-${String(lastDayB).padStart(2, '0')} 23:59:59`,
+        1, nowB.year, nowB.month]);
+    const curId = Number(insB.insertId);
+    const curDetail = await A.getApproval(U, curId);
+    ok('详情：当月驳回单 can_resubmit=true（无驳回事件时 reject_reason=null）',
+      curDetail.approval.can_resubmit === true && curDetail.approval.reject_reason === null,
+      JSON.stringify(curDetail.approval));
+    const curList = await A.listApprovals(U, { year: nowB.year, month: nowB.month });
+    ok('列表：当月驳回单 can_resubmit=true',
+      curList.approvals.some(x => x.id === curId && x.can_resubmit === true),
+      JSON.stringify(curList.approvals.map(x => [x.id, x.can_resubmit])));
   } catch (e) {
     console.error('FAIL', e && e.stack || e);
     process.exitCode = 1;

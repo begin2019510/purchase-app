@@ -6,6 +6,7 @@ var SB = {
   year: null, month: null, tab: 'overview', busy: false, off: false,
   data: null, config: null, configHistory: [], approvals: [], error: null, isAdmin: false,
   detail: null, detailId: null, linkPickerFor: null, applyError: null,
+  resubmit: null, // 驳回后修改重提：{ id, approval_no, reject_reason }；非空时「发起申请」页作为编辑页使用
   ledger: null, ledgerLoading: false, ledgerError: null,
   audit: null, snapshots: null, auditLoading: false, auditError: null,
   monitor: null, monitorLoading: false, monitorError: null, monitorForbidden: false,
@@ -33,6 +34,8 @@ var SB_ERR = {
   CONFIG_MISSING: '该年度未配置特殊预算',
   APPROVAL_EXPIRED: '审批单已过期',
   NOT_PENDING: '审批单当前状态不允许此操作',
+  NOT_REJECTED: '只有已驳回的申请可以修改后重新提交',
+  RESUBMIT_EXPIRED: '原申请已过有效期（仅限原申请当月内修改后重新提交），请在新的申请窗口重新申请',
   PAY_OUT_OF_ORDER: '请先支付更早的分期',
   PAY_EXCEEDS_ORDER: '本期金额超过该采购单可付余额',
   USE_PREPAY: '未来年度分期请使用「提前还款」',
@@ -191,6 +194,7 @@ function openSpecialBudget(approvalId) {
   sbEnsure();
   var d = sbDefaultYM();
   SB.year = d.year; SB.month = d.month; SB.tab = 'overview'; SB.off = false; SB.error = null; SB.isAdmin = false;
+  SB.resubmit = null; SB.applyError = null;
   sbSyncSelectors();
   var el = document.getElementById('sbOverlay');
   if (el) el.classList.add('active');
@@ -208,13 +212,14 @@ function sbPeriodChanged() {
   if (!yEl || !mEl) return;
   SB.year = Number(yEl.value) || SB.year;
   SB.month = Number(mEl.value) || SB.month;
-  SB.linkPickerFor = null; SB.applyError = null;
+  SB.linkPickerFor = null; SB.applyError = null; SB.resubmit = null;
   SB.ledger = null; SB.audit = null; SB.snapshots = null;
   SB.monitor = null; SB.monitorError = null; SB.monitorForbidden = false;
   sbLoad(null);
 }
 function sbSetTab(t) {
   if (t === 'settings' && !SB.isAdmin) return;
+  if (t !== 'apply' && SB.resubmit) SB.resubmit = null; // 离开申请页视为放弃编辑态
   SB.tab = t; SB.applyError = null;
   sbRender();
   if (t === 'ledger') sbLoadLedger();
@@ -343,7 +348,9 @@ function sbMetric(k, v, s) {
 }
 
 // ---------------- 申请 ----------------
-function sbWindowState(type) {
+// isResubmit=true：驳回后修改重提，跳过「窗口日期」类限制（普通 1/15、周六追加仅周六、大额 1/15 或周六）；
+// 其余前置（试运行生效日、周六追加需 800 已批完、不跨年分期）与服务端一致，照常校验。
+function sbWindowState(type, isResubmit) {
   var p = sbBjParts(), reasons = [];
   var c = SB.config;
   if (!c) return { ok: false, reasons: ['该年度未配置特殊预算'] };
@@ -351,14 +358,18 @@ function sbWindowState(type) {
     var eff = String(c.effective_from).slice(0, 10);
     if (sbToday() < eff) reasons.push('试运行自 ' + eff + ' 开始');
   }
-  if (type === 'normal') {
-    if (!(p.day === 1 || p.day === 15)) reasons.push('普通仅每月 1 日、15 日可申请');
-  }
-  if (type === 'large') {
-    if (!(p.day === 1 || p.day === 15 || p.weekday === 6)) reasons.push('仅每月 1 日、15 日或周六');
+  if (!isResubmit) {
+    if (type === 'normal') {
+      if (!(p.day === 1 || p.day === 15)) reasons.push('普通仅每月 1 日、15 日可申请');
+    }
+    if (type === 'large') {
+      if (!(p.day === 1 || p.day === 15 || p.weekday === 6)) reasons.push('仅每月 1 日、15 日或周六');
+    }
+    if (type === 'additional') {
+      if (p.weekday !== 6) reasons.push('周六追加仅周六可申请');
+    }
   }
   if (type === 'additional') {
-    if (p.weekday !== 6) reasons.push('周六追加仅周六可申请');
     if (SB.data && sbNum(SB.data.summary.monthly_regular_approved) + 0.005 < sbNum(SB.data.summary.monthly_regular_cap)) {
       reasons.push('当月 800 尚未全部批完');
     }
@@ -368,19 +379,66 @@ function sbWindowState(type) {
   }
   return { ok: reasons.length === 0, reasons: reasons };
 }
+// 记录/详情里是否显示「修改并重新提交」：仅已驳回 + 仍在原申请当月有效期内（服务端 can_resubmit 为准，旧后端回退按当前月判断）
+function sbCanResubmit(a) {
+  if (!a || a.status !== 'rejected') return false;
+  if (typeof a.can_resubmit === 'boolean') return a.can_resubmit;
+  var p = sbCurrentYM();
+  return SB.year === p.year && SB.month === p.month;
+}
+// 进入「修改并重新提交」：把被驳回申请的内容预填到申请页，提交时走 resubmit 接口
+async function sbStartResubmit(id) {
+  var a = null;
+  for (var i = 0; i < SB.approvals.length; i++) if (SB.approvals[i].id === id) a = SB.approvals[i];
+  if (!a || typeof a.can_resubmit !== 'boolean' || !a.reject_reason) {
+    // 列表里没有（如从审计时间线跨月点进详情）或旧缓存缺字段：取详情补全
+    var r = await sbApi('GET', '/approvals/' + id);
+    if (r.ok && r.data && r.data.approval) a = r.data.approval;
+  }
+  if (!a) { toast('未找到该申请，请刷新后重试'); return; }
+  if (!sbCanResubmit(a)) { toast('原申请已过有效期，请在新的申请窗口重新申请'); return; }
+  SB.resubmit = { id: a.id, approval_no: a.approval_no || '', reject_reason: a.reject_reason || '' };
+  SB.form = {
+    type: a.type, amount: String(a.requested_amount), purpose: a.purpose || '',
+    installments: a.installments || 1, note: a.note || '',
+  };
+  SB.applyError = null;
+  SB.tab = 'apply';
+  SB.detailId = null;
+  var ov = document.getElementById('sbDetailOverlay');
+  if (ov) ov.classList.remove('active');
+  sbRender();
+  var body = document.getElementById('sbBody');
+  if (body && body.scrollTo) body.scrollTo(0, 0);
+}
+function sbCancelResubmit() {
+  SB.resubmit = null; SB.applyError = null;
+  SB.form = { type: 'normal', amount: '', purpose: '', installments: 12, note: '' };
+  sbRender();
+}
 function sbRenderApply() {
   var h = '';
+  var rs = SB.resubmit;
   if (!SB.config || !SB.data) {
     return '<div class="sb-card"><div class="sb-warn">' + esc(SB.error ? sbErrMsg(SB.error) : '当前年度无配置，无法申请') + '</div></div>';
   }
-  if (!sbIsCurrentPeriod()) {
+  if (!rs && !sbIsCurrentPeriod()) {
     h += '<div class="sb-warn">申请始终按「当前北京时间」提交，不是所选 ' + SB.year + ' 年 ' + SB.month + ' 月。'
       + '<button type="button" class="sb-btn" style="margin-top:8px;padding:7px 10px" onclick="sbGoCurrent()">切到当前月份</button></div>';
   }
-  var st = sbWindowState(SB.form.type);
-  h += st.ok
-    ? '<div class="sb-ok">当前在申请窗口内（' + esc(SB_TYPE_LABEL[SB.form.type]) + '）。</div>'
-    : '<div class="sb-warn"><b>当前不能提交：</b>' + esc(st.reasons.join('；')) + '</div>';
+  var st = sbWindowState(SB.form.type, !!rs);
+  if (rs) {
+    h += '<div class="sb-warn"><b>修改并重新提交：</b>' + esc(rs.approval_no || ('#' + rs.id)) + '（已驳回）'
+      + (rs.reject_reason ? '<br>驳回原因：' + esc(rs.reject_reason) : '')
+      + '<br>可改类型、金额、用途、分期期数（仅大额）和备注；原申请当月有效期内可直接重新提交，<b>不受申请窗口日期限制</b>，额度与上限仍按当前占用校验。</div>';
+    if (!st.ok) {
+      h += '<div class="sb-warn"><b>当前不能重新提交：</b>' + esc(st.reasons.join('；')) + '</div>';
+    }
+  } else {
+    h += st.ok
+      ? '<div class="sb-ok">当前在申请窗口内（' + esc(SB_TYPE_LABEL[SB.form.type]) + '）。</div>'
+      : '<div class="sb-warn"><b>当前不能提交：</b>' + esc(st.reasons.join('；')) + '</div>';
+  }
   var typeBtns = [['normal', '普通', '≤ 800/月'], ['additional', '周六追加', '占用上限×10%'], ['large', '大额', '> 800，可分期']];
   h += '<div class="sb-type-row">' + typeBtns.map(function (t) {
     return '<button type="button" class="sb-type' + (SB.form.type === t[0] ? ' active' : '') + '" onclick="sbSetType(\'' + t[0] + '\')">'
@@ -395,9 +453,14 @@ function sbRenderApply() {
   h += '<div class="sb-field"><label>备注（可选）</label><textarea id="sbNote" maxlength="500" oninput="sbFormInput(\'note\',this.value)" placeholder="补充说明">' + esc(SB.form.note) + '</textarea></div>';
   h += '<div id="sbPreview">' + sbApplyPreview() + '</div>';
   if (SB.applyError) h += '<div class="sb-err" style="margin-top:10px">' + esc(SB.applyError) + '</div>';
-  var disabled = !st.ok || SB.busy || !sbIsCurrentPeriod();
-  h += '<button type="button" class="sb-btn pri" style="width:100%;margin-top:10px" ' + (disabled ? 'disabled' : '') + ' onclick="sbSubmitApplication()">提交申请</button>';
-  h += '<div class="sb-note" style="margin-top:8px">提交后为「待审批」，本人在记录里批准；大额必须同一账号二次确认。</div>';
+  var disabled = !st.ok || SB.busy || (!rs && !sbIsCurrentPeriod());
+  h += '<button type="button" class="sb-btn pri" style="width:100%;margin-top:10px" ' + (disabled ? 'disabled' : '') + ' onclick="sbSubmitApplication()">' + (rs ? '重新提交' : '提交申请') + '</button>';
+  if (rs) {
+    h += '<button type="button" class="sb-btn ghost" style="width:100%;margin-top:8px" ' + (SB.busy ? 'disabled' : '') + ' onclick="sbCancelResubmit()">放弃修改</button>';
+    h += '<div class="sb-note" style="margin-top:8px">重新提交后回到「待审批」，编号 ' + esc(rs.approval_no || '') + ' 不变；原驳回原因与本次修改前后内容都保留在审计时间线里。</div>';
+  } else {
+    h += '<div class="sb-note" style="margin-top:8px">提交后为「待审批」，本人在记录里批准；大额必须同一账号二次确认。</div>';
+  }
   h += '</div>';
   return h;
 }
@@ -456,12 +519,13 @@ function sbApplyPreview() {
 async function sbSubmitApplication() {
   if (SB.busy) return;
   var f = SB.form;
+  var rs = SB.resubmit;
   var amt = Number(f.amount);
   var purpose = String(f.purpose || '').trim();
   if (!(amt > 0)) { SB.applyError = '请输入大于 0 的金额'; sbRender(); return; }
   if (!purpose) { SB.applyError = '请填写用途'; sbRender(); return; }
-  if (!sbWindowState(f.type).ok) { SB.applyError = '当前不在申请窗口'; sbRender(); return; }
-  if (!sbIsCurrentPeriod()) { SB.applyError = '请先切到当前月份'; sbRender(); return; }
+  if (!sbWindowState(f.type, !!rs).ok) { SB.applyError = rs ? '当前不满足重新提交条件（见上方提示）' : '当前不在申请窗口'; sbRender(); return; }
+  if (!rs && !sbIsCurrentPeriod()) { SB.applyError = '请先切到当前月份'; sbRender(); return; }
   // 前端预校验与服务端同口径（服务端仍会再次强校验，防止绕过）
   var sum = SB.data && SB.data.summary;
   if (sum) {
@@ -478,11 +542,25 @@ async function sbSubmitApplication() {
   SB.busy = true; SB.applyError = null;
   var body = { type: f.type, amount: amt, purpose: purpose, note: f.note || undefined };
   if (f.type === 'large') body.installments = Number(f.installments) || 1;
-  var r = await sbApi('POST', '/approvals', body, sbNewKey('submit'));
+  var r = rs
+    ? await sbApi('POST', '/approvals/' + rs.id + '/resubmit', body, sbNewKey('resubmit'))
+    : await sbApi('POST', '/approvals', body, sbNewKey('submit'));
   SB.busy = false;
-  if (!r.ok) { SB.applyError = sbErrMsg(r); sbRender(); return; }
-  toast('申请已提交：' + (r.data.approval.approval_no || ''));
+  if (!r.ok) {
+    // 原申请已失效/已不在驳回状态：放弃编辑态回到记录页，避免停留在必然失败的表单
+    if (rs && (r.code === 'RESUBMIT_EXPIRED' || r.code === 'NOT_REJECTED' || r.code === 'APPROVAL_NOT_FOUND')) {
+      toast(sbErrMsg(r));
+      SB.resubmit = null; SB.applyError = null; SB.tab = 'records';
+      await sbAfterWrite(null);
+      return;
+    }
+    SB.applyError = sbErrMsg(r); sbRender(); return;
+  }
+  toast((rs ? '已重新提交：' : '申请已提交：') + (r.data.approval.approval_no || ''));
+  SB.resubmit = null;
   SB.form = { type: f.type, amount: '', purpose: '', installments: f.installments, note: '' };
+  var cur = sbCurrentYM();
+  SB.year = cur.year; SB.month = cur.month;
   SB.tab = 'records';
   await sbAfterWrite(null);
 }
@@ -491,7 +569,7 @@ async function sbSubmitApplication() {
 function sbRenderRecords() {
   var h = '';
   if (SB.error && !SB.data) h += '<div class="sb-warn">' + esc(SB.error.message) + '</div>';
-  h += '<div class="sb-note" style="margin-bottom:10px">仅显示 ' + SB.year + ' 年 ' + SB.month + ' 月提交的申请；点「详情」查看分期与资金操作。</div>';
+  h += '<div class="sb-note" style="margin-bottom:10px">仅显示 ' + SB.year + ' 年 ' + SB.month + ' 月提交的申请；点「详情」查看分期与资金操作。被驳回的申请当月内可「修改并重新提交」，不受申请窗口日期限制。</div>';
   if (!SB.approvals.length) {
     h += '<div class="sb-card"><div class="sb-empty">本月暂无申请<br><button type="button" class="sb-btn pri" style="margin-top:10px" onclick="sbSetTab(\'apply\')">＋ 发起申请</button></div></div>';
     return h;
@@ -507,10 +585,14 @@ function sbRenderRecords() {
     if (a.status === 'approved') {
       acts += '<button type="button" class="sb-btn pri" onclick="sbOpenApproval(' + a.id + ')">付款 / 退款</button>';
     }
+    if (a.status === 'rejected' && sbCanResubmit(a)) {
+      acts += '<button type="button" class="sb-btn pri" onclick="sbStartResubmit(' + a.id + ')">修改并重新提交</button>';
+    }
     return '<div class="sb-approval ' + cls + '" data-approval="' + a.id + '">'
       + '<div class="sb-approval-head"><div class="t">' + esc(a.purpose || SB_TYPE_LABEL[a.type]) + '</div>'
       + sbTypeChip(a.type) + sbStatusChip(a.status) + '</div>'
       + '<div class="sb-approval-money">' + esc(money) + '</div>'
+      + (a.status === 'rejected' && a.reject_reason ? '<div class="sb-approval-meta">驳回原因：' + esc(a.reject_reason) + '</div>' : '')
       + '<div class="sb-approval-meta">' + esc(a.approval_no || '') + ' · 申请 ' + esc(a.applied_at || '') + (a.status !== 'pending' && a.approved_at ? ' · 批准 ' + esc(a.approved_at) : '') + '</div>'
       + (a.note ? '<div class="sb-approval-meta">💬 ' + esc(a.note) + '</div>' : '')
       + '<div class="sb-actions" style="margin-top:9px">' + acts + '</div></div>';
@@ -648,9 +730,17 @@ function sbRenderDetail() {
     + '<div class="k">申请时间</div><div class="v">' + esc(a.applied_at || '') + '</div>'
     + '<div class="k">有效期至</div><div class="v">' + esc(a.expires_at || '—') + '</div>'
     + (a.approved_at ? '<div class="k">批准时间</div><div class="v">' + esc(a.approved_at) + '</div>' : '')
+    + (a.status === 'rejected' && a.reject_reason ? '<div class="k">驳回原因</div><div class="v">' + esc(a.reject_reason) + '</div>' : '')
     + (a.second_confirmed_at ? '<div class="k">二次确认</div><div class="v">' + esc(a.second_confirmed_by || '') + ' · ' + esc(a.second_confirmed_at) + '</div>' : '')
     + (a.note ? '<div class="k">备注</div><div class="v">' + esc(a.note) + '</div>' : '')
     + '</div>';
+  // 驳回后修改重提（仅原申请当月有效期内）
+  if (a.status === 'rejected' && sbCanResubmit(a)) {
+    h += '<div class="sb-actions">'
+      + '<button type="button" class="sb-btn pri" onclick="sbStartResubmit(' + a.id + ')">修改并重新提交</button>'
+      + '</div>'
+      + '<div class="sb-note">当月有效期内可直接修改金额、类型、用途、分期期数或备注后重新提交，不受申请窗口日期限制；额度与上限仍按当前占用校验。</div>';
+  }
   // 审批操作
   if (a.status === 'pending') {
     h += '<div class="sb-actions">'

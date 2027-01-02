@@ -229,6 +229,73 @@ async function seedPending(opts) {
     });
     ok('取消 → 200 cancelled', r.status === 200 && r.data.approval.status === 'cancelled', JSON.stringify(r.data));
 
+    // ---- 驳回后修改再提交（v3.4.20，§3.2.1）----
+    r = await req('POST', `/api/special-budget/approvals/${p2}/resubmit`, {
+      body: { type: 'normal', amount: 80, purpose: '缺幂等键' },
+    });
+    ok('重提缺幂等键 → 400 IDEMPOTENCY_KEY_REQUIRED',
+      r.status === 400 && r.data.error === 'IDEMPOTENCY_KEY_REQUIRED', JSON.stringify(r.data));
+    r = await req('GET', `/api/special-budget/approvals/${p2}/resubmit`);
+    ok('GET 重提 → 405 + Allow POST',
+      r.status === 405 && r.data.error === 'method_not_allowed' && r.allow === 'POST',
+      JSON.stringify({ b: r.data, allow: r.allow }));
+
+    // 种子用「当前真实月份」的驳回单，HTTP 走真实时钟也能覆盖重提→批准全链路（结果不随运行日漂移）
+    const nowB = R.beijingParts(new Date());
+    const curY = nowB.year, curM = nowB.month;
+    const mm = String(curM).padStart(2, '0');
+    const lastDay = new Date(Date.UTC(curY, curM, 0)).getUTCDate();
+    if (!(await db.one('SELECT id FROM special_budget_rules WHERE year = ? LIMIT 1', [curY]))) {
+      await db.exec(
+        `INSERT INTO special_budget_rules
+           (year, annual_cap, monthly_regular_cap, saturday_rate, large_threshold, cross_year_allowed,
+            effective_from, rule_version, changed_by, change_reason)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        [curY, 10000, 800, 0.10, 800, 1, `${curY}-01-01 00:00:00`, `${curY}-v1`, 'test:seed', '测试年度配置']);
+    }
+    const insR = await db.exec(
+      `INSERT INTO special_budget_approvals
+         (approval_no, username, type, purpose, requested_amount, status, rule_version,
+          applied_at, expires_at, installments, first_year, first_month)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ['SBHTTPRS' + Date.now(), U, 'normal', 'HTTP 重提单', 100, 'pending', `${curY}-v1`,
+        `${curY}-${mm}-01 00:00:00`, `${curY}-${mm}-${String(lastDay).padStart(2, '0')} 23:59:59`,
+        1, curY, curM]);
+    const rsId = Number(insR.insertId);
+    seeded.push(rsId);
+    r = await req('POST', `/api/special-budget/approvals/${rsId}/reject`, {
+      key: 'http-rs-reject', body: { reason: '改金额再提' },
+    });
+    ok('重提种子单先驳回 → 200 rejected', r.status === 200 && r.data.approval.status === 'rejected', JSON.stringify(r.data));
+    r = await req('POST', `/api/special-budget/approvals/${rsId}/resubmit`, {
+      key: 'http-rs-1', body: { type: 'normal', amount: 80, purpose: 'HTTP 修改后重提', note: '调低金额' },
+    });
+    ok('HTTP 重提（任意日期，不受窗口限制）→ 200 pending / 80 / 标记 resubmitted',
+      r.status === 200 && r.data.resubmitted === true && r.data.approval.status === 'pending' &&
+      r.data.approval.requested_amount === 80 && r.data.approval.id === rsId, JSON.stringify(r.data && r.data.approval));
+    r = await req('POST', `/api/special-budget/approvals/${rsId}/resubmit`, {
+      key: 'http-rs-1', body: { type: 'normal', amount: 80, purpose: 'HTTP 修改后重提', note: '调低金额' },
+    });
+    ok('HTTP 重提幂等重放', r.status === 200 && r.data.ok === true && r.data.approval.id === rsId, JSON.stringify(r.data && r.data.approval));
+    r = await req('POST', `/api/special-budget/approvals/${rsId}/resubmit`, {
+      key: 'http-rs-1', body: { type: 'normal', amount: 81, purpose: 'HTTP 修改后重提', note: '调低金额' },
+    });
+    ok('HTTP 重提同键换参 → 409 IDEMPOTENCY_CONFLICT',
+      r.status === 409 && r.data.error === 'IDEMPOTENCY_CONFLICT', JSON.stringify(r.data));
+    r = await req('GET', `/api/special-budget/approvals/${rsId}`);
+    ok('HTTP 详情：重提后 calculation.window.bypassed=true / pending 不可再重提',
+      r.status === 200 && r.data.calculation && r.data.calculation.window &&
+      r.data.calculation.window.bypassed === true && r.data.approval.status === 'pending' &&
+      r.data.approval.can_resubmit === false, JSON.stringify(r.data && r.data.calculation && r.data.calculation.window));
+    r = await req('POST', `/api/special-budget/approvals/${rsId}/approve`, { key: 'http-rs-approve', body: {} });
+    ok('HTTP 非窗口日批准重提单 → 200 approved / 80',
+      r.status === 200 && r.data.approval.status === 'approved' && r.data.approval.approved_amount === 80,
+      JSON.stringify(r.data && r.data.approval));
+    r = await req('GET', `/api/special-budget/timeline?year=${curY}&month=${curM}`);
+    ok('HTTP 时间线含「重新提交」事件与中文标签',
+      r.status === 200 && (r.data.events || []).some(e => e.event_type === 'resubmit' && e.event_label === '重新提交'),
+      JSON.stringify((r.data.events || []).map(e => [e.event_type, e.event_label])));
+
     // ---- 路由边界 ----
     r = await req('GET', '/api/special-budget/approvals/abc');
     ok('非法 ID → 400 INVALID_ID', r.status === 400 && r.data.error === 'INVALID_ID', JSON.stringify(r.data));
