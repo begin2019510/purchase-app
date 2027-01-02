@@ -170,8 +170,8 @@ function sbEnsure() {
     + '<div class="sb-title">🧾 特殊预算<small id="sbAsOf">加载中…</small></div>'
     + '<select id="sbYear" class="sb-select" onchange="sbPeriodChanged()">' + years + '</select>'
     + '<select id="sbMonth" class="sb-select" onchange="sbPeriodChanged()">' + months + '</select>'
-    + '<button type="button" class="sb-icon-btn" onclick="sbReload()" title="刷新">↻</button>'
-    + '<button type="button" class="sb-icon-btn" onclick="sbClose()" title="关闭">✕</button>'
+    + '<button type="button" class="sb-icon-btn sb-refresh" onclick="sbReload()" title="刷新">↻</button>'
+    + '<button type="button" class="sb-icon-btn sb-close" onclick="sbClose()" title="关闭">✕</button>'
     + '</div><div class="sb-tabs" id="sbTabs"></div></div>'
     + '<div class="sb-body" id="sbBody"></div></div></div>'
     + '<div class="sb-detail-overlay" id="sbDetailOverlay" onclick="if(event.target===this)sbCloseDetail()">'
@@ -284,12 +284,18 @@ function sbRender() {
   }
   var tabs = document.getElementById('sbTabs');
   if (tabs) {
-    var defs = [['overview', '📊 概览'], ['apply', '📝 申请'], ['records', '📋 记录' + (SB.approvals.length ? '（' + SB.approvals.length + '）' : '')], ['ledger', '📒 台账'], ['audit', '🔍 审计']];
+    var defs = [['overview', '📊', '概览'], ['apply', '📝', '申请'], ['records', '📋', '记录' + (SB.approvals.length ? '（' + SB.approvals.length + '）' : '')], ['ledger', '📒', '台账'], ['audit', '🔍', '审计']];
     // 年度上限是全局配置，仅管理员可改；非管理员不显示入口（服务端 PUT 仍会 403 兜底）。
-    if (SB.isAdmin) defs.push(['settings', '⚙️ 年度设置']);
+    if (SB.isAdmin) defs.push(['settings', '⚙️', '年度设置']);
     tabs.innerHTML = defs.map(function (d) {
-      return '<button type="button" class="sb-tab' + (SB.tab === d[0] ? ' active' : '') + '" onclick="sbSetTab(\'' + d[0] + '\')">' + d[1] + '</button>';
+      return '<button type="button" class="sb-tab' + (SB.tab === d[0] ? ' active' : '') + '" onclick="sbSetTab(\'' + d[0] + '\')">'
+        + '<span class="sb-tab-ic">' + d[1] + '</span>' + d[2] + '</button>';
     }).join('');
+    // 手机窄屏标签栏横向滚动：把当前页签滚进可视区，避免选中项藏在屏幕外
+    var actTab = tabs.querySelector('.sb-tab.active');
+    if (actTab && actTab.scrollIntoView) {
+      try { actTab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { }
+    }
   }
   var body = document.getElementById('sbBody');
   if (!body) return;
@@ -753,7 +759,7 @@ function sbRenderDetail() {
   if (a.status === 'approved') {
     h += '<div class="sb-sub">关联采购单</div>';
     if (links.length) {
-      h += '<table class="sb-table"><thead><tr><th>采购单</th><th>关联金额</th><th>状态</th><th>时间</th></tr></thead><tbody>'
+      h += '<div class="sb-table-scroll"><table class="sb-table"><thead><tr><th>采购单</th><th>关联金额</th><th>状态</th><th>时间</th></tr></thead><tbody>'
         + links.map(function (l) {
           var oid = Number(l.order_id);
           var st;
@@ -769,7 +775,7 @@ function sbRenderDetail() {
               + ' <button type="button" class="sb-sched-btn" onclick="sbUnlinkOrder(' + a.id + ',' + oid + ')">解除</button>';
           }
           return '<tr><td>' + esc(sbOrderLabel(l.order_id)) + '</td><td class="n">' + sbY(l.linked_amount) + '</td><td>' + st + '</td><td>' + esc(l.linked_at || '') + '</td></tr>';
-        }).join('') + '</tbody></table>';
+        }).join('') + '</tbody></table></div>';
     }
     h += '<div class="sb-note" style="margin-top:6px">已关联 ' + sbY(linkedTotal) + ' / 批准 ' + sbY(approved) + '，剩余可关联 ' + sbY(Math.max(0, approved - linkedTotal)) + '。</div>';
     if (SB.linkPickerFor === a.id) {
@@ -799,7 +805,7 @@ function sbRenderDetail() {
     h += '<div class="sb-note">尚无分期计划（批准后生成）。</div>';
   } else {
     var curYear = sbBjParts().year;
-    h += '<table class="sb-table"><thead><tr><th>期</th><th>所属</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>'
+    h += '<div class="sb-table-scroll"><table class="sb-table"><thead><tr><th>期</th><th>所属</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>'
       + scheds.map(function (s) {
         var ops = '';
         if (a.status === 'approved' && (s.status === 'planned' || s.status === 'overdue')) {
@@ -841,7 +847,7 @@ function sbRenderDetail() {
           + '<td class="n">' + sbY(s.amount) + (sbNum(s.refund_amount) > 0 ? '<br><span style="font-size:10px;color:#dc2626">退 ' + sbY(s.refund_amount) + '</span>' : '') + '</td>'
           + '<td>' + esc(SB_SCHED_LABEL[s.status] || s.status) + (s.paid_at ? '<br><span style="font-size:10px;color:var(--muted)">' + esc(String(s.paid_at).slice(0, 10)) + '</span>' : '') + '</td>'
           + '<td>' + (ops || '<span style="color:var(--muted);font-size:10px">—</span>') + '</td></tr>';
-      }).join('') + '</tbody></table>';
+      }).join('') + '</tbody></table></div>';
   }
   if (d.calculation) {
     h += '<div class="sb-sub">审批时计算</div>' + sbCalcBlock(d.calculation);
@@ -1259,11 +1265,11 @@ function sbRenderLedger() {
     }).join('') + '</div>';
 
   if (rec && rec.checks && rec.checks.length) {
-    h += '<div class="sb-section-title">对账检查项</div><div class="sb-card"><table class="sb-table"><thead><tr><th>检查</th><th>应有</th><th>实际</th><th>差异</th></tr></thead><tbody>'
+    h += '<div class="sb-section-title">对账检查项</div><div class="sb-card"><div class="sb-table-scroll"><table class="sb-table"><thead><tr><th>检查</th><th>应有</th><th>实际</th><th>差异</th></tr></thead><tbody>'
       + rec.checks.map(function (c) {
         return '<tr><td>' + esc(SB_RECON_LABEL[c.name] || c.name) + '</td><td class="n">' + sbY(c.expected) + '</td><td class="n">' + sbY(c.actual)
           + '</td><td class="n" style="color:' + (Number(c.difference) > 0.005 ? '#dc2626' : '#059669') + '">' + sbY(c.difference) + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+      }).join('') + '</tbody></table></div></div>';
   }
   return h;
 }
@@ -1358,12 +1364,12 @@ function sbRenderAudit() {
     }
     h += '<button type="button" class="sb-btn" style="margin-bottom:8px" onclick="sbGenerateSnapshot(' + SB.month + ')">为 ' + SB.year + '-' + sbPad(SB.month) + ' 生成/刷新快照</button>';
     if (snaps.snapshots.length) {
-      h += '<table class="sb-table"><thead><tr><th>月份</th><th>年度占用</th><th>剩余</th><th>本月现金流</th><th>生成时间</th></tr></thead><tbody>'
+      h += '<div class="sb-table-scroll"><table class="sb-table"><thead><tr><th>月份</th><th>年度占用</th><th>剩余</th><th>本月现金流</th><th>生成时间</th></tr></thead><tbody>'
         + snaps.snapshots.map(function (s) {
           return '<tr><td>' + s.year + '-' + sbPad(s.month) + '</td><td class="n">' + sbY(s.annual_committed)
             + '</td><td class="n">' + sbY(s.annual_remaining) + '</td><td class="n">' + sbY(s.monthly_cash)
             + '</td><td><span class="sb-mini">' + esc(s.generated_at || '') + '</span><br><span class="sb-mini">' + esc(String(s.fingerprint || '').slice(0, 12)) + '…</span></td></tr>';
-        }).join('') + '</tbody></table>';
+        }).join('') + '</tbody></table></div>';
     } else {
       h += '<div class="sb-empty">尚无快照。</div>';
     }

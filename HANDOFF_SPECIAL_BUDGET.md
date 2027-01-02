@@ -511,6 +511,13 @@ POST /api/special-budget/expire
 
 移动端同步适配；版本号、Service Worker 缓存按现有发布流程更新。
 
+### 6.1 手机端适配（v3.4.21）
+
+- 全屏层 `.sb-overlay` 与详情层 `.sb-detail-overlay` 使用动态视口高度（`100dvh`）并加 `overscroll-behavior:contain`，浏览器地址栏/工具栏/键盘弹出时不再遮住底部内容；
+- 顶栏 `.sb-top` 与详情弹层补齐 `env(safe-area-inset-top)`；手机端按主界面 `.header` 同口径 `max(env,22px)+6px` 兜底（安卓边到边 / WebView 取不到 env 时也留出状态栏高度），底部滚动留白 `30px + max(env,24px)` 避开系统导航栏；
+- ≤560px 顶栏改为两行网格（标题+刷新+关闭 / 年份+月份），关闭按钮不再单独掉到下一行；页签隐藏图标并压缩内边距，5~6 个页签一屏完整显示（极窄屏仍可横滑，切换后自动滚到当前页签）；
+- 详情、监控、快照内的表格统一包 `.sb-table-scroll` 横向滚动，长订单名/金额不撑破页面。
+
 ---
 
 ## 7. 现有代码改造点
