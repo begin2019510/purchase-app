@@ -16,6 +16,8 @@ const A = require('../src/lib/special-budget/approvals');
 const C = require('../src/lib/special-budget/config-service');
 const S = require('../src/lib/special-budget/summary');
 const R = require('../src/lib/special-budget/rules');
+const F = require('../src/lib/special-budget/funds');
+const L = require('../src/lib/special-budget/ledger');
 
 const U = 'sb_svc_test';
 const U2 = 'sb_svc_other';
@@ -761,6 +763,119 @@ async function count(table) {
     ok('列表：当月驳回单 can_resubmit=true',
       curList.approvals.some(x => x.id === curId && x.can_resubmit === true),
       JSON.stringify(curList.approvals.map(x => [x.id, x.can_resubmit])));
+
+    // ================= 15. 实际采购追溯（v3.4.22） =================
+    // 申请用途写「小米床头灯」，实际关联的是另外几张采购单；详情/记录/台账/时间线都要能看出买了什么、挂的哪张单。
+    await fresh();
+    const trUser = await db.one('SELECT id FROM users WHERE username = ?', [U]);
+    let trUid = trUser && trUser.id;
+    if (!trUid) {
+      const ins = await db.exec(
+        'INSERT INTO users (username, password_hash, salt, hash_version, is_admin) VALUES (?,?,?,1,0)',
+        [U, '0'.repeat(64), '0'.repeat(32)]);
+      trUid = ins.insertId;
+      createdUsers.push(U);
+    }
+    const trNeed1 = await db.exec(
+      "INSERT INTO purchase_needs (user_id, name, category, status) VALUES (?,?,?,?)",
+      [trUid, '电热毯', '日用', '已定点']);
+    const trSup1 = await db.exec(
+      "INSERT INTO purchase_suppliers (user_id, need_id, name, platform, price) VALUES (?,?,?,?,?)",
+      [trUid, trNeed1.insertId, '彩虹', '京东', 102]);
+    const trNeed2 = await db.exec(
+      "INSERT INTO purchase_needs (user_id, name, category, status) VALUES (?,?,?,?)",
+      [trUid, '夜灯', '电子', '已定点']);
+    const trSup2 = await db.exec(
+      "INSERT INTO purchase_suppliers (user_id, need_id, name, platform, price) VALUES (?,?,?,?,?)",
+      [trUid, trNeed2.insertId, '树色', '拼多多', 45]);
+    const trNeed3 = await db.exec(
+      "INSERT INTO purchase_needs (user_id, name, category, status) VALUES (?,?,?,?)",
+      [trUid, '旧床头灯', '电子', '已定点']);
+    const trSup3 = await db.exec(
+      "INSERT INTO purchase_suppliers (user_id, need_id, name, platform, price) VALUES (?,?,?,?,?)",
+      [trUid, trNeed3.insertId, '小米', '京东', 30]);
+    async function trOrder(needId, supId, price) {
+      const r = await db.exec(
+        `INSERT INTO purchase_orders
+           (user_id, need_id, supplier_id, role, qty, price_paid, status, budget_type)
+         VALUES (?,?,?, 'formal', 1, ?, '待下单', 'general')`,
+        [trUid, needId, supId, price]);
+      return r.insertId;
+    }
+    const trOld = await trOrder(trNeed3.insertId, trSup3.insertId, 30);
+    const trO1 = await trOrder(trNeed1.insertId, trSup1.insertId, 102);
+    const trO2 = await trOrder(trNeed2.insertId, trSup2.insertId, 45);
+    const trSub = await submit('normal', 240, '2026-12-01T10:00', { purpose: '小米米家床头灯 3' });
+    const trId = trSub.body.approval.id;
+    await approve(trId, '2026-12-01T10:05');
+    await A.linkOrder({ username: U, id: trId, orderId: trOld, now: at('2026-12-02T10:00'), idemKey: 'trace-link-old' });
+    await A.unlinkOrder({ username: U, id: trId, orderId: trOld, now: at('2026-12-10T10:00'), idemKey: 'trace-unlink-old' });
+    await A.linkOrder({ username: U, id: trId, orderId: trO1, now: at('2026-12-11T10:00'), idemKey: 'trace-link-1' });
+    await A.linkOrder({ username: U, id: trId, orderId: trO2, now: at('2026-12-12T10:00'), idemKey: 'trace-link-2' });
+    const trScheds = await db.query(
+      "SELECT * FROM special_budget_schedules WHERE approval_id = ? AND status = 'planned' ORDER BY seq", [trId]);
+    ok('追溯夹具：2 期待付（按单各一条）', trScheds.length === 2, JSON.stringify(trScheds.map(s => [s.seq, s.order_id])));
+    const trS1 = trScheds.find(s => Number(s.order_id) === trO1);
+    const trS2 = trScheds.find(s => Number(s.order_id) === trO2);
+    await F.paySchedule({ username: U, scheduleId: trS1.id, orderId: trO1, now: at('2026-12-24T10:00'), idemKey: 'trace-pay-1' });
+    await F.paySchedule({ username: U, scheduleId: trS2.id, orderId: trO2, now: at('2026-12-24T10:05'), idemKey: 'trace-pay-2' });
+
+    const trDetail = await A.getApproval(U, trId);
+    ok('详情：已结清审批仍返回全部关联（含已解除原关联）',
+      trDetail.approval.status === 'closed' && trDetail.links.length === 3 &&
+      trDetail.links.filter(l => l.status === 'active').length === 2 &&
+      trDetail.links.some(l => l.status === 'released' && Number(l.order_id) === trOld),
+      JSON.stringify({ st: trDetail.approval.status, links: trDetail.links.map(l => [l.order_id, l.status]) }));
+    const trLink1 = trDetail.links.find(l => Number(l.order_id) === trO1);
+    const trLinkOld = trDetail.links.find(l => Number(l.order_id) === trOld);
+    ok('详情：关联单带商品名称/供应商/平台/订单状态',
+      trLink1 && trLink1.order && trLink1.order.name === '电热毯' && trLink1.order.supplier === '彩虹' &&
+      trLink1.order.platform === '京东' && trLink1.order.total === 102 && !!trLink1.order.status,
+      JSON.stringify(trLink1 && trLink1.order));
+    ok('详情：已解除的历史关联同样带原采购商品信息',
+      trLinkOld && trLinkOld.order && trLinkOld.order.name === '旧床头灯' && trLinkOld.order.supplier === '小米',
+      JSON.stringify(trLinkOld && trLinkOld.order));
+    const trPaidSched = trDetail.schedules.find(s => Number(s.order_id) === trO1);
+    const trRelSched = trDetail.schedules.find(s => s.status === 'released');
+    ok('详情：每期付款/释放排期带对应采购商品（不只显示金额）',
+      trPaidSched && trPaidSched.order && trPaidSched.order.name === '电热毯' && trPaidSched.status === 'paid' &&
+      trRelSched && trRelSched.order && trRelSched.order.name === '旧床头灯',
+      JSON.stringify({ paid: trPaidSched && trPaidSched.order && trPaidSched.order.name, rel: trRelSched && trRelSched.order && trRelSched.order.name }));
+
+    const trList = await A.listApprovals(U, { year: 2026, month: 12 });
+    const trItem = trList.approvals.find(x => x.id === trId);
+    const trNames = (trItem && trItem.actual_items || []).map(it => it.order && it.order.name).sort().join(',');
+    ok('记录列表：actual_items 列出实际采购商品（含已解除，名称按订单）',
+      trItem && trItem.actual_items.length === 3 && trNames === '夜灯,旧床头灯,电热毯' &&
+      trItem.actual_items.find(it => Number(it.order_id) === trO1).order.supplier === '彩虹',
+      JSON.stringify(trItem && trItem.actual_items && trItem.actual_items.map(it => [it.order_id, it.status, it.order && it.order.name])));
+
+    const trLedger = await L.getLedger(U, { year: 2026, month: 12 });
+    const trLg = trLedger.approvals.find(x => x.id === trId);
+    ok('台账：审批追溯带实际采购商品与金额',
+      trLg && trLg.actual_items.length === 3 &&
+      trLg.actual_items.some(it => it.order && it.order.name === '电热毯' && it.linked_amount === 102 && it.status === 'active') &&
+      trLg.actual_items.some(it => it.order && it.order.name === '旧床头灯' && it.status === 'released'),
+      JSON.stringify(trLg && trLg.actual_items && trLg.actual_items.map(it => [it.order && it.order.name, it.linked_amount, it.status])));
+
+    const trTl = await L.getTimeline(U, { year: 2026, month: 12, approvalId: trId, limit: 100 });
+    const linkEv = trTl.events.filter(e => e.event_type === 'link');
+    const evO1 = linkEv.find(e => Number(e.order_id) === trO1);
+    ok('时间线：关联事件带采购商品，且事件快照固化了 order_info',
+      linkEv.length === 3 && evO1 && evO1.order && evO1.order.name === '电热毯' &&
+      evO1.after && evO1.after.order_info && evO1.after.order_info.name === '电热毯' && evO1.after.order_info.supplier === '彩虹',
+      JSON.stringify(evO1 && { order: evO1.order && evO1.order.name, snap: evO1.after && evO1.after.order_info && evO1.after.order_info.name }));
+    const unlinkEv = trTl.events.find(e => e.event_type === 'unlink');
+    ok('时间线：解除关联事件也带原采购商品', unlinkEv && unlinkEv.order && unlinkEv.order.name === '旧床头灯',
+      JSON.stringify(unlinkEv && unlinkEv.order));
+    const trLedgerCsv = L.ledgerCsv(trLedger);
+    const trTlCsv = L.timelineCsv(trTl);
+    ok('台账 CSV 导出含实际采购列与商品（含已解除标记）',
+      trLedgerCsv.includes('实际采购') && trLedgerCsv.includes('电热毯') && trLedgerCsv.includes('旧床头灯') &&
+      trLedgerCsv.includes('[已解除]'), trLedgerCsv.split('\r\n').filter(l => l.includes('SB2036') || l.includes('actual') || l.includes('电热毯')).slice(0, 2).join(' | '));
+    ok('审计 CSV 导出含采购单号与商品列',
+      trTlCsv.includes('采购商品') && trTlCsv.includes('#') && trTlCsv.includes('电热毯'),
+      trTlCsv.split('\r\n').slice(0, 3).join(' | '));
   } catch (e) {
     console.error('FAIL', e && e.stack || e);
     process.exitCode = 1;

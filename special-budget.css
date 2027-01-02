@@ -180,3 +180,15 @@ body.dark .sb-bad{color:#fca5a5}
   .sb-metric .v{font-size:17px}
   .sb-kv{grid-template-columns:78px minmax(0,1fr)}
 }
+
+/* v3.4.22 实际采购追溯：记录列表摘要 + 详情关联采购单卡片（含已解除历史） */
+.sb-approval-actual{font-size:12px;color:var(--muted,#4b5563);margin-top:5px;line-height:1.55;overflow-wrap:anywhere}
+.sb-actual-sum{font-size:12px;line-height:1.65;background:rgba(99,102,241,.06);border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:8px 10px;margin-bottom:8px;overflow-wrap:anywhere}
+.sb-link-card{border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:9px 10px;margin-bottom:8px;background:var(--card,#fff)}
+.sb-link-card.released{opacity:.74;border-style:dashed}
+.sb-link-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.sb-link-item{min-width:0;overflow-wrap:anywhere;font-size:13px}
+.sb-link-item .sb-mini{margin-left:6px}
+.sb-link-amt{font-weight:800;font-size:14px;white-space:nowrap}
+.sb-link-meta{font-size:11px;color:var(--muted,#6b7280);margin-top:4px;line-height:1.7;overflow-wrap:anywhere}
+.sb-link-meta .sb-sched-btn{margin-left:4px}

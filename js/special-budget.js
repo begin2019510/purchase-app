@@ -131,6 +131,63 @@ function sbOrderName(orderId) {
   var hit = sbFindOrder(orderId);
   return hit && hit.need ? hit.need['名称'] : '';
 }
+// 实际采购商品信息的统一展示（优先用服务端返回的 order，老数据/未返回时退回本地采购缓存）
+function sbOrderInfo(orderId, order) {
+  if (order && (order.name || order.id)) {
+    return {
+      id: Number(order.id || orderId),
+      name: order.name || '',
+      category: order.category || '',
+      supplier: order.supplier || '',
+      platform: order.platform || '',
+      qty: Number(order.qty) || 1,
+      total: order.total == null ? sbNum(order.price_paid) * (Number(order.qty) || 1) : sbNum(order.total),
+      status: order.status || '',
+      paid_at: order.paid_at || '',
+      refund_amount: sbNum(order.refund_amount)
+    };
+  }
+  var hit = sbFindOrder(orderId);
+  if (hit) {
+    var o = hit.order;
+    return {
+      id: Number(orderId),
+      name: hit.need['名称'] || '',
+      category: hit.need['分类'] || '',
+      supplier: '',
+      platform: '',
+      qty: sbNum(o['数量'] || 1),
+      total: sbRound2(sbNum(o['实付']) * sbNum(o['数量'] || 1)),
+      status: o['状态'] || '',
+      paid_at: '',
+      refund_amount: 0
+    };
+  }
+  return { id: Number(orderId), name: '', category: '', supplier: '', platform: '', qty: 1, total: 0, status: '', paid_at: '', refund_amount: 0 };
+}
+function sbOrderTitle(info) {
+  return info && info.name ? info.name : '未命名商品';
+}
+function sbOrderSource(info) {
+  if (!info) return '';
+  return [info.supplier, info.platform].filter(Boolean).join(' · ');
+}
+function sbActualItemText(it) {
+  if (!it) return '';
+  var o = it.order || {};
+  var nm = o.name || '未知商品';
+  var src = [o.supplier, o.platform].filter(Boolean).join('·');
+  var extra = src ? '（' + src + '）' : '';
+  var st = it.status && it.status !== 'active' ? '〔已解除〕' : '';
+  return nm + extra + st + ' ' + sbY(it.linked_amount);
+}
+function sbActualSummary(a) {
+  var items = (a && a.actual_items) || [];
+  if (!items.length) return '';
+  var parts = items.slice(0, 4).map(sbActualItemText);
+  var more = items.length > 4 ? ' 等 ' + items.length + ' 张采购单' : '';
+  return '<div class="sb-approval-actual">实际采购：' + esc(parts.join('、') + more) + '</div>';
+}
 
 // ---------------- API ----------------
 async function sbApi(method, path, body, idemKey) {
@@ -598,6 +655,7 @@ function sbRenderRecords() {
       + '<div class="sb-approval-head"><div class="t">' + esc(a.purpose || SB_TYPE_LABEL[a.type]) + '</div>'
       + sbTypeChip(a.type) + sbStatusChip(a.status) + '</div>'
       + '<div class="sb-approval-money">' + esc(money) + '</div>'
+      + sbActualSummary(a)
       + (a.status === 'rejected' && a.reject_reason ? '<div class="sb-approval-meta">驳回原因：' + esc(a.reject_reason) + '</div>' : '')
       + '<div class="sb-approval-meta">' + esc(a.approval_no || '') + ' · 申请 ' + esc(a.applied_at || '') + (a.status !== 'pending' && a.approved_at ? ' · 批准 ' + esc(a.approved_at) : '') + '</div>'
       + (a.note ? '<div class="sb-approval-meta">💬 ' + esc(a.note) + '</div>' : '')
@@ -755,48 +813,91 @@ function sbRenderDetail() {
       + '<button type="button" class="sb-btn ghost" onclick="sbCancel(' + a.id + ')">取消申请</button>'
       + '</div>';
   }
-  // 关联采购单
-  if (a.status === 'approved') {
-    h += '<div class="sb-sub">关联采购单</div>';
+  // 实际采购 / 关联采购单：不只在「已批准」时展示——已结清/已过期/已取消的审批单
+  // 同样保留完整关联历史（含已解除的原关联），否则事后审计只看得到金额、看不到买了什么。
+  var showLinks = links.length > 0 || a.status === 'approved' || a.status === 'closed';
+  if (showLinks) {
+    h += '<div class="sb-sub">实际采购 / 关联采购单</div>';
     if (links.length) {
-      h += '<div class="sb-table-scroll"><table class="sb-table"><thead><tr><th>采购单</th><th>关联金额</th><th>状态</th><th>时间</th></tr></thead><tbody>'
-        + links.map(function (l) {
-          var oid = Number(l.order_id);
-          var st;
-          if (l.status !== 'active') {
-            st = '已释放';
-          } else if (paidOpenByOrder[oid]) {
-            st = '生效 <button type="button" class="sb-sched-btn" disabled title="该采购单仍有已付未退分期">解除</button>';
+      var paidGross = 0, refundedTotal = 0;
+      scheds.forEach(function (s) {
+        if (s.paid_at) { paidGross += sbNum(s.amount); refundedTotal += sbNum(s.refund_amount); }
+      });
+      paidGross = sbRound2(paidGross); refundedTotal = sbRound2(refundedTotal);
+      var releasedLinksTotal = sbRound2(links.filter(function (l) { return l.status !== 'active'; })
+        .reduce(function (sum, l) { return sum + sbNum(l.linked_amount); }, 0));
+      h += '<div class="sb-actual-sum">申请用途「' + esc(a.purpose || '') + '」；实际关联 <b>' + links.length + '</b> 张采购单'
+        + (releasedLinksTotal > 0.005 ? '（其中已解除 ' + sbY(releasedLinksTotal) + '）' : '')
+        + '，累计已付 <b>' + sbY(paidGross) + '</b>'
+        + (refundedTotal > 0.005 ? '、已退 ' + sbY(refundedTotal) : '') + '。</div>';
+      h += links.map(function (l) {
+        var oid = Number(l.order_id);
+        var info = sbOrderInfo(oid, l.order);
+        var src = sbOrderSource(info);
+        var canOps = a.status === 'approved' && l.status === 'active';
+        var st;
+        if (l.status !== 'active') {
+          st = '<span class="sb-chip gray">已解除</span>';
+        } else if (a.status === 'closed') {
+          st = '<span class="sb-chip green">已结清</span>';
+        } else if (a.status === 'approved') {
+          st = '<span class="sb-chip green">生效</span>';
+        } else {
+          st = '<span class="sb-chip">' + esc(SB_STATUS_LABEL[a.status] || a.status) + '</span>';
+        }
+        var ops = '';
+        if (canOps) {
+          if (paidOpenByOrder[oid]) {
+            ops = '<button type="button" class="sb-sched-btn" disabled title="该采购单仍有已付未退分期">解除</button>';
           } else if (unboundPaid > 0.005) {
             // 未绑定已付分期无法归属到本单：解除后订单回一般报表会与特殊预算现金重复计入（服务端 APPROVAL_HAS_UNBOUND_PAID 409）。
-            st = '生效 <button type="button" class="sb-sched-btn" disabled title="该审批单仍有未绑定的已付未退分期">解除</button>';
+            ops = '<button type="button" class="sb-sched-btn" disabled title="该审批单仍有未绑定的已付未退分期">解除</button>';
           } else {
-            st = '生效 <button type="button" class="sb-sched-btn" onclick="sbAdjustLink(' + a.id + ',' + oid + ',' + sbNum(l.linked_amount) + ')">下调</button>'
-              + ' <button type="button" class="sb-sched-btn" onclick="sbUnlinkOrder(' + a.id + ',' + oid + ')">解除</button>';
+            ops = '<button type="button" class="sb-sched-btn" onclick="sbAdjustLink(' + a.id + ',' + oid + ',' + sbNum(l.linked_amount) + ')">下调</button>'
+              + '<button type="button" class="sb-sched-btn" onclick="sbUnlinkOrder(' + a.id + ',' + oid + ')">解除</button>';
           }
-          return '<tr><td>' + esc(sbOrderLabel(l.order_id)) + '</td><td class="n">' + sbY(l.linked_amount) + '</td><td>' + st + '</td><td>' + esc(l.linked_at || '') + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
+        }
+        var meta = ['采购单 #' + oid];
+        if (info.category) meta.push(info.category);
+        if (info.qty > 1) meta.push('×' + info.qty);
+        if (info.total > 0) meta.push('订单 ' + sbY(info.total));
+        if (info.status) meta.push('订单' + info.status);
+        if (info.paid_at) meta.push('订单付款 ' + String(info.paid_at).slice(0, 10));
+        return '<div class="sb-link-card' + (l.status !== 'active' ? ' released' : '') + '">'
+          + '<div class="sb-link-top"><div class="sb-link-item"><b>' + esc(sbOrderTitle(info)) + '</b>'
+          + (src ? '<span class="sb-mini">' + esc(src) + '</span>' : '') + '</div>'
+          + '<div class="sb-link-amt">' + sbY(l.linked_amount) + '</div></div>'
+          + '<div class="sb-link-meta">' + esc(meta.join(' · ')) + '</div>'
+          + '<div class="sb-link-meta">' + st + ' 关联 ' + esc(l.linked_at || '—')
+          + (l.status !== 'active' && l.released_at ? ' · 解除 ' + esc(l.released_at) : '')
+          + (ops ? ' ' + ops : '') + '</div>'
+          + '</div>';
+      }).join('');
+    } else {
+      h += '<div class="sb-note">尚未关联采购单' + (a.status === 'approved' ? '，可点击下方「＋ 关联采购单」。' : '。') + '</div>';
     }
-    h += '<div class="sb-note" style="margin-top:6px">已关联 ' + sbY(linkedTotal) + ' / 批准 ' + sbY(approved) + '，剩余可关联 ' + sbY(Math.max(0, approved - linkedTotal)) + '。</div>';
-    if (SB.linkPickerFor === a.id) {
-      h += '<div class="sb-card" style="margin-top:8px;padding:10px"><div id="sbLinkBox">' + sbLinkPickerInner(a) + '</div></div>';
-    } else if (approved - linkedTotal > 0.005) {
-      h += '<div class="sb-actions" style="margin-top:8px"><button type="button" class="sb-btn" onclick="sbShowLinkPicker(' + a.id + ')">＋ 关联采购单</button></div>';
-    }
-    if (refundByOrder.length || unboundPaid > 0.005) {
-      h += '<div class="sb-actions" style="margin-top:8px;flex-wrap:wrap">'
-        + refundByOrder.map(function (r) {
-          return '<button type="button" class="sb-btn red" onclick="sbRefund(' + r.order_id + ',' + r.amount + ')">'
-            + '退款 ' + esc(sbOrderLabel(r.order_id))
-            + '（可退 ' + sbY(r.amount) + '）</button>';
-        }).join('')
-        + (unboundPaid > 0.005
-          ? '<button type="button" class="sb-btn red" onclick="sbRefundUnbound(' + a.id + ',' + unboundPaid + ')">'
-            + '退款未绑定分期（可退 ' + sbY(unboundPaid) + '）</button>'
-          : '')
-        + '</div>';
-    } else if (paidRemaining > 0.005) {
-      h += '<div class="sb-note" style="margin-top:8px">已付款记录与关联采购单不一致，请刷新后重试；仍异常请联系管理员核对。</div>';
+    if (a.status === 'approved') {
+      h += '<div class="sb-note" style="margin-top:6px">已关联 ' + sbY(linkedTotal) + ' / 批准 ' + sbY(approved) + '，剩余可关联 ' + sbY(Math.max(0, approved - linkedTotal)) + '。</div>';
+      if (SB.linkPickerFor === a.id) {
+        h += '<div class="sb-card" style="margin-top:8px;padding:10px"><div id="sbLinkBox">' + sbLinkPickerInner(a) + '</div></div>';
+      } else if (approved - linkedTotal > 0.005) {
+        h += '<div class="sb-actions" style="margin-top:8px"><button type="button" class="sb-btn" onclick="sbShowLinkPicker(' + a.id + ')">＋ 关联采购单</button></div>';
+      }
+      if (refundByOrder.length || unboundPaid > 0.005) {
+        h += '<div class="sb-actions" style="margin-top:8px;flex-wrap:wrap">'
+          + refundByOrder.map(function (r) {
+            return '<button type="button" class="sb-btn red" onclick="sbRefund(' + r.order_id + ',' + r.amount + ')">'
+              + '退款 ' + esc(sbOrderLabel(r.order_id))
+              + '（可退 ' + sbY(r.amount) + '）</button>';
+          }).join('')
+          + (unboundPaid > 0.005
+            ? '<button type="button" class="sb-btn red" onclick="sbRefundUnbound(' + a.id + ',' + unboundPaid + ')">'
+              + '退款未绑定分期（可退 ' + sbY(unboundPaid) + '）</button>'
+            : '')
+          + '</div>';
+      } else if (paidRemaining > 0.005) {
+        h += '<div class="sb-note" style="margin-top:8px">已付款记录与关联采购单不一致，请刷新后重试；仍异常请联系管理员核对。</div>';
+      }
     }
   }
   // 分期计划
@@ -805,7 +906,7 @@ function sbRenderDetail() {
     h += '<div class="sb-note">尚无分期计划（批准后生成）。</div>';
   } else {
     var curYear = sbBjParts().year;
-    h += '<div class="sb-table-scroll"><table class="sb-table"><thead><tr><th>期</th><th>所属</th><th>金额</th><th>状态</th><th>操作</th></tr></thead><tbody>'
+    h += '<div class="sb-table-scroll"><table class="sb-table"><thead><tr><th>期</th><th>所属</th><th>金额</th><th>状态</th><th>对应采购</th><th>操作</th></tr></thead><tbody>'
       + scheds.map(function (s) {
         var ops = '';
         if (a.status === 'approved' && (s.status === 'planned' || s.status === 'overdue')) {
@@ -843,9 +944,19 @@ function sbRenderDetail() {
           }
           ops += '<button type="button" class="sb-sched-btn" onclick="sbReschedule(' + s.id + ',' + s.year + ',' + (s.month || 1) + ')">改期</button>';
         }
+        var payText = '<span style="color:var(--muted);font-size:10px">—</span>';
+        if (s.order_id != null) {
+          var pInfo = sbOrderInfo(Number(s.order_id), s.order);
+          var pSrc = sbOrderSource(pInfo);
+          payText = '<b>' + esc(sbOrderTitle(pInfo)) + '</b><br><span style="font-size:10px;color:var(--muted)">采购单 #' + Number(s.order_id)
+            + (pSrc ? ' · ' + esc(pSrc) : '') + (s.status === 'released' ? ' · 已释放' : '') + '</span>';
+        } else if (s.paid_at) {
+          payText = '<span style="font-size:10px;color:var(--muted)">未绑定采购单<br>（按审批单直接付款）</span>';
+        }
         return '<tr><td>' + s.seq + '</td><td>' + s.year + (s.month ? '-' + sbPad(s.month) : '') + '<br><span style="font-size:10px;color:var(--muted)">' + esc(s.due_date || '') + '</span></td>'
           + '<td class="n">' + sbY(s.amount) + (sbNum(s.refund_amount) > 0 ? '<br><span style="font-size:10px;color:#dc2626">退 ' + sbY(s.refund_amount) + '</span>' : '') + '</td>'
           + '<td>' + esc(SB_SCHED_LABEL[s.status] || s.status) + (s.paid_at ? '<br><span style="font-size:10px;color:var(--muted)">' + esc(String(s.paid_at).slice(0, 10)) + '</span>' : '') + '</td>'
+          + '<td>' + payText + '</td>'
           + '<td>' + (ops || '<span style="color:var(--muted);font-size:10px">—</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -1245,7 +1356,14 @@ function sbRenderLedger() {
   } else {
     h += '<div class="sb-card" style="overflow-x:auto"><table class="sb-table"><thead><tr><th>编号 / 用途</th><th>状态</th><th>批准</th><th>已付</th><th>已退</th><th>已释放</th><th>事件</th></tr></thead><tbody>'
       + d.approvals.map(function (x) {
-        return '<tr><td><b>' + esc(x.approval_no) + '</b><br><span class="sb-mini">' + esc(x.purpose || '') + '</span></td>'
+        var actualLine = '';
+        if (x.actual_items && x.actual_items.length) {
+          actualLine = '<br><span class="sb-mini">实际采购：' + esc(x.actual_items.slice(0, 4).map(sbActualItemText).join('、')
+            + (x.actual_items.length > 4 ? ' 等 ' + x.actual_items.length + ' 张' : '')) + '</span>';
+        } else if (['approved', 'closed', 'cancelled', 'expired'].indexOf(x.status) >= 0) {
+          actualLine = '<br><span class="sb-mini" style="color:var(--muted)">未关联采购单</span>';
+        }
+        return '<tr><td><b>' + esc(x.approval_no) + '</b><br><span class="sb-mini">' + esc(x.purpose || '') + '</span>' + actualLine + '</td>'
           + '<td>' + sbStatusChip(x.status) + '<br><span class="sb-mini">' + esc(x.type_label) + '</span></td>'
           + '<td class="n">' + (x.approved_amount == null ? '—' : sbY(x.approved_amount)) + '</td>'
           + '<td class="n">' + sbY(x.paid_amount) + '</td><td class="n">' + sbY(x.refunded_amount) + '</td>'
@@ -1391,6 +1509,9 @@ function sbRenderAudit() {
         + '<div class="sb-event-head"><b>' + esc(e.event_label || e.event_type) + '</b><span class="sb-event-amount">' + amount + '</span></div>'
         + '<div class="sb-event-meta">' + esc(e.at || '') + ' · ' + esc(e.actor || '') + ' · ' + esc(e.rule_version || '—') + (e.ip ? ' · IP ' + esc(e.ip) : '') + '</div>'
         + (e.approval_no ? '<div class="sb-event-meta">' + esc(e.approval_no) + (e.purpose ? ' · ' + esc(e.purpose) : '') + (e.approval_id ? ' <button type="button" class="sb-sched-btn" onclick="sbOpenApproval(' + e.approval_id + ')">审批详情</button>' : '') + '</div>' : '')
+        + (e.order_id ? '<div class="sb-event-meta">采购单 #' + esc(String(e.order_id))
+          + (e.order ? ' · ' + esc(sbOrderTitle(e.order)) + (sbOrderSource(e.order) ? '（' + esc(sbOrderSource(e.order)) + '）' : '') : '')
+          + '</div>' : '')
         + (e.reason ? '<div class="sb-event-meta">原因：' + esc(e.reason) + '</div>' : '')
         + detail + '</div>';
     }).join('');

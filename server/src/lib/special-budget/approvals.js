@@ -125,6 +125,76 @@ function linkView(r) {
   };
 }
 
+// 采购单商品信息：审批详情/记录/台账需要显示「这笔钱实际买了什么、挂在哪张采购单」，
+// 不能只依赖前端缓存的 needsList（未加载时只剩采购单编号），也不能只展示金额。
+async function orderInfoMap(orderIds, username) {
+  const ids = Array.from(new Set((orderIds || []).map(Number).filter(n => Number.isInteger(n) && n > 0)));
+  const out = {};
+  if (!ids.length) return out;
+  const marks = ids.map(() => '?').join(',');
+  const params = ids.slice();
+  let userJoin = '';
+  if (username) {
+    userJoin = ' JOIN users u ON u.id = o.user_id AND u.username = ?';
+    params.unshift(username);
+  }
+  const rows = await db.query(
+    `SELECT o.id, o.need_id, o.supplier_id, o.qty, o.price_paid, o.status, o.budget_type,
+            o.special_approval_id, o.paid_at, o.refunded_at, o.refund_amount, o.date_ms,
+            n.name AS need_name, n.category AS need_category,
+            s.name AS supplier_name, s.platform AS supplier_platform
+       FROM purchase_orders o${userJoin}
+       LEFT JOIN purchase_needs n ON n.id = o.need_id
+       LEFT JOIN purchase_suppliers s ON s.id = o.supplier_id
+      WHERE o.id IN (${marks})`, params);
+  for (const r of rows) {
+    out[Number(r.id)] = {
+      id: Number(r.id),
+      need_id: r.need_id == null ? null : Number(r.need_id),
+      supplier_id: r.supplier_id == null ? null : Number(r.supplier_id),
+      name: r.need_name || '',
+      category: r.need_category || '',
+      supplier: r.supplier_name || '',
+      platform: r.supplier_platform || '',
+      price_paid: R.round2(r.price_paid || 0),
+      qty: Number(r.qty) || 1,
+      total: R.round2((Number(r.price_paid) || 0) * (Number(r.qty) || 1)),
+      status: r.status || '',
+      budget_type: r.budget_type || '',
+      paid_at: T.bjDateTime(r.paid_at),
+      refunded_at: T.bjDateTime(r.refunded_at),
+      refund_amount: R.round2(r.refund_amount || 0),
+    };
+  }
+  return out;
+}
+
+// 批量取每张审批单的关联采购单（含已解除的历史关联）+ 商品信息。用于记录列表与台账追溯。
+async function actualItemsByApproval(approvalIds, username) {
+  const ids = Array.from(new Set((approvalIds || []).map(Number).filter(n => Number.isInteger(n) && n > 0)));
+  const out = {};
+  if (!ids.length) return out;
+  const marks = ids.map(() => '?').join(',');
+  const links = await db.query(
+    `SELECT approval_id, order_id, linked_amount, status, linked_at, released_at
+       FROM special_budget_links WHERE approval_id IN (${marks}) ORDER BY id`, ids);
+  if (!links.length) return out;
+  const info = await orderInfoMap(links.map(l => l.order_id), username);
+  for (const l of links) {
+    const aid = Number(l.approval_id);
+    if (!out[aid]) out[aid] = [];
+    out[aid].push({
+      order_id: Number(l.order_id),
+      linked_amount: R.round2(l.linked_amount),
+      status: l.status,
+      linked_at: T.bjDateTime(l.linked_at),
+      released_at: T.bjDateTime(l.released_at),
+      order: info[Number(l.order_id)] || null,
+    });
+  }
+  return out;
+}
+
 async function latestConfigRow(conn, year) {
   return qone(conn,
     'SELECT * FROM special_budget_rules WHERE year = ? ORDER BY effective_from DESC, id DESC LIMIT 1',
@@ -917,6 +987,8 @@ async function linkOrder(opts) {
     const newOrder = await qone(conn, 'SELECT * FROM purchase_orders WHERE id = ?', [orderId]);
     const link = await qone(conn,
       'SELECT * FROM special_budget_links WHERE approval_id = ? AND order_id = ?', [id, orderId]);
+    // 关联时固化商品快照，后续商品改名也能追溯当时关联的是什么
+    const linkedInfo = (await orderInfoMap([orderId], username))[Number(orderId)] || null;
     await audit.appendEvent(conn, {
       approvalId: id, orderId, eventType: 'link', amount: linkedAmount, actor: username, at: now, ip: o.ip,
       reason: null,
@@ -924,6 +996,7 @@ async function linkOrder(opts) {
       after: {
         link: linkView(link),
         order: { id: orderId, budget_type: newOrder.budget_type, special_approval_id: Number(newOrder.special_approval_id) },
+        order_info: linkedInfo,
         remaining_after: R.round2(remaining - linkedAmount),
         schedules: synced.map(scheduleView),
       },
@@ -1243,6 +1316,8 @@ async function getApproval(username, id) {
   if (!appr) throw new BizError('APPROVAL_NOT_FOUND', '审批单不存在', 404);
   const schedules = await db.query('SELECT * FROM special_budget_schedules WHERE approval_id = ? ORDER BY seq', [n]);
   const links = await db.query('SELECT * FROM special_budget_links WHERE approval_id = ? ORDER BY id', [n]);
+  const orderInfo = await orderInfoMap(
+    schedules.map(s => s.order_id).concat(links.map(l => l.order_id)), u);
   const evs = await db.query(
     "SELECT after_json FROM special_budget_events WHERE approval_id = ? AND event_type IN ('approve','submit','resubmit') ORDER BY id DESC",
     [n]);
@@ -1262,11 +1337,16 @@ async function getApproval(username, id) {
     can_resubmit: canResubmitAt(appr, new Date()),
     reject_reason: lastRejection ? lastRejection.reason : null,
   });
+  // 每期付款/每张关联单都带上实际采购商品与采购单信息（含已解除的历史关联），供审计追溯
   return {
     ok: true,
     approval,
-    schedules: schedules.map(scheduleView),
-    links: links.map(linkView),
+    schedules: schedules.map(s => Object.assign(scheduleView(s), {
+      order: s.order_id == null ? null : (orderInfo[Number(s.order_id)] || null),
+    })),
+    links: links.map(l => Object.assign(linkView(l), {
+      order: orderInfo[Number(l.order_id)] || null,
+    })),
     calculation,
     last_rejection: lastRejection,
   };
@@ -1324,11 +1404,13 @@ async function listApprovals(username, opts) {
     }
   }
   const now = new Date();
+  const itemMap = await actualItemsByApproval(rows.map(r => r.id), u);
   return {
     ok: true, year, month, status,
     approvals: rows.map(r => Object.assign(approvalView(r), {
       can_resubmit: canResubmitAt(r, now),
       reject_reason: rejectBy[Number(r.id)] ? rejectBy[Number(r.id)].reason : null,
+      actual_items: itemMap[Number(r.id)] || [],
     })),
   };
 }
@@ -1348,6 +1430,8 @@ module.exports = {
   approvalView,
   scheduleView,
   linkView,
+  orderInfoMap,
+  actualItemsByApproval,
   latestConfigRow,
   committedForYear,
   submit,

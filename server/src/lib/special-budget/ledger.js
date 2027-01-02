@@ -293,6 +293,9 @@ async function getLedger(username, opts) {
 
   const selected = monthly[month - 1];
   const approvals = traceRows.map(approvalTraceView);
+  // 台账追溯同时给出每张审批单实际关联的采购商品（含已解除的历史关联）
+  const itemsByApproval = await A.actualItemsByApproval(traceRows.map(r => r.id));
+  for (const a of approvals) a.actual_items = itemsByApproval[a.id] || [];
   const annual = {
     annual_cap: n(summaryOut.summary.annual_cap),
     schedule_total: scheduleTotal,
@@ -417,12 +420,18 @@ async function getTimeline(username, opts) {
   const total = Number(countRow && countRow.c) || 0;
   const config = await S.getConfig(year);
   const configHistory = config ? await require('./config-service').getHistory(year) : [];
+  const orderInfo = await A.orderInfoMap(rows.map(r => r.order_id));
+  const events = rows.map(r => {
+    const v = timelineView(r);
+    if (r.order_id != null) v.order = orderInfo[Number(r.order_id)] || null;
+    return v;
+  });
   return {
     ok: true, year, month: month || null,
     as_of: R.fmtBeijing(R.beijingParts(new Date())),
     scope, readonly: true,
     permissions: { read: true, write: false, scope },
-    events: rows.map(timelineView),
+    events,
     total,
     limit,
     offset,
@@ -550,6 +559,16 @@ function csvCell(v) {
 }
 function csvLine(cells) { return cells.map(csvCell).join(','); }
 
+function actualItemsText(a) {
+  return (a.actual_items || []).map(it => {
+    const o = it.order || {};
+    const nm = o.name || ('采购单#' + it.order_id);
+    const src = [o.supplier, o.platform].filter(Boolean).join('·');
+    const amt = Number(it.linked_amount || 0).toFixed(2);
+    return nm + (src ? '(' + src + ')' : '') + ' ' + amt + (it.status === 'active' ? '' : '[已解除]');
+  }).join('; ');
+}
+
 function ledgerCsv(ledger) {
   const lines = [];
   lines.push(csvLine(['特殊预算台账', `${ledger.year} 年`, `口径 ${ledger.scope === 'global' ? '全局' : '本人'}`, `截止 ${ledger.as_of}`]));
@@ -570,11 +589,12 @@ function ledgerCsv(ledger) {
       r.refunded_amount.toFixed(2), r.released_amount.toFixed(2), r.committed.toFixed(2), r.planned_amount.toFixed(2)]));
   }
   lines.push('');
-  lines.push(csvLine(['审批明细', '编号', '类型', '状态', '用途', '申请金额', '批准金额', '已付', '已退', '已释放', '事件数']));
+  lines.push(csvLine(['审批明细', '编号', '类型', '状态', '用途', '申请金额', '批准金额', '已付', '已退', '已释放', '事件数', '实际采购']));
   for (const a of ledger.approvals) {
     lines.push(csvLine([a.id, a.approval_no, a.type_label, a.status_label, a.purpose,
       a.requested_amount.toFixed(2), a.approved_amount == null ? '' : a.approved_amount.toFixed(2),
-      a.paid_amount.toFixed(2), a.refunded_amount.toFixed(2), a.released_amount.toFixed(2), a.event_count]));
+      a.paid_amount.toFixed(2), a.refunded_amount.toFixed(2), a.released_amount.toFixed(2), a.event_count,
+      actualItemsText(a)]));
   }
   lines.push('');
   lines.push(csvLine(['计算过程', '口径', '公式', '结果']));
@@ -586,12 +606,15 @@ function timelineCsv(timeline) {
   const lines = [];
   lines.push(csvLine(['特殊预算审计时间线', `${timeline.year} 年`, `口径 ${timeline.scope === 'global' ? '全局' : '本人'}`, `截止 ${timeline.as_of}`]));
   lines.push('');
-  lines.push(csvLine(['时间', '事件', '审批单', '用途', '金额', '操作人', '原因', '规则版本', 'IP', '变更前', '变更后']));
+  lines.push(csvLine(['时间', '事件', '审批单', '用途', '金额', '操作人', '原因', '规则版本', 'IP', '变更前', '变更后', '采购单', '采购商品']));
   for (const e of timeline.events) {
+    const o = e.order || null;
+    const itemText = o ? (o.name || '') + (o.supplier || o.platform ? '(' + [o.supplier, o.platform].filter(Boolean).join('·') + ')' : '') : '';
     lines.push(csvLine([e.at, e.event_label, e.approval_no || '', e.purpose || '',
       e.amount == null ? '' : e.amount.toFixed(2), e.actor, e.reason || '', e.rule_version || '', e.ip || '',
       e.before == null ? '' : JSON.stringify(e.before).slice(0, 2000),
-      e.after == null ? '' : JSON.stringify(e.after).slice(0, 2000)]));
+      e.after == null ? '' : JSON.stringify(e.after).slice(0, 2000),
+      e.order_id == null ? '' : '#' + e.order_id, itemText]));
   }
   return '﻿' + lines.join('\r\n') + '\r\n';
 }
